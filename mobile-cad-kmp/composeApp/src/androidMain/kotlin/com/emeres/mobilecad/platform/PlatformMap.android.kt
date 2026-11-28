@@ -15,6 +15,7 @@ actual fun PlatformMapView(
     unitId: String,
     unitLat: Double,
     unitLng: Double,
+    unitBearingDegrees: Float,
     zoomLevel: Int,
     centerTrigger: Int,
     nightMode: Boolean,

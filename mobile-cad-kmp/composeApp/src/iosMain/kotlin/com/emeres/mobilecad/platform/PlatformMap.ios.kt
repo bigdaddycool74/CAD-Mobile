@@ -12,21 +12,25 @@ import androidx.compose.ui.viewinterop.UIKitView
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
+import com.emeres.mobilecad.ui.UnitAgency
+import com.emeres.mobilecad.ui.resolveUnitAgency
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import platform.CoreGraphics.CGAffineTransformMakeRotation
+import platform.CoreGraphics.CGPointMake
+import platform.CoreGraphics.CGRectMake
 import platform.CoreLocation.CLLocationCoordinate2D
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.Foundation.NSURL
 import platform.MapKit.*
-import platform.UIKit.UIApplication
-import platform.UIKit.UIColor
-import platform.UIKit.UIEdgeInsetsMake
-import platform.UIKit.UIUserInterfaceStyle
+import platform.QuartzCore.CAGradientLayer
+import platform.UIKit.*
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
+import kotlin.math.PI
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
@@ -35,6 +39,7 @@ actual fun PlatformMapView(
     unitId: String,
     unitLat: Double,
     unitLng: Double,
+    unitBearingDegrees: Float,
     zoomLevel: Int,
     centerTrigger: Int,
     nightMode: Boolean,
@@ -50,11 +55,122 @@ actual fun PlatformMapView(
     var activeDirections by remember { mutableStateOf<MKDirections?>(null) }
 
     val currentIncidents by rememberUpdatedState(incidents)
+    val currentUnitId by rememberUpdatedState(unitId)
+    val currentBearing by rememberUpdatedState(unitBearingDegrees)
     val currentOnIncidentPinSelected by rememberUpdatedState(onIncidentPinSelected)
     val currentOnRouteCalculated by rememberUpdatedState(onRouteCalculated)
 
+    val unitAnnotation = remember { MKPointAnnotation() }
+    var lastRenderedIncidents by remember { mutableStateOf<List<ResponseIncident>>(emptyList()) }
+
+    fun buildUnitAnnotationView(annotation: MKAnnotationProtocol): MKAnnotationView {
+        val view = MKAnnotationView(annotation = annotation, reuseIdentifier = "UnitMarker3D").apply {
+            canShowCallout = false
+            frame = CGRectMake(0.0, 0.0, 120.0, 102.0)
+            centerOffset = CGPointMake(0.0, 12.0)
+            backgroundColor = UIColor.clearColor
+        }
+
+        val agency = resolveUnitAgency(currentUnitId)
+        val assetName = when (agency) {
+            UnitAgency.EMS -> "marker_ambulance"
+            UnitAgency.POLICE -> "marker_police"
+            UnitAgency.FIRE -> "marker_fire"
+        }
+
+        val vehicleImageView = UIImageView(frame = CGRectMake(28.0, 0.0, 64.0, 64.0)).apply {
+            tag = 1001L
+            image = UIImage.imageNamed(assetName)
+            contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
+            transform = CGAffineTransformMakeRotation(currentBearing.toDouble() * PI / 180.0)
+        }
+        view.addSubview(vehicleImageView)
+
+        val pillWidth = (currentUnitId.length * 9.0 + 42.0).coerceIn(76.0, 118.0)
+        val pillX = (120.0 - pillWidth) / 2.0
+        val pillView = UIView(frame = CGRectMake(pillX, 58.0, pillWidth, 26.0)).apply {
+            tag = 1002L
+            layer.cornerRadius = 13.0
+            layer.borderWidth = 1.5
+            layer.shadowColor = UIColor.blackColor.CGColor
+            layer.shadowOpacity = 0.45f
+            layer.shadowRadius = 4.0
+            layer.masksToBounds = false
+        }
+
+        val (topColor, bottomColor, rimColor, symbolName, symbolTint) = when (agency) {
+            UnitAgency.EMS -> listOf(
+                UIColor.colorWithRed(0.42, 0.06, 0.09, 0.86),
+                UIColor.colorWithRed(0.17, 0.02, 0.04, 0.94),
+                UIColor.colorWithRed(1.0, 0.42, 0.42, 0.72),
+                "heart.fill",
+                UIColor.colorWithRed(1.0, 0.48, 0.48, 1.0)
+            )
+            UnitAgency.POLICE -> listOf(
+                UIColor.colorWithRed(0.05, 0.18, 0.40, 0.86),
+                UIColor.colorWithRed(0.02, 0.08, 0.20, 0.94),
+                UIColor.colorWithRed(0.38, 0.65, 0.98, 0.72),
+                "shield.fill",
+                UIColor.colorWithRed(0.49, 0.83, 0.99, 1.0)
+            )
+            UnitAgency.FIRE -> listOf(
+                UIColor.colorWithRed(0.47, 0.08, 0.10, 0.86),
+                UIColor.colorWithRed(0.20, 0.02, 0.03, 0.94),
+                UIColor.colorWithRed(0.98, 0.44, 0.52, 0.72),
+                "flame.fill",
+                UIColor.colorWithRed(0.98, 0.57, 0.24, 1.0)
+            )
+        }
+
+        pillView.layer.borderColor = (rimColor as UIColor).CGColor
+        val bgLayer = CAGradientLayer().apply {
+            frame = CGRectMake(0.0, 0.0, pillWidth, 26.0)
+            cornerRadius = 13.0
+            colors = listOf((topColor as UIColor).CGColor, (bottomColor as UIColor).CGColor)
+        }
+        pillView.layer.insertSublayer(bgLayer, atIndex = 0u)
+
+        val glossLayer = CAGradientLayer().apply {
+            frame = CGRectMake(3.0, 1.0, pillWidth - 6.0, 10.0)
+            cornerRadius = 5.0
+            colors = listOf(
+                UIColor.whiteColor.colorWithAlphaComponent(0.30).CGColor,
+                UIColor.clearColor.CGColor
+            )
+        }
+        pillView.layer.addSublayer(glossLayer)
+
+        val iconView = UIImageView(frame = CGRectMake(9.0, 6.0, 14.0, 14.0)).apply {
+            image = UIImage.systemImageNamed(symbolName as String)
+            tintColor = symbolTint as UIColor
+            contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
+        }
+        pillView.addSubview(iconView)
+
+        val label = UILabel(frame = CGRectMake(26.0, 2.0, pillWidth - 32.0, 22.0)).apply {
+            text = currentUnitId
+            textColor = UIColor.whiteColor
+            font = UIFont.boldSystemFontOfSize(12.0)
+            textAlignment = NSTextAlignmentLeft
+            adjustsFontSizeToFitWidth = true
+            minimumScaleFactor = 0.75
+        }
+        pillView.addSubview(label)
+
+        view.addSubview(pillView)
+        return view
+    }
+
     val delegate = remember {
         object : NSObject(), MKMapViewDelegateProtocol {
+            override fun mapView(mapView: MKMapView, viewForAnnotation: MKAnnotationProtocol): MKAnnotationView? {
+                if (viewForAnnotation is MKUserLocation) return null
+                if (viewForAnnotation === unitAnnotation || viewForAnnotation.title == currentUnitId) {
+                    return buildUnitAnnotationView(viewForAnnotation)
+                }
+                return null
+            }
+
             override fun mapView(mapView: MKMapView, didSelectAnnotationView: MKAnnotationView) {
                 val title = didSelectAnnotationView.annotation?.title ?: return
                 val match = currentIncidents.firstOrNull { title.contains(it.sequenceNumber) }
@@ -197,24 +313,35 @@ actual fun PlatformMapView(
             } else {
                 UIUserInterfaceStyle.UIUserInterfaceStyleLight
             }
-            val currentAnnotations = mapView.annotations.filterIsInstance<MKPointAnnotation>()
-            mapView.removeAnnotations(currentAnnotations)
 
-            // Unit AVL marker with actual unitId (e.g., "AMB1")
-            val unitPin = MKPointAnnotation().apply {
-                setCoordinate(CLLocationCoordinate2DMake(unitLat, unitLng))
-                setTitle(unitId)
+            // Update unit annotation coordinate & smooth 350ms bearing rotation without recreating view
+            unitAnnotation.setCoordinate(CLLocationCoordinate2DMake(unitLat, unitLng))
+            unitAnnotation.setTitle(unitId)
+            if (mapView.annotations.none { it === unitAnnotation }) {
+                mapView.addAnnotation(unitAnnotation)
             }
-            mapView.addAnnotation(unitPin)
-
-            // Incident pins
-            incidents.forEach { inc ->
-                val pin = MKPointAnnotation().apply {
-                    setCoordinate(CLLocationCoordinate2DMake(inc.lat, inc.lng))
-                    setTitle("P${inc.priority} • ${inc.sequenceNumber}")
-                    setSubtitle("${inc.responseType} — ${inc.address}")
+            val unitView = mapView.viewForAnnotation(unitAnnotation)
+            val vehicleImg = unitView?.viewWithTag(1001L)
+            if (vehicleImg != null) {
+                val radians = unitBearingDegrees.toDouble() * PI / 180.0
+                UIView.animateWithDuration(0.35) {
+                    vehicleImg.transform = CGAffineTransformMakeRotation(radians)
                 }
-                mapView.addAnnotation(pin)
+            }
+
+            // Refresh incident pins only when incident list changes
+            if (lastRenderedIncidents != incidents) {
+                val oldIncidents = mapView.annotations.filterIsInstance<MKPointAnnotation>().filter { it !== unitAnnotation }
+                mapView.removeAnnotations(oldIncidents)
+                incidents.forEach { inc ->
+                    val pin = MKPointAnnotation().apply {
+                        setCoordinate(CLLocationCoordinate2DMake(inc.lat, inc.lng))
+                        setTitle("P${inc.priority} • ${inc.sequenceNumber}")
+                        setSubtitle("${inc.responseType} — ${inc.address}")
+                    }
+                    mapView.addAnnotation(pin)
+                }
+                lastRenderedIncidents = incidents
             }
 
             if (centerTrigger > 0) {

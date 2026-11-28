@@ -280,7 +280,7 @@ fun LoginScreen(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = "Emeres Mobile CAD • Build ${BuildVersion.VERSION}",
+                text = "Emeres Mobile CAD • v${BuildVersion.FULL_VERSION}",
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textSecondary
             )
@@ -336,7 +336,7 @@ fun ServerConfigDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "${strings.serverSettingsSubtitle} • Build ${BuildVersion.VERSION}",
+                            text = "${strings.serverSettingsSubtitle} • v${BuildVersion.FULL_VERSION}",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textSecondary
                         )

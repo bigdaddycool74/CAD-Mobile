@@ -94,7 +94,7 @@ fun SettingsScreen(
                 color = palette.textPrimary
             )
             Text(
-                text = "Build ${BuildVersion.VERSION}",
+                text = "v${BuildVersion.FULL_VERSION}",
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textSecondary
             )

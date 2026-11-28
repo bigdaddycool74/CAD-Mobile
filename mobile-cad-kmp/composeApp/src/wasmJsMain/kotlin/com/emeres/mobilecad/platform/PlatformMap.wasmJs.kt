@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +32,7 @@ import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.theme.LocalCadPalette
+import com.emeres.mobilecad.ui.UnitMarkerWithGlassPill
 import kotlinx.browser.window
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
@@ -76,6 +80,7 @@ actual fun PlatformMapView(
     unitId: String,
     unitLat: Double,
     unitLng: Double,
+    unitBearingDegrees: Float,
     zoomLevel: Int,
     centerTrigger: Int,
     nightMode: Boolean,
@@ -112,8 +117,8 @@ actual fun PlatformMapView(
     }
 
     val tileUrlBase = "https://a.tile.openstreetmap.fr/hot"
-    val centerWorldX = lonToPixelX(-73.6161, zoomLevel) - panOffset.x
-    val centerWorldY = latToPixelY(45.5135, zoomLevel) - panOffset.y
+    val centerWorldX = lonToPixelX(unitLng, zoomLevel) - panOffset.x
+    val centerWorldY = latToPixelY(unitLat, zoomLevel) - panOffset.y
 
     val minTileX = floor((centerWorldX - canvasSize.width / 2.0) / 256.0).toInt()
     val maxTileX = floor((centerWorldX + canvasSize.width / 2.0) / 256.0).toInt()
@@ -162,8 +167,10 @@ actual fun PlatformMapView(
         return Offset(sx, sy)
     }
 
+    Box(modifier = modifier) {
     Canvas(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
             .background(if (nightMode) Color(0xFF0F172A) else Color(0xFFE2E8F0))
             .pointerInput(incidents, zoomLevel, panOffset) {
                 detectTapGestures { tapOffset ->
@@ -247,11 +254,19 @@ actual fun PlatformMapView(
             drawCircle(color = Color.White, radius = 14f, center = pt)
             drawCircle(color = pinColor, radius = 10f, center = pt)
         }
+    }
 
         val unitPt = project(unitLat, unitLng)
-        drawCircle(color = palette.primaryAccent.copy(alpha = 0.24f), radius = 28f, center = unitPt)
-        drawCircle(color = Color.White, radius = 13f, center = unitPt)
-        drawCircle(color = palette.primaryAccent, radius = 9f, center = unitPt)
+        UnitMarkerWithGlassPill(
+            unitId = unitId,
+            bearingDegrees = unitBearingDegrees,
+            modifier = Modifier.offset {
+                IntOffset(
+                    x = (unitPt.x - 42f).roundToInt(),
+                    y = (unitPt.y - 34f).roundToInt()
+                )
+            }
+        )
     }
 }
 

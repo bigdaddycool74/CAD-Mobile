@@ -12,6 +12,7 @@ expect fun PlatformMapView(
     unitId: String,
     unitLat: Double,
     unitLng: Double,
+    unitBearingDegrees: Float = 0f,
     zoomLevel: Int,
     centerTrigger: Int,
     nightMode: Boolean,

@@ -30,13 +30,15 @@ val incrementPatchVersion by tasks.registering {
     doLast {
         val props = readVersionProps()
         val major = props.getProperty("VERSION_MAJOR", "0").toInt()
-        val minor = props.getProperty("VERSION_MINOR", "1").toInt()
-        val patch = props.getProperty("VERSION_PATCH", "0").toInt() + 1
+        val minor = props.getProperty("VERSION_MINOR", "0").toInt()
+        val patch = props.getProperty("VERSION_PATCH", "2").toInt() + 1
+        val buildNum = props.getProperty("BUILD_NUMBER", "2").toInt() + 1
         props["VERSION_MAJOR"] = major.toString()
         props["VERSION_MINOR"] = minor.toString()
         props["VERSION_PATCH"] = patch.toString()
-        versionPropsFile.outputStream().use { props.store(it, "Auto-incremented patch version") }
-        println("Mobile CAD Build Version incremented to $major.$minor.$patch")
+        props["BUILD_NUMBER"] = buildNum.toString()
+        versionPropsFile.outputStream().use { props.store(it, "Auto-incremented patch and build number") }
+        println("Mobile CAD Build Version incremented to $major.$minor.$patch ($buildNum)")
     }
 }
 
@@ -46,8 +48,9 @@ val generateBuildVersion by tasks.registering {
     doLast {
         val props = readVersionProps()
         val major = props.getProperty("VERSION_MAJOR", "0")
-        val minor = props.getProperty("VERSION_MINOR", "1")
-        val patch = props.getProperty("VERSION_PATCH", "0")
+        val minor = props.getProperty("VERSION_MINOR", "0")
+        val patch = props.getProperty("VERSION_PATCH", "2")
+        val buildNum = props.getProperty("BUILD_NUMBER", "2")
         val versionStr = "$major.$minor.$patch"
         val outFile = generatedVersionDir.get().file("com/emeres/mobilecad/BuildVersion.kt").asFile
         outFile.parentFile.mkdirs()
@@ -57,6 +60,8 @@ val generateBuildVersion by tasks.registering {
 
             object BuildVersion {
                 const val VERSION: String = "$versionStr"
+                const val BUILD_NUMBER: String = "$buildNum"
+                const val FULL_VERSION: String = "$versionStr ($buildNum)"
             }
             """.trimIndent() + "\n"
         )
@@ -115,6 +120,7 @@ kotlin {
                 implementation(compose.material3)
                 implementation(compose.materialIconsExtended)
                 implementation(compose.ui)
+                implementation(compose.components.resources)
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.json)
             }

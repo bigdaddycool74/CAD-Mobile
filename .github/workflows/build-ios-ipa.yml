@@ -34,6 +34,27 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-konan-
 
+      - name: Resolve Version & Auto-Increment Build Number
+        run: |
+          source mobile-cad-kmp/version.properties
+          APP_VERSION="${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}"
+          CI_BUILD="${{ github.run_number }}"
+          if [ "$CI_BUILD" -gt "${BUILD_NUMBER:-1}" ]; then
+            APP_BUILD="$CI_BUILD"
+          else
+            APP_BUILD="${BUILD_NUMBER:-1}"
+          fi
+          echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
+          echo "APP_BUILD=$APP_BUILD" >> $GITHUB_ENV
+          sed -i '' "s/^BUILD_NUMBER=.*/BUILD_NUMBER=${APP_BUILD}/" mobile-cad-kmp/version.properties
+          sed -i '' "s/CFBundleShortVersionString: \".*\"/CFBundleShortVersionString: \"${APP_VERSION}\"/" mobile-cad-kmp/iosApp/project.yml
+          sed -i '' "s/CFBundleVersion: \".*\"/CFBundleVersion: \"${APP_BUILD}\"/" mobile-cad-kmp/iosApp/project.yml
+          sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"${APP_VERSION}\"/" mobile-cad-kmp/iosApp/project.yml
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \".*\"/CURRENT_PROJECT_VERSION: \"${APP_BUILD}\"/" mobile-cad-kmp/iosApp/project.yml
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${APP_VERSION}" mobile-cad-kmp/iosApp/iosApp/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${APP_BUILD}" mobile-cad-kmp/iosApp/iosApp/Info.plist
+          echo "Resolved Mobile CAD iOS v${APP_VERSION} (Build ${APP_BUILD})"
+
       - name: Grant execute permission for gradlew
         working-directory: mobile-cad-kmp
         run: chmod +x gradlew
@@ -64,22 +85,24 @@ jobs:
 
       - name: Package Unsigned IPA
         run: |
-          rm -rf Payload MobileCAD-0.0.1.ipa
+          IPA_NAME="MobileCAD-${APP_VERSION}-b${APP_BUILD}.ipa"
+          echo "IPA_NAME=$IPA_NAME" >> $GITHUB_ENV
+          rm -rf Payload MobileCAD*.ipa
           mkdir -p Payload
           cp -R build_ios/Build/Products/Release-iphoneos/MobileCAD.app Payload/
-          zip -r MobileCAD-0.0.1.ipa Payload
+          zip -r "$IPA_NAME" Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MobileCAD-0.0.1-ipa
-          path: MobileCAD-0.0.1.ipa
+          name: MobileCAD-${{ env.APP_VERSION }}-b${{ env.APP_BUILD }}-ipa
+          path: ${{ env.IPA_NAME }}
 
-      - name: Attach IPA to GitHub Release v0.0.1
+      - name: Attach IPA to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.0.1
-          name: Mobile CAD v0.0.1 (Unsigned iOS IPA)
+          tag_name: v${{ env.APP_VERSION }}
+          name: Mobile CAD v${{ env.APP_VERSION }} (Unsigned iOS IPA)
           draft: false
           prerelease: true
-          files: MobileCAD-0.0.1.ipa
+          files: ${{ env.IPA_NAME }}

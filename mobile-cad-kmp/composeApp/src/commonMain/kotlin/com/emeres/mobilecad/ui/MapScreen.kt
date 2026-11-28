@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Groups
@@ -31,6 +33,8 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Stop
@@ -124,20 +128,80 @@ fun MapScreen(
     var pinContextMenuTarget by remember { mutableStateOf<ResponseIncident?>(null) }
     var showNavChooser by remember { mutableStateOf(false) }
 
-    // In-app Turn-by-Turn state
+    // In-app Turn-by-Turn & Simulate Drive state
     var routeSteps by remember { mutableStateOf<List<RouteStepInfo>>(emptyList()) }
     var currentStepIndex by remember { mutableStateOf(0) }
     var totalDistanceMeters by remember { mutableStateOf(0.0) }
     var totalDurationSeconds by remember { mutableStateOf(0.0) }
+    var simulateDriveActive by remember { mutableStateOf(false) }
+    var simLat by remember { mutableStateOf<Double?>(null) }
+    var simLng by remember { mutableStateOf<Double?>(null) }
+    var unitBearingDegrees by remember { mutableStateOf(0f) }
+    var simProgress by remember { mutableStateOf(0f) }
+    var arrivedAtIncident by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(bestRouteActive, routeWaypoints) {
         routeSteps = emptyList()
         currentStepIndex = 0
+        simulateDriveActive = false
+        simLat = null
+        simLng = null
+        simProgress = 0f
+        arrivedAtIncident = false
         if (!bestRouteActive) {
             totalDistanceMeters = 0.0
             totalDurationSeconds = 0.0
+            unitBearingDegrees = 0f
+        } else if (routeWaypoints.size >= 2) {
+            unitBearingDegrees = computeBearingDegrees(
+                routeWaypoints[0].first,
+                routeWaypoints[0].second,
+                routeWaypoints[1].first,
+                routeWaypoints[1].second
+            )
         }
     }
+
+    androidx.compose.runtime.LaunchedEffect(simulateDriveActive, bestRouteActive, routeWaypoints) {
+        if (!simulateDriveActive || !bestRouteActive || routeWaypoints.size < 2) return@LaunchedEffect
+        arrivedAtIncident = false
+        val densePath = buildList {
+            for (i in 0 until routeWaypoints.size - 1) {
+                val a = routeWaypoints[i]
+                val b = routeWaypoints[i + 1]
+                val stepsPerSeg = 4
+                for (s in 0 until stepsPerSeg) {
+                    val t = s.toDouble() / stepsPerSeg
+                    add((a.first + (b.first - a.first) * t) to (a.second + (b.second - a.second) * t))
+                }
+            }
+            add(routeWaypoints.last())
+        }
+        val totalSegments = (densePath.size - 1).coerceAtLeast(1)
+        for (i in 0 until totalSegments) {
+            if (!simulateDriveActive) break
+            val curr = densePath[i]
+            val next = densePath[i + 1]
+            unitBearingDegrees = computeBearingDegrees(curr.first, curr.second, next.first, next.second)
+            simLat = next.first
+            simLng = next.second
+            centerTrigger++
+            val progress = (i + 1).toFloat() / totalSegments.toFloat()
+            simProgress = progress
+            if (routeSteps.isNotEmpty()) {
+                currentStepIndex = (progress * routeSteps.size).toInt().coerceIn(0, routeSteps.lastIndex)
+            }
+            kotlinx.coroutines.delay(1000L)
+        }
+        if (simulateDriveActive) {
+            arrivedAtIncident = true
+            simulateDriveActive = false
+            simProgress = 1f
+        }
+    }
+
+    val effectiveUnitLat = simLat ?: unitLat
+    val effectiveUnitLng = simLng ?: unitLng
 
     fun launchExternalForApp(inc: ResponseIncident, app: NavigationPreference) {
         val lat = inc.lat
@@ -171,8 +235,9 @@ fun MapScreen(
         PlatformMapView(
             incidents = incidents,
             unitId = unitId,
-            unitLat = unitLat,
-            unitLng = unitLng,
+            unitLat = effectiveUnitLat,
+            unitLng = effectiveUnitLng,
+            unitBearingDegrees = unitBearingDegrees,
             zoomLevel = zoomLevel,
             centerTrigger = centerTrigger,
             nightMode = palette.isNightMode,
@@ -194,9 +259,13 @@ fun MapScreen(
 
         // Top Banner: Apple-Maps-style Turn-by-Turn Maneuver Card when routing, or subtle AVL pill
         if (bestRouteActive) {
-            val activeStep = routeSteps.getOrNull(currentStepIndex)
-                ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
-            val nextStep = routeSteps.getOrNull(currentStepIndex + 1)
+            val activeStep = if (arrivedAtIncident) {
+                RouteStepInfo("Arrived at Incident / Arrivé à l'incident", 0.0)
+            } else {
+                routeSteps.getOrNull(currentStepIndex)
+                    ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
+            }
+            val nextStep = if (arrivedAtIncident) null else routeSteps.getOrNull(currentStepIndex + 1)
 
             Surface(
                 color = Color(0xFF1C1C1E).copy(alpha = 0.96f),
@@ -222,9 +291,9 @@ fun MapScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.TurnRight,
+                                imageVector = if (arrivedAtIncident) Icons.Rounded.CheckCircle else Icons.Rounded.TurnRight,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = if (arrivedAtIncident) palette.statusGreen else Color.White,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -334,8 +403,9 @@ fun MapScreen(
         // Bottom Sheet: Turn-by-Turn ETA Summary (when routing) OR Contextual Incident Sheet
         if (selectedPin != null) {
             if (bestRouteActive) {
-                val etaMinutes = ((totalDurationSeconds / 60.0).roundToInt()).coerceAtLeast(1)
-                val distText = if (totalDistanceMeters > 0) formatDistance(totalDistanceMeters) else "2.4 km"
+                val remainingFraction = (1.0 - simProgress).coerceIn(0.0, 1.0)
+                val etaMinutes = if (arrivedAtIncident) 0 else (((totalDurationSeconds * remainingFraction) / 60.0).roundToInt()).coerceAtLeast(1)
+                val distText = if (arrivedAtIncident) "0 m" else if (totalDistanceMeters > 0) formatDistance(totalDistanceMeters * remainingFraction) else "2.4 km"
 
                 Surface(
                     color = palette.surface.copy(alpha = 0.98f),
@@ -376,40 +446,65 @@ fun MapScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column {
-                                Text("$etaMinutes min", color = palette.statusGreen, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                Text("$etaMinutes min", color = palette.statusGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                 Text("ETA", color = palette.textSecondary, fontSize = 11.sp)
                             }
                             Column {
-                                Text(distText, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                Text(distText, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                 Text("Distance", color = palette.textSecondary, fontSize = 11.sp)
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { showNavChooser = true },
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(
+                                onClick = {
+                                    if (arrivedAtIncident) {
+                                        arrivedAtIncident = false
+                                        simLat = null
+                                        simLng = null
+                                        simProgress = 0f
+                                        currentStepIndex = 0
+                                    }
+                                    simulateDriveActive = !simulateDriveActive
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (simulateDriveActive) palette.statusAmber else palette.primaryAccent
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(42.dp)
+                                modifier = Modifier.height(40.dp)
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "External Maps", modifier = Modifier.size(16.dp))
+                                Icon(
+                                    imageVector = if (simulateDriveActive) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = "Simulate Drive",
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Spacer(Modifier.width(4.dp))
-                                Text("Maps", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (simulateDriveActive) "Pause" else "Simulate Drive",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                             Button(
                                 onClick = {
+                                    simulateDriveActive = false
                                     onStopRoute()
                                     routeSteps = emptyList()
                                     currentStepIndex = 0
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = palette.sosRed),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(42.dp)
+                                modifier = Modifier.height(40.dp)
                             ) {
                                 Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(strings.stopRoute, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(strings.stopRoute, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                         }

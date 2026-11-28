@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,14 +21,17 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.theme.LocalCadPalette
+import com.emeres.mobilecad.ui.UnitMarkerWithGlassPill
 import java.awt.Desktop
 import java.net.URI
 import kotlin.math.hypot
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 @Composable
 actual fun PlatformMapView(
@@ -33,6 +39,7 @@ actual fun PlatformMapView(
     unitId: String,
     unitLat: Double,
     unitLng: Double,
+    unitBearingDegrees: Float,
     zoomLevel: Int,
     centerTrigger: Int,
     nightMode: Boolean,
@@ -68,16 +75,18 @@ actual fun PlatformMapView(
     }
 
     fun project(lat: Double, lng: Double, size: Size): Offset {
-        val baseLat = 45.5135
-        val baseLng = -73.6161
+        val baseLat = unitLat
+        val baseLng = unitLng
         val scale = 4200f * zoomFactor
         val x = size.width / 2f + ((lng - baseLng).toFloat() * scale) + panOffset.x
         val y = size.height / 2f - ((lat - baseLat).toFloat() * scale * 1.35f) + panOffset.y
         return Offset(x, y)
     }
 
+    Box(modifier = modifier) {
     Canvas(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
             .background(palette.mapBlock)
             .pointerInput(incidents, zoomLevel, panOffset) {
                 detectTapGestures { tapOffset ->
@@ -137,11 +146,19 @@ actual fun PlatformMapView(
             drawCircle(color = Color.White, radius = 14f, center = pt)
             drawCircle(color = pinColor, radius = 10f, center = pt)
         }
+    }
 
-        val unitPt = project(unitLat, unitLng, size)
-        drawCircle(color = palette.primaryAccent.copy(alpha = 0.24f), radius = 28f, center = unitPt)
-        drawCircle(color = Color.White, radius = 13f, center = unitPt)
-        drawCircle(color = palette.primaryAccent, radius = 9f, center = unitPt)
+        val unitPt = project(unitLat, unitLng, canvasSize)
+        UnitMarkerWithGlassPill(
+            unitId = unitId,
+            bearingDegrees = unitBearingDegrees,
+            modifier = Modifier.offset {
+                IntOffset(
+                    x = (unitPt.x - 42f).roundToInt(),
+                    y = (unitPt.y - 34f).roundToInt()
+                )
+            }
+        )
     }
 }
 
