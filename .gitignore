@@ -1,0 +1,16 @@
+# Decompilation & local tools
+tools/
+decompiled/
+legacy-apk/*.apk
+
+# Gradle / Kotlin Multiplatform build outputs
+**/.gradle/
+**/build/
+mobile-cad-kmp/.kotlin/
+mobile-cad-kmp/local.properties
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

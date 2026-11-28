@@ -1,0 +1,230 @@
+package com.emeres.mobilecad.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ServerConfig(
+    val rabbitHost: String = "10.250.2.33",
+    val rabbitPort: Int = 5671,
+    val exchange: String = "MOBILESERVER",
+    val exchangeType: String = "direct",
+    val publishRoutingKey: String = "DN-MOBILE1",
+    val rabbitUser: String = "mobile",
+    val rabbitPassword: String = "mobile",
+    val useTls: Boolean = false,
+    val avlHost: String = "10.250.2.33",
+    val avlPort: Int = 4123,
+    val avlDebugMode: Boolean = false,
+    val geoServerHost: String = "172.18.17.92",
+    val geoAdminPort: Int = 80
+)
+
+data class ServerPreset(
+    val name: String,
+    val description: String,
+    val config: ServerConfig
+)
+
+enum class ResourceStatus(
+    val code: Long,
+    val labelEn: String,
+    val labelFr: String
+) {
+    AVAILABLE(1L, "Available", "Disponible"),
+    DISPATCHED(2L, "Dispatched", "Réparti"),
+    EN_ROUTE(3L, "En Route", "En route"),
+    ON_SCENE(4L, "On Scene", "Sur les lieux"),
+    TRANSPORTING(5L, "Transporting", "Transport"),
+    AT_HOSPITAL(6L, "At Hospital", "À l'hôpital"),
+    OUT_OF_SERVICE(7L, "Out of Service", "Hors service");
+
+    fun label(isFrench: Boolean): String = if (isFrench) labelFr else labelEn
+}
+
+enum class CadScreen {
+    HOME,
+    RESPONSES,
+    RESPONSE_DETAILS,
+    MAP,
+    UNITS,
+    SIA,
+    QUERIES,
+    CHAT,
+    MY_DETAILS,
+    PROXIMITY
+}
+
+enum class ResponseDetailTab {
+    DETAILS,
+    NOTES,
+    UNITS_TASKS,
+    INVOLVED,
+    FINALIZE
+}
+
+enum class ResponseFilter {
+    MY_RESPONSES,
+    WAITING,
+    ALL
+}
+
+@Serializable
+data class ResponseNote(
+    val id: String,
+    val timestamp: String,
+    val author: String,
+    val workstation: String,
+    val text: String,
+    val attachmentName: String? = null
+)
+
+@Serializable
+data class ResponseTask(
+    val id: String,
+    val title: String,
+    val completed: Boolean
+)
+
+@Serializable
+data class AffectedPerson(
+    val id: String,
+    val fullName: String,
+    val involvement: String,
+    val age: Int,
+    val medicareNumber: String? = null,
+    val destinationHospital: String? = null
+)
+
+@Serializable
+data class AffectedVehicle(
+    val id: String,
+    val plate: String,
+    val makeModel: String,
+    val color: String,
+    val involvement: String
+)
+
+@Serializable
+data class CallerInfo(
+    val name: String,
+    val phone: String,
+    val notes: String
+)
+
+@Serializable
+data class ResponseIncident(
+    val sequenceNumber: String,
+    val responseType: String,
+    val priority: Int,
+    val status: String,
+    val address: String,
+    val crossStreet: String,
+    val alarmLevel: Int,
+    val origin: String,
+    val dispatchGroup: String,
+    val agency: String,
+    val createdTime: String,
+    val elapsedSeconds: Int,
+    val isAssignedToMe: Boolean,
+    val isActive: Boolean,
+    val isWaiting: Boolean = false,
+    val lat: Double,
+    val lng: Double,
+    val dispatchedResources: List<String>,
+    val notes: List<ResponseNote>,
+    val tasks: List<ResponseTask>,
+    val persons: List<AffectedPerson>,
+    val vehicles: List<AffectedVehicle>,
+    val callers: List<CallerInfo>,
+    val availableFinalizationCodes: List<String>
+)
+
+@Serializable
+data class UnitResource(
+    val unitId: String,
+    val status: ResourceStatus,
+    val agency: String,
+    val dispatchGroup: String,
+    val station: String,
+    val agents: List<String>,
+    val activeIncident: String?,
+    val lat: Double,
+    val lng: Double
+)
+
+@Serializable
+data class SosAlert(
+    val unitId: String,
+    val radioId: String,
+    val gpsId: String,
+    val activeCall: String,
+    val address: String,
+    val crossStreets: String,
+    val dispatchGroup: String,
+    val station: String,
+    val radioChannel: String,
+    val agents: List<String>,
+    val lat: Double,
+    val lng: Double
+)
+
+@Serializable
+data class ChatMessage(
+    val id: String,
+    val sender: String,
+    val timestamp: String,
+    val body: String,
+    val isFromMe: Boolean,
+    val readReceipt: Boolean = true
+)
+
+@Serializable
+data class ChatThread(
+    val id: String,
+    val title: String,
+    val isGroup: Boolean,
+    val online: Boolean,
+    val unreadCount: Int,
+    val messages: List<ChatMessage>
+)
+
+@Serializable
+data class MsiQueryResult(
+    val id: String,
+    val category: String,
+    val title: String,
+    val subtitle: String,
+    val details: String
+)
+
+// TransactionFactory JSON Contracts (from BLUEPRINT.md)
+@Serializable
+data class HandshakePayload(
+    @SerialName("MsgType") val msgType: String = "Handshake",
+    @SerialName("AppID") val appId: String = "MobileCAD",
+    @SerialName("ApplicationName") val applicationName: String = "MobileCAD",
+    @SerialName("ClientID") val clientId: String,
+    @SerialName("ResourceName") val resourceName: String,
+    @SerialName("ForceLogin") val forceLogin: Boolean
+)
+
+@Serializable
+data class LogonPayload(
+    @SerialName("MsgType") val msgType: String = "Logon",
+    @SerialName("AppID") val appId: String = "MobileCAD",
+    @SerialName("ClientID") val clientId: String,
+    @SerialName("ResourceName") val resourceName: String,
+    @SerialName("RoleName") val roleName: String,
+    @SerialName("VehicleName") val vehicleName: String?,
+    @SerialName("ForceLogin") val forceLogin: Boolean = true
+)
+
+@Serializable
+data class ChangeResourceStatusPayload(
+    @SerialName("MsgType") val msgType: String = "ChangeResourceStatus",
+    @SerialName("Resource") val resource: Long,
+    @SerialName("Status") val status: Long,
+    @SerialName("ResourceLatitude") val resourceLatitude: Double,
+    @SerialName("ResourceLongitude") val resourceLongitude: Double
+)
