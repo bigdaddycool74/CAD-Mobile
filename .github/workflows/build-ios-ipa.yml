@@ -34,6 +34,12 @@ jobs:
         working-directory: mobile-cad-kmp
         run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --no-daemon
 
+      - name: Generate Xcode Project with XcodeGen
+        working-directory: mobile-cad-kmp/iosApp
+        run: |
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+
       - name: Build Unsigned iOS App with Xcode
         run: |
           xcodebuild \
