@@ -66,8 +66,8 @@ actual fun PlatformMapView(
     fun buildUnitAnnotationView(annotation: MKAnnotationProtocol): MKAnnotationView {
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = "UnitMarker3D").apply {
             canShowCallout = false
-            frame = CGRectMake(0.0, 0.0, 120.0, 102.0)
-            centerOffset = CGPointMake(0.0, 12.0)
+            setFrame(CGRectMake(0.0, 0.0, 120.0, 102.0))
+            setCenterOffset(CGPointMake(0.0, 12.0))
             backgroundColor = UIColor.clearColor
         }
 
@@ -82,7 +82,7 @@ actual fun PlatformMapView(
             tag = 1001L
             image = UIImage.imageNamed(assetName)
             contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
-            transform = CGAffineTransformMakeRotation(currentBearing.toDouble() * PI / 180.0)
+            setTransform(CGAffineTransformMakeRotation(currentBearing.toDouble() * PI / 180.0))
         }
         view.addSubview(vehicleImageView)
 
@@ -124,14 +124,14 @@ actual fun PlatformMapView(
 
         pillView.layer.borderColor = (rimColor as UIColor).CGColor
         val bgLayer = CAGradientLayer().apply {
-            frame = CGRectMake(0.0, 0.0, pillWidth, 26.0)
+            setFrame(CGRectMake(0.0, 0.0, pillWidth, 26.0))
             cornerRadius = 13.0
             colors = listOf((topColor as UIColor).CGColor, (bottomColor as UIColor).CGColor)
         }
         pillView.layer.insertSublayer(bgLayer, atIndex = 0u)
 
         val glossLayer = CAGradientLayer().apply {
-            frame = CGRectMake(3.0, 1.0, pillWidth - 6.0, 10.0)
+            setFrame(CGRectMake(3.0, 1.0, pillWidth - 6.0, 10.0))
             cornerRadius = 5.0
             colors = listOf(
                 UIColor.whiteColor.colorWithAlphaComponent(0.30).CGColor,
@@ -325,7 +325,7 @@ actual fun PlatformMapView(
             if (vehicleImg != null) {
                 val radians = unitBearingDegrees.toDouble() * PI / 180.0
                 UIView.animateWithDuration(0.35) {
-                    vehicleImg.transform = CGAffineTransformMakeRotation(radians)
+                    vehicleImg.setTransform(CGAffineTransformMakeRotation(radians))
                 }
             }
 
