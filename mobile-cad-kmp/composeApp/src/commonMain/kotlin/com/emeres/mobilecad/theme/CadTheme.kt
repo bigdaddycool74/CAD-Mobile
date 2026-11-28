@@ -42,15 +42,15 @@ data class CadPalette(
 
 val DaylightPalette = CadPalette(
     isNightMode = false,
-    background = Color(0xFFF3F5F8),
+    background = Color(0xFFF4F6F9),
     surface = Color(0xFFFFFFFF),
     surfaceElevated = Color(0xFFF8FAFC),
-    surfaceBorder = Color(0xFFDDE3EC),
+    surfaceBorder = Color(0xFFE2E8F0),
     textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF475569),
-    topBarBg = Color(0xFF0F4C81),
-    topBarText = Color(0xFFFFFFFF),
-    primaryAccent = Color(0xFF1D4ED8),
+    textSecondary = Color(0xFF64748B),
+    topBarBg = Color(0xFF0F172A),
+    topBarText = Color(0xFFF8FAFC),
+    primaryAccent = Color(0xFF2563EB),
     secondaryAccent = Color(0xFF0284C7),
     assignOrange = Color(0xFFEA580C),
     sosRed = Color(0xFFDC2626),
@@ -68,13 +68,13 @@ val DaylightPalette = CadPalette(
 
 val TacticalNightPalette = CadPalette(
     isNightMode = true,
-    background = Color(0xFF12161F),
-    surface = Color(0xFF1E2430),
-    surfaceElevated = Color(0xFF262E3D),
+    background = Color(0xFF0B1120),
+    surface = Color(0xFF1E293B),
+    surfaceElevated = Color(0xFF273549),
     surfaceBorder = Color(0xFF334155),
     textPrimary = Color(0xFFF1F5F9),
     textSecondary = Color(0xFF94A3B8),
-    topBarBg = Color(0xFF0B1120),
+    topBarBg = Color(0xFF070B14),
     topBarText = Color(0xFFF8FAFC),
     primaryAccent = Color(0xFF38BDF8),
     secondaryAccent = Color(0xFF60A5FA),
@@ -95,11 +95,11 @@ val TacticalNightPalette = CadPalette(
 val LocalCadPalette = staticCompositionLocalOf { DaylightPalette }
 
 private val CadTypography = Typography(
-    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal),
+    titleLarge = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+    titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal),
     bodyMedium = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+    labelLarge = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
     labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium)
 )
 

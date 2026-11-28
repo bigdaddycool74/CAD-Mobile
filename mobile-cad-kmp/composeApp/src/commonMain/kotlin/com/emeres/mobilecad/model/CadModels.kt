@@ -42,6 +42,27 @@ enum class ResourceStatus(
     fun label(isFrench: Boolean): String = if (isFrench) labelFr else labelEn
 }
 
+enum class ThemePreference {
+    FOLLOW_DEVICE,
+    DAYLIGHT,
+    TACTICAL_NIGHT
+}
+
+enum class HomeMode {
+    CALLS_CENTRIC,
+    MAP_CENTRIC
+}
+
+enum class NavigationPreference {
+    PLATFORM_DEFAULT,
+    OSM_IN_APP,
+    APPLE_MAPS,
+    GOOGLE_MAPS,
+    WAZE
+}
+
+typealias NavigationApp = NavigationPreference
+
 enum class CadScreen {
     HOME,
     RESPONSES,
@@ -52,7 +73,8 @@ enum class CadScreen {
     QUERIES,
     CHAT,
     MY_DETAILS,
-    PROXIMITY
+    PROXIMITY,
+    SETTINGS
 }
 
 enum class ResponseDetailTab {

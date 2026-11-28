@@ -1,25 +1,79 @@
 package com.emeres.mobilecad
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.AddAlert
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.i18n.stringsFor
 import com.emeres.mobilecad.model.CadScreen
+import com.emeres.mobilecad.model.ResponseDetailTab
+import com.emeres.mobilecad.model.ThemePreference
 import com.emeres.mobilecad.state.CadViewModel
+import com.emeres.mobilecad.theme.LocalCadPalette
 import com.emeres.mobilecad.theme.MobileCadTheme
 import com.emeres.mobilecad.ui.ChatScreen
-import com.emeres.mobilecad.ui.HomeDashboardScreen
+import com.emeres.mobilecad.ui.ConfirmSendSosDialog
 import com.emeres.mobilecad.ui.LoginScreen
 import com.emeres.mobilecad.ui.MapScreen
 import com.emeres.mobilecad.ui.MyDetailsAndProximityScreen
@@ -27,11 +81,16 @@ import com.emeres.mobilecad.ui.QueriesMsiScreen
 import com.emeres.mobilecad.ui.ResponseDetailsScreen
 import com.emeres.mobilecad.ui.ResponsesListScreen
 import com.emeres.mobilecad.ui.ServerConfigDialog
+import com.emeres.mobilecad.ui.SettingsScreen
 import com.emeres.mobilecad.ui.SiaCreateResponseScreen
 import com.emeres.mobilecad.ui.SosAlertDialog
 import com.emeres.mobilecad.ui.TopResponderBar
 import com.emeres.mobilecad.ui.UnitsScreen
 
+@Composable
+fun App() = MobileCadApp()
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MobileCadApp() {
     val viewModel = remember { CadViewModel() }
@@ -48,72 +107,147 @@ fun MobileCadApp() {
     val strings = stringsFor(state.language)
     val activeIncident = incidents.firstOrNull { it.isActive }
     val selectedIncident = incidents.firstOrNull { it.sequenceNumber == state.selectedIncidentSeq } ?: activeIncident
+    var showMoreSheet by remember { mutableStateOf(false) }
 
-    MobileCadTheme(nightMode = state.nightMode) {
+    val systemDark = isSystemInDarkTheme()
+    val effectiveNightMode = when (state.themePreference) {
+        ThemePreference.FOLLOW_DEVICE -> systemDark
+        ThemePreference.DAYLIGHT -> false
+        ThemePreference.TACTICAL_NIGHT -> true
+    }
+
+    MobileCadTheme(nightMode = effectiveNightMode) {
+        val palette = LocalCadPalette.current
         Box(modifier = Modifier.fillMaxSize()) {
             if (!state.isLoggedIn) {
                 LoginScreen(
                     strings = strings,
                     language = state.language,
-                    nightMode = state.nightMode,
+                    nightMode = effectiveNightMode,
                     serverConfig = state.serverConfig,
                     onToggleLanguage = viewModel::toggleLanguage,
-                    onToggleNightMode = viewModel::toggleNightMode,
-                    onOpenSettings = { viewModel.openServerSettings(true) },
+                    onToggleNightMode = {
+                        viewModel.setThemePreference(
+                            if (effectiveNightMode) ThemePreference.DAYLIGHT else ThemePreference.TACTICAL_NIGHT
+                        )
+                    },
+                    onOpenSettings = { viewModel.openLoginSettingsModal(true) },
                     onLogin = viewModel::login
                 )
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    TopResponderBar(
-                        strings = strings,
-                        language = state.language,
-                        nightMode = state.nightMode,
-                        resourceId = state.resourceId,
-                        username = state.username,
-                        activeIncidentSeq = activeIncident?.sequenceNumber,
-                        isConnected = isConnected,
-                        unitStatus = state.unitStatus,
-                        unreadSosCount = state.unreadSosCount,
-                        onHomeClick = { viewModel.navigate(CadScreen.HOME) },
-                        onToggleNightMode = viewModel::toggleNightMode,
-                        onToggleLanguage = viewModel::toggleLanguage,
-                        onSosBadgeClick = viewModel::triggerIncomingSosTest,
-                        onStatusSelected = viewModel::changeResourceStatus
-                    )
+                val assignedCount = incidents.count { it.isAssignedToMe }
+                val unreadChatCount = chatThreads.sumOf { it.unreadCount }
 
-                    Box(modifier = Modifier.weight(1f)) {
-                        when (state.currentScreen) {
-                            CadScreen.HOME -> HomeDashboardScreen(
-                                strings = strings,
-                                activeIncident = activeIncident,
-                                assignedCount = incidents.count { it.isAssignedToMe },
-                                unreadChatCount = chatThreads.sumOf { it.unreadCount },
-                                onNavigate = viewModel::navigate,
-                                onOpenActiveIncident = {
-                                    activeIncident?.let { viewModel.selectIncident(it.sequenceNumber, openDetails = true) }
-                                },
-                                onSendSos = viewModel::sendMySos,
-                                onLogout = viewModel::logout
+                Scaffold(
+                    containerColor = palette.background,
+                    topBar = {
+                        TopResponderBar(
+                            strings = strings,
+                            language = state.language,
+                            resourceId = state.resourceId,
+                            username = state.username,
+                            activeIncidentSeq = activeIncident?.sequenceNumber,
+                            isConnected = isConnected,
+                            unitStatus = state.unitStatus,
+                            unreadSosCount = state.unreadSosCount,
+                            onHomeClick = viewModel::navigateHome,
+                            onSendSosClick = { viewModel.openConfirmSendSos(true) },
+                            onIncomingSosBadgeClick = viewModel::triggerIncomingSosTest,
+                            onStatusSelected = viewModel::changeResourceStatus
+                        )
+                    },
+                    bottomBar = {
+                        NavigationBar(
+                            containerColor = palette.surface,
+                            tonalElevation = 0.dp
+                        ) {
+                            val itemColors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = palette.primaryAccent,
+                                selectedTextColor = palette.primaryAccent,
+                                indicatorColor = palette.primaryAccent.copy(alpha = 0.14f),
+                                unselectedIconColor = palette.textSecondary,
+                                unselectedTextColor = palette.textSecondary
                             )
 
-                            CadScreen.RESPONSES -> ResponsesListScreen(
+                            NavigationBarItem(
+                                selected = state.currentScreen == CadScreen.RESPONSES || state.currentScreen == CadScreen.RESPONSE_DETAILS,
+                                onClick = { viewModel.navigate(CadScreen.RESPONSES) },
+                                colors = itemColors,
+                                icon = {
+                                    BadgedBox(badge = {
+                                        if (assignedCount > 0) {
+                                            Badge(containerColor = palette.sosRed, contentColor = Color.White) {
+                                                Text("$assignedCount")
+                                            }
+                                        }
+                                    }) {
+                                        Icon(Icons.AutoMirrored.Rounded.Assignment, contentDescription = strings.navCalls)
+                                    }
+                                },
+                                label = { Text(strings.navCalls, maxLines = 1, softWrap = false, fontSize = 11.sp) }
+                            )
+
+                            NavigationBarItem(
+                                selected = state.currentScreen == CadScreen.MAP,
+                                onClick = { viewModel.navigate(CadScreen.MAP) },
+                                colors = itemColors,
+                                icon = { Icon(Icons.Rounded.Map, contentDescription = strings.navMap) },
+                                label = { Text(strings.navMap, maxLines = 1, softWrap = false, fontSize = 11.sp) }
+                            )
+
+                            NavigationBarItem(
+                                selected = state.currentScreen == CadScreen.CHAT,
+                                onClick = { viewModel.navigate(CadScreen.CHAT) },
+                                colors = itemColors,
+                                icon = {
+                                    BadgedBox(badge = {
+                                        if (unreadChatCount > 0) {
+                                            Badge(containerColor = palette.primaryAccent, contentColor = Color.White) {
+                                                Text("$unreadChatCount")
+                                            }
+                                        }
+                                    }) {
+                                        Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = strings.navChat)
+                                    }
+                                },
+                                label = { Text(strings.navChat, maxLines = 1, softWrap = false, fontSize = 11.sp) }
+                            )
+
+                            NavigationBarItem(
+                                selected = showMoreSheet || state.currentScreen in setOf(
+                                    CadScreen.SIA, CadScreen.QUERIES, CadScreen.UNITS, CadScreen.PROXIMITY, CadScreen.MY_DETAILS, CadScreen.SETTINGS
+                                ),
+                                onClick = { showMoreSheet = true },
+                                colors = itemColors,
+                                icon = { Icon(Icons.Rounded.MoreHoriz, contentDescription = strings.navMore) },
+                                label = { Text(strings.navMore, maxLines = 1, softWrap = false, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                ) { innerPadding ->
+                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                        when (state.currentScreen) {
+                            CadScreen.HOME, CadScreen.RESPONSES -> ResponsesListScreen(
                                 strings = strings,
                                 incidents = incidents,
                                 selectedFilter = state.selectedFilter,
                                 elapsedTickerSeconds = state.elapsedTickerSeconds,
                                 onSelectFilter = viewModel::selectFilter,
-                                onSelectIncident = { seq -> viewModel.selectIncident(seq, openDetails = true) },
+                                onSelectIncident = { seq -> viewModel.selectIncident(seq, openDetails = true, returnTo = CadScreen.RESPONSES) },
                                 onAssignIncident = viewModel::assignStackedIncident,
                                 onNavigateMap = viewModel::startBestRouteFor
                             )
 
                             CadScreen.RESPONSE_DETAILS -> ResponseDetailsScreen(
                                 strings = strings,
+                                language = state.language,
+                                unitStatus = state.unitStatus,
                                 incident = selectedIncident,
                                 selectedTab = state.selectedDetailTab,
-                                onBack = { viewModel.navigate(CadScreen.RESPONSES) },
+                                onBack = viewModel::navigateBackFromDetails,
                                 onSelectTab = viewModel::selectDetailTab,
                                 onAssignIncident = viewModel::assignStackedIncident,
+                                onAdvanceStatus = viewModel::changeResourceStatus,
                                 onAddNote = viewModel::addNote,
                                 onToggleTask = viewModel::toggleTask,
                                 onFinalize = viewModel::finalizeIncident,
@@ -123,10 +257,12 @@ fun MobileCadApp() {
                             CadScreen.MAP -> MapScreen(
                                 strings = strings,
                                 incidents = incidents,
+                                navigationPreference = state.navigationPreference,
                                 unitLat = unitLat,
                                 unitLng = unitLng,
                                 accuracyMeters = accuracy,
                                 altitudeMeters = altitude,
+                                elapsedTickerSeconds = state.elapsedTickerSeconds,
                                 showPolygons = state.showPolygons,
                                 bestRouteActive = state.bestRouteActive,
                                 routeWaypoints = state.routeWaypoints,
@@ -134,7 +270,20 @@ fun MobileCadApp() {
                                 onStartBestRoute = { viewModel.startBestRouteFor(selectedIncident) },
                                 onStopRoute = viewModel::stopRoute,
                                 onRecalculateRoute = viewModel::recalculateRoute,
-                                onTriggerSosTest = viewModel::triggerIncomingSosTest
+                                onTriggerSosTest = viewModel::triggerIncomingSosTest,
+                                onShowToast = viewModel::showToast,
+                                onOpenDetails = { inc ->
+                                    viewModel.selectIncident(inc.sequenceNumber, openDetails = true, returnTo = CadScreen.MAP)
+                                    viewModel.selectDetailTab(ResponseDetailTab.DETAILS)
+                                },
+                                onOpenNotes = { inc ->
+                                    viewModel.selectIncident(inc.sequenceNumber, openDetails = true, returnTo = CadScreen.MAP)
+                                    viewModel.selectDetailTab(ResponseDetailTab.NOTES)
+                                },
+                                onOpenUnits = { inc ->
+                                    viewModel.selectIncident(inc.sequenceNumber, openDetails = true, returnTo = CadScreen.MAP)
+                                    viewModel.selectDetailTab(ResponseDetailTab.UNITS_TASKS)
+                                }
                             )
 
                             CadScreen.UNITS -> UnitsScreen(
@@ -188,6 +337,87 @@ fun MobileCadApp() {
                                 isProximity = true,
                                 onSelfAssign = viewModel::assignStackedIncident
                             )
+
+                            CadScreen.SETTINGS -> SettingsScreen(
+                                strings = strings,
+                                themePreference = state.themePreference,
+                                homeMode = state.homeMode,
+                                navigationPreference = state.navigationPreference,
+                                language = state.language,
+                                serverConfig = state.serverConfig,
+                                onSelectTheme = viewModel::setThemePreference,
+                                onSelectHomeMode = viewModel::setHomeMode,
+                                onSelectNavigation = viewModel::setNavigationPreference,
+                                onSelectLanguage = viewModel::setLanguage,
+                                onOpenServerConfig = { viewModel.openServerSettings(true) }
+                            )
+                        }
+                    }
+                }
+
+                if (showMoreSheet) {
+                    ModalBottomSheet(
+                        onDismissRequest = { showMoreSheet = false },
+                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        containerColor = palette.surface
+                    ) {
+                        MoreToolsSheetContent(
+                            strings = strings,
+                            onSelectScreen = { scr ->
+                                showMoreSheet = false
+                                viewModel.navigate(scr)
+                            },
+                            onLogout = {
+                                showMoreSheet = false
+                                viewModel.logout()
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Login screen categorized Settings modal
+            if (state.showLoginSettingsModal) {
+                Dialog(onDismissRequest = { viewModel.openLoginSettingsModal(false) }) {
+                    Card(
+                        modifier = Modifier
+                            .widthIn(max = 420.dp)
+                            .fillMaxWidth()
+                            .height(620.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.background),
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(palette.surface)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                IconButton(
+                                    onClick = { viewModel.openLoginSettingsModal(false) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = palette.textPrimary)
+                                }
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                SettingsScreen(
+                                    strings = strings,
+                                    themePreference = state.themePreference,
+                                    homeMode = state.homeMode,
+                                    navigationPreference = state.navigationPreference,
+                                    language = state.language,
+                                    serverConfig = state.serverConfig,
+                                    onSelectTheme = viewModel::setThemePreference,
+                                    onSelectHomeMode = viewModel::setHomeMode,
+                                    onSelectNavigation = viewModel::setNavigationPreference,
+                                    onSelectLanguage = viewModel::setLanguage,
+                                    onOpenServerConfig = { viewModel.openServerSettings(true) }
+                                )
+                            }
                         }
                     }
                 }
@@ -202,6 +432,16 @@ fun MobileCadApp() {
                     onImportJson = viewModel::importConfigJson,
                     onSave = viewModel::updateServerConfig,
                     onDismiss = { viewModel.openServerSettings(false) }
+                )
+            }
+
+            if (state.showConfirmSendSos) {
+                ConfirmSendSosDialog(
+                    resourceId = state.resourceId,
+                    lat = unitLat,
+                    lng = unitLng,
+                    onCancel = { viewModel.openConfirmSendSos(false) },
+                    onConfirm = viewModel::confirmSendSos
                 )
             }
 
@@ -229,5 +469,99 @@ fun MobileCadApp() {
                 }
             }
         }
+    }
+}
+
+private data class MoreMenuItem(
+    val title: String,
+    val icon: ImageVector,
+    val accent: Color,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun MoreToolsSheetContent(
+    strings: CadStrings,
+    onSelectScreen: (CadScreen) -> Unit,
+    onLogout: () -> Unit
+) {
+    val palette = LocalCadPalette.current
+    val items = listOf(
+        MoreMenuItem(strings.createResponse, Icons.Rounded.AddAlert, palette.assignOrange) { onSelectScreen(CadScreen.SIA) },
+        MoreMenuItem(strings.queries, Icons.Rounded.Search, Color(0xFF7C3AED)) { onSelectScreen(CadScreen.QUERIES) },
+        MoreMenuItem(strings.myUnits, Icons.Rounded.Groups, palette.primaryAccent) { onSelectScreen(CadScreen.UNITS) },
+        MoreMenuItem(strings.proximity, Icons.Rounded.Radar, palette.statusAmber) { onSelectScreen(CadScreen.PROXIMITY) },
+        MoreMenuItem(strings.myDetails, Icons.Rounded.Badge, palette.secondaryAccent) { onSelectScreen(CadScreen.MY_DETAILS) },
+        MoreMenuItem(strings.settings, Icons.Rounded.Settings, palette.textSecondary) { onSelectScreen(CadScreen.SETTINGS) },
+        MoreMenuItem(strings.logOut, Icons.AutoMirrored.Rounded.ExitToApp, palette.sosRed) { onLogout() }
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = strings.navMore,
+            color = palette.textPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        HorizontalDivider(color = palette.surfaceBorder)
+        items.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                pair.forEach { item ->
+                    Surface(
+                        color = palette.surfaceElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { item.onClick() }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(item.accent.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.title,
+                                    tint = item.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = item.title,
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                if (pair.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }

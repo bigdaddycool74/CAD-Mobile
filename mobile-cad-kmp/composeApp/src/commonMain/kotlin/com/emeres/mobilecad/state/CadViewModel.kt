@@ -9,13 +9,16 @@ import com.emeres.mobilecad.data.MockGisRepository
 import com.emeres.mobilecad.data.defaultSosAlert
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.model.CadScreen
+import com.emeres.mobilecad.model.HomeMode
 import com.emeres.mobilecad.model.MsiQueryResult
+import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.ResponseDetailTab
 import com.emeres.mobilecad.model.ResponseFilter
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.ServerConfig
 import com.emeres.mobilecad.model.SosAlert
+import com.emeres.mobilecad.model.ThemePreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,9 +33,12 @@ import kotlinx.serialization.json.Json
 
 data class CadUiState(
     val isLoggedIn: Boolean = false,
-    val nightMode: Boolean = false,
+    val themePreference: ThemePreference = ThemePreference.FOLLOW_DEVICE,
+    val homeMode: HomeMode = HomeMode.CALLS_CENTRIC,
+    val navigationPreference: NavigationPreference = NavigationPreference.PLATFORM_DEFAULT,
     val language: AppLanguage = AppLanguage.EN,
-    val currentScreen: CadScreen = CadScreen.HOME,
+    val currentScreen: CadScreen = CadScreen.RESPONSES,
+    val returnToTab: CadScreen = CadScreen.RESPONSES,
     val selectedDetailTab: ResponseDetailTab = ResponseDetailTab.DETAILS,
     val selectedFilter: ResponseFilter = ResponseFilter.MY_RESPONSES,
     val selectedIncidentSeq: String? = "260511-0002",
@@ -43,13 +49,15 @@ data class CadUiState(
     val unitStatus: ResourceStatus = ResourceStatus.DISPATCHED,
     val serverConfig: ServerConfig = ServerConfig(),
     val showServerSettings: Boolean = false,
+    val showLoginSettingsModal: Boolean = false,
+    val showConfirmSendSos: Boolean = false,
     val activeSosAlert: SosAlert? = null,
-    val unreadSosCount: Int = 0,
+    val unreadSosCount: Int = 1,
     val showPolygons: Boolean = true,
     val bestRouteActive: Boolean = false,
     val routeWaypoints: List<Pair<Double, Double>> = emptyList(),
     val msiResults: List<MsiQueryResult> = emptyList(),
-    val selectedChatThreadId: String = "CTI1",
+    val selectedChatThreadId: String? = null,
     val elapsedTickerSeconds: Int = 0,
     val toastMessage: String? = null
 )
@@ -83,8 +91,20 @@ class CadViewModel(
         }
     }
 
-    fun toggleNightMode() {
-        _uiState.update { it.copy(nightMode = !it.nightMode) }
+    fun setThemePreference(pref: ThemePreference) {
+        _uiState.update { it.copy(themePreference = pref) }
+    }
+
+    fun setHomeMode(mode: HomeMode) {
+        _uiState.update { it.copy(homeMode = mode) }
+    }
+
+    fun setNavigationPreference(pref: NavigationPreference) {
+        _uiState.update { it.copy(navigationPreference = pref) }
+    }
+
+    fun setLanguage(lang: AppLanguage) {
+        _uiState.update { it.copy(language = lang) }
     }
 
     fun toggleLanguage() {
@@ -96,6 +116,10 @@ class CadViewModel(
 
     fun openServerSettings(open: Boolean) {
         _uiState.update { it.copy(showServerSettings = open) }
+    }
+
+    fun openLoginSettingsModal(open: Boolean) {
+        _uiState.update { it.copy(showLoginSettingsModal = open) }
     }
 
     fun updateServerConfig(config: ServerConfig) {
@@ -124,13 +148,14 @@ class CadViewModel(
         val cleanUser = username.trim()
         cadBus.connectAndHandshake(_uiState.value.serverConfig, cleanUnit, cleanUser, role)
         _uiState.update {
+            val landing = if (it.homeMode == HomeMode.MAP_CENTRIC) CadScreen.MAP else CadScreen.RESPONSES
             it.copy(
                 isLoggedIn = true,
                 username = cleanUser,
                 role = role.ifBlank { "Mobile CCS" },
                 resourceId = cleanUnit,
                 vehicleId = vehicleId.trim(),
-                currentScreen = CadScreen.HOME,
+                currentScreen = landing,
                 toastMessage = null
             )
         }
@@ -141,24 +166,49 @@ class CadViewModel(
         _uiState.update {
             it.copy(
                 isLoggedIn = false,
-                currentScreen = CadScreen.HOME,
+                currentScreen = CadScreen.RESPONSES,
+                selectedChatThreadId = null,
                 bestRouteActive = false,
-                activeSosAlert = null
+                activeSosAlert = null,
+                showConfirmSendSos = false
             )
+        }
+    }
+
+    fun navigateHome() {
+        _uiState.update {
+            val home = if (it.homeMode == HomeMode.MAP_CENTRIC) CadScreen.MAP else CadScreen.RESPONSES
+            it.copy(currentScreen = home, selectedChatThreadId = null)
         }
     }
 
     fun navigate(screen: CadScreen) {
-        _uiState.update { it.copy(currentScreen = screen) }
+        _uiState.update {
+            it.copy(
+                currentScreen = screen,
+                selectedChatThreadId = if (screen != CadScreen.CHAT) null else it.selectedChatThreadId
+            )
+        }
     }
 
-    fun selectIncident(seq: String, openDetails: Boolean = true) {
+    fun selectIncident(seq: String, openDetails: Boolean = true, returnTo: CadScreen = CadScreen.RESPONSES) {
         _uiState.update {
             it.copy(
                 selectedIncidentSeq = seq,
+                returnToTab = returnTo,
                 currentScreen = if (openDetails) CadScreen.RESPONSE_DETAILS else it.currentScreen
             )
         }
+    }
+
+    fun navigateBackFromDetails() {
+        _uiState.update {
+            it.copy(currentScreen = it.returnToTab)
+        }
+    }
+
+    fun showToast(message: String) {
+        _uiState.update { it.copy(toastMessage = message) }
     }
 
     fun selectDetailTab(tab: ResponseDetailTab) {
@@ -246,21 +296,26 @@ class CadViewModel(
         _uiState.update {
             it.copy(
                 activeSosAlert = defaultSosAlert(),
-                unreadSosCount = it.unreadSosCount + 1
+                unreadSosCount = (it.unreadSosCount + 1).coerceAtLeast(1)
             )
         }
     }
 
-    fun sendMySos() {
+    fun openConfirmSendSos(open: Boolean) {
+        _uiState.update { it.copy(showConfirmSendSos = open) }
+    }
+
+    fun confirmSendSos() {
         _uiState.update {
             it.copy(
-                toastMessage = "SOS transmitted with GPS (${currentLat.value}, ${currentLng.value})"
+                showConfirmSendSos = false,
+                toastMessage = "EMERGENCY SOS transmitted with GPS (${currentLat.value}, ${currentLng.value})"
             )
         }
     }
 
     fun dismissSosAlert() {
-        _uiState.update { it.copy(activeSosAlert = null) }
+        _uiState.update { it.copy(activeSosAlert = null, unreadSosCount = 0) }
     }
 
     fun navigateToSos() {
@@ -269,6 +324,7 @@ class CadViewModel(
         _uiState.update {
             it.copy(
                 activeSosAlert = null,
+                unreadSosCount = 0,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
                 currentScreen = CadScreen.MAP
@@ -299,13 +355,14 @@ class CadViewModel(
         _uiState.update { it.copy(toastMessage = "Exported to $seq notes") }
     }
 
-    fun selectChatThread(threadId: String) {
+    fun selectChatThread(threadId: String?) {
         _uiState.update { it.copy(selectedChatThreadId = threadId) }
     }
 
     fun sendChat(body: String) {
+        val threadId = _uiState.value.selectedChatThreadId ?: return
         val sender = _uiState.value.resourceId
-        cadBus.sendChatMessage(_uiState.value.selectedChatThreadId, sender, body)
+        cadBus.sendChatMessage(threadId, sender, body)
     }
 
     fun clearToast() {

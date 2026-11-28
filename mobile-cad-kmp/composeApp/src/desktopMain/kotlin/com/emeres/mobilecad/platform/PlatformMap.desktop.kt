@@ -1,0 +1,125 @@
+package com.emeres.mobilecad.platform
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import com.emeres.mobilecad.model.NavigationPreference
+import com.emeres.mobilecad.model.ResponseIncident
+import com.emeres.mobilecad.theme.LocalCadPalette
+import java.awt.Desktop
+import java.net.URI
+import kotlin.math.pow
+
+@Composable
+actual fun PlatformMapView(
+    incidents: List<ResponseIncident>,
+    unitLat: Double,
+    unitLng: Double,
+    zoomLevel: Int,
+    centerTrigger: Int,
+    nightMode: Boolean,
+    showPolygons: Boolean,
+    bestRouteActive: Boolean,
+    routeWaypoints: List<Pair<Double, Double>>,
+    modifier: Modifier
+) {
+    val palette = LocalCadPalette.current
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
+    val zoomFactor = 2.0.pow((zoomLevel - 13).toDouble()).toFloat()
+
+    LaunchedEffect(centerTrigger) {
+        panOffset = Offset.Zero
+    }
+
+    fun project(lat: Double, lng: Double, canvasSize: Size): Offset {
+        val baseLat = 45.5135
+        val baseLng = -73.6161
+        val scale = 4200f * zoomFactor
+        val x = canvasSize.width / 2f + ((lng - baseLng).toFloat() * scale) + panOffset.x
+        val y = canvasSize.height / 2f - ((lat - baseLat).toFloat() * scale * 1.35f) + panOffset.y
+        return Offset(x, y)
+    }
+
+    Canvas(
+        modifier = modifier
+            .background(palette.mapBlock)
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    panOffset += dragAmount
+                }
+            }
+    ) {
+        val step = 72f * zoomFactor
+        var gx = (panOffset.x % step)
+        while (gx < size.width) {
+            drawLine(palette.mapRoad, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 5f)
+            gx += step
+        }
+        var gy = (panOffset.y % step)
+        while (gy < size.height) {
+            drawLine(palette.mapRoad, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 5f)
+            gy += step
+        }
+
+        if (showPolygons) {
+            val p1 = project(45.588, -73.698, size)
+            val p2 = project(45.592, -73.675, size)
+            val p3 = project(45.576, -73.672, size)
+            val p4 = project(45.574, -73.694, size)
+            val poly = Path().apply {
+                moveTo(p1.x, p1.y); lineTo(p2.x, p2.y); lineTo(p3.x, p3.y); lineTo(p4.x, p4.y); close()
+            }
+            drawPath(poly, color = palette.mapPolygonFill)
+            drawPath(poly, color = palette.mapPolygonStroke, style = Stroke(width = 3f))
+        }
+
+        if (bestRouteActive && routeWaypoints.size >= 2) {
+            val routePath = Path()
+            val first = project(routeWaypoints.first().first, routeWaypoints.first().second, size)
+            routePath.moveTo(first.x, first.y)
+            routeWaypoints.drop(1).forEach { (lat, lng) ->
+                val pt = project(lat, lng, size)
+                routePath.lineTo(pt.x, pt.y)
+            }
+            drawPath(routePath, color = palette.mapRoute, style = Stroke(width = 7f, cap = StrokeCap.Round))
+        }
+
+        incidents.forEach { inc ->
+            val pt = project(inc.lat, inc.lng, size)
+            val pinColor = if (inc.isActive) palette.sosRed else palette.assignOrange
+            drawCircle(color = Color.White, radius = 14f, center = pt)
+            drawCircle(color = pinColor, radius = 10f, center = pt)
+        }
+
+        val unitPt = project(unitLat, unitLng, size)
+        drawCircle(color = palette.primaryAccent.copy(alpha = 0.24f), radius = 28f, center = unitPt)
+        drawCircle(color = Color.White, radius = 13f, center = unitPt)
+        drawCircle(color = palette.primaryAccent, radius = 9f, center = unitPt)
+    }
+}
+
+actual fun openExternalNavigation(url: String) {
+    try {
+        if (Desktop.isDesktopSupported()) {
+            Desktop.getDesktop().browse(URI(url))
+        }
+    } catch (_: Throwable) {
+    }
+}
+
+actual fun getPlatformDefaultNavApp(): NavigationPreference = NavigationPreference.OSM_IN_APP

@@ -1,0 +1,371 @@
+package com.emeres.mobilecad.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.emeres.mobilecad.BuildVersion
+import com.emeres.mobilecad.i18n.AppLanguage
+import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.model.HomeMode
+import com.emeres.mobilecad.model.NavigationPreference
+import com.emeres.mobilecad.model.ServerConfig
+import com.emeres.mobilecad.model.ThemePreference
+import com.emeres.mobilecad.platform.getPlatformDefaultNavApp
+import com.emeres.mobilecad.theme.LocalCadPalette
+
+@Composable
+fun SettingsScreen(
+    strings: CadStrings,
+    themePreference: ThemePreference,
+    homeMode: HomeMode,
+    navigationPreference: NavigationPreference,
+    language: AppLanguage,
+    serverConfig: ServerConfig,
+    onSelectTheme: (ThemePreference) -> Unit,
+    onSelectHomeMode: (HomeMode) -> Unit,
+    onSelectNavigation: (NavigationPreference) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onOpenServerConfig: () -> Unit
+) {
+    val palette = LocalCadPalette.current
+    var expandedSection by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .verticalScroll(rememberScrollState())
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = strings.settings,
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.textPrimary
+            )
+            Text(
+                text = "Build ${BuildVersion.VERSION}",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary
+            )
+        }
+
+        // 1. Appearance & Theme
+        ExpandableSettingsCard(
+            title = "Appearance & Theme",
+            subtitle = when (themePreference) {
+                ThemePreference.FOLLOW_DEVICE -> "Follow Device"
+                ThemePreference.DAYLIGHT -> "Daylight"
+                ThemePreference.TACTICAL_NIGHT -> "Tactical Night"
+            },
+            icon = Icons.Rounded.DarkMode,
+            iconTint = Color(0xFF8B5CF6),
+            expanded = expandedSection == "theme",
+            onToggle = { expandedSection = if (expandedSection == "theme") null else "theme" }
+        ) {
+            SettingsOptionRow("Follow Device (System)", themePreference == ThemePreference.FOLLOW_DEVICE) {
+                onSelectTheme(ThemePreference.FOLLOW_DEVICE)
+            }
+            SettingsOptionRow("Tactical Night", themePreference == ThemePreference.TACTICAL_NIGHT) {
+                onSelectTheme(ThemePreference.TACTICAL_NIGHT)
+            }
+            SettingsOptionRow("Daylight", themePreference == ThemePreference.DAYLIGHT) {
+                onSelectTheme(ThemePreference.DAYLIGHT)
+            }
+        }
+
+        // 2. Operational Mode (Home Screen)
+        ExpandableSettingsCard(
+            title = "Operational Mode (Home Screen)",
+            subtitle = when (homeMode) {
+                HomeMode.CALLS_CENTRIC -> "Calls-Centric (Responses Default)"
+                HomeMode.MAP_CENTRIC -> "Map-Centric (Map Default)"
+            },
+            icon = Icons.Rounded.Home,
+            iconTint = palette.primaryAccent,
+            expanded = expandedSection == "home",
+            onToggle = { expandedSection = if (expandedSection == "home") null else "home" }
+        ) {
+            SettingsOptionRow("Calls-Centric (Responses Default)", homeMode == HomeMode.CALLS_CENTRIC) {
+                onSelectHomeMode(HomeMode.CALLS_CENTRIC)
+            }
+            SettingsOptionRow("Map-Centric (Map Default)", homeMode == HomeMode.MAP_CENTRIC) {
+                onSelectHomeMode(HomeMode.MAP_CENTRIC)
+            }
+        }
+
+        // 3. Navigation & Maps
+        val resolvedDefault = getPlatformDefaultNavApp()
+        val resolvedLabel = when (resolvedDefault) {
+            NavigationPreference.APPLE_MAPS -> "Apple Maps"
+            NavigationPreference.GOOGLE_MAPS -> "Google Maps"
+            NavigationPreference.WAZE -> "Waze"
+            else -> "OpenStreetMap"
+        }
+        ExpandableSettingsCard(
+            title = "Navigation & Maps",
+            subtitle = when (navigationPreference) {
+                NavigationPreference.PLATFORM_DEFAULT -> "Platform Default (Auto → $resolvedLabel)"
+                NavigationPreference.OSM_IN_APP -> "OpenStreetMap [In-App Free]"
+                NavigationPreference.APPLE_MAPS -> "Apple Maps"
+                NavigationPreference.GOOGLE_MAPS -> "Google Maps"
+                NavigationPreference.WAZE -> "Waze"
+            },
+            icon = Icons.Rounded.Map,
+            iconTint = palette.statusGreen,
+            expanded = expandedSection == "nav",
+            onToggle = { expandedSection = if (expandedSection == "nav") null else "nav" }
+        ) {
+            SettingsOptionRow(
+                label = "Platform Default (Auto)",
+                sublabel = "Apple Maps on iOS • Google Maps on Android • OpenStreetMap in Simulator (Now: $resolvedLabel)",
+                selected = navigationPreference == NavigationPreference.PLATFORM_DEFAULT
+            ) {
+                onSelectNavigation(NavigationPreference.PLATFORM_DEFAULT)
+            }
+            SettingsOptionRow("OpenStreetMap (In-App Free)", selected = navigationPreference == NavigationPreference.OSM_IN_APP) {
+                onSelectNavigation(NavigationPreference.OSM_IN_APP)
+            }
+            SettingsOptionRow("Apple Maps", selected = navigationPreference == NavigationPreference.APPLE_MAPS) {
+                onSelectNavigation(NavigationPreference.APPLE_MAPS)
+            }
+            SettingsOptionRow("Google Maps", selected = navigationPreference == NavigationPreference.GOOGLE_MAPS) {
+                onSelectNavigation(NavigationPreference.GOOGLE_MAPS)
+            }
+            SettingsOptionRow("Waze", selected = navigationPreference == NavigationPreference.WAZE) {
+                onSelectNavigation(NavigationPreference.WAZE)
+            }
+        }
+
+        // 4. Language & Region
+        ExpandableSettingsCard(
+            title = "Language & Region",
+            subtitle = if (language == AppLanguage.EN) "English (EN)" else "Français (FR)",
+            icon = Icons.Rounded.Language,
+            iconTint = palette.secondaryAccent,
+            expanded = expandedSection == "lang",
+            onToggle = { expandedSection = if (expandedSection == "lang") null else "lang" }
+        ) {
+            SettingsOptionRow("English (EN)", language == AppLanguage.EN) {
+                onSelectLanguage(AppLanguage.EN)
+            }
+            SettingsOptionRow("Français (FR)", language == AppLanguage.FR) {
+                onSelectLanguage(AppLanguage.FR)
+            }
+        }
+
+        // 5. Server & CAD Connection
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenServerConfig() },
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
+            border = BorderStroke(1.dp, palette.surfaceBorder),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.assignOrange.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Dns,
+                            contentDescription = null,
+                            tint = palette.assignOrange,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Server & CAD Connection",
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = "RabbitMQ ${serverConfig.rabbitHost}:${serverConfig.rabbitPort} • AVL ${serverConfig.avlPort}",
+                            color = palette.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = palette.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableSettingsCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconTint: Color,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val palette = LocalCadPalette.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = palette.surface),
+        border = BorderStroke(1.dp, palette.surfaceBorder),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle() }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(iconTint.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(subtitle, color = palette.primaryAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = palette.textSecondary
+                )
+            }
+
+            if (expanded) {
+                HorizontalDivider(color = palette.surfaceBorder)
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsOptionRow(
+    label: String,
+    selected: Boolean,
+    sublabel: String? = null,
+    onClick: () -> Unit
+) {
+    val palette = LocalCadPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = label,
+                color = if (selected) palette.primaryAccent else palette.textPrimary,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 13.sp
+            )
+            if (sublabel != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = sublabel,
+                    color = palette.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(palette.primaryAccent.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Selected",
+                    tint = palette.primaryAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+}

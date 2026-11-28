@@ -465,10 +465,10 @@ class MockCadBusRepository : CadBusRepository {
 }
 
 class MockAvlRepository : AvlRepository {
-    private val _currentLat = MutableStateFlow(45.5120)
+    private val _currentLat = MutableStateFlow(45.5135)
     override val currentLat: StateFlow<Double> = _currentLat.asStateFlow()
 
-    private val _currentLng = MutableStateFlow(-73.6150)
+    private val _currentLng = MutableStateFlow(-73.6161)
     override val currentLng: StateFlow<Double> = _currentLng.asStateFlow()
 
     private val _accuracyMeters = MutableStateFlow(8.4f)

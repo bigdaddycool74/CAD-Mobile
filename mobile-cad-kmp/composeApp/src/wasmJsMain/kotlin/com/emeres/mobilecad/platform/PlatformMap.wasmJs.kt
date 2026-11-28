@@ -1,0 +1,240 @@
+package com.emeres.mobilecad.platform
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.emeres.mobilecad.model.NavigationPreference
+import com.emeres.mobilecad.model.ResponseIncident
+import com.emeres.mobilecad.theme.LocalCadPalette
+import kotlinx.browser.window
+import kotlinx.coroutines.await
+import kotlinx.coroutines.launch
+import org.jetbrains.skia.Image
+import org.khronos.webgl.ArrayBuffer
+import org.khronos.webgl.Int8Array
+import org.khronos.webgl.get
+import org.w3c.fetch.Response
+import kotlin.math.PI
+import kotlin.math.asinh
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.tan
+
+private fun lonToPixelX(lon: Double, zoom: Int): Double {
+    val n = 2.0.pow(zoom)
+    return ((lon + 180.0) / 360.0) * n * 256.0
+}
+
+private fun latToPixelY(lat: Double, zoom: Int): Double {
+    val latRad = lat * PI / 180.0
+    val n = 2.0.pow(zoom)
+    return (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n * 256.0
+}
+
+private suspend fun fetchTileBitmap(url: String): ImageBitmap? {
+    return try {
+        val response: Response = window.fetch(url).await()
+        if (!response.ok) return null
+        val buffer: ArrayBuffer = response.arrayBuffer().await()
+        val int8 = Int8Array(buffer)
+        val bytes = ByteArray(int8.length) { i -> int8[i] }
+        Image.makeFromEncoded(bytes).toComposeImageBitmap()
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+@Composable
+actual fun PlatformMapView(
+    incidents: List<ResponseIncident>,
+    unitLat: Double,
+    unitLng: Double,
+    zoomLevel: Int,
+    centerTrigger: Int,
+    nightMode: Boolean,
+    showPolygons: Boolean,
+    bestRouteActive: Boolean,
+    routeWaypoints: List<Pair<Double, Double>>,
+    modifier: Modifier
+) {
+    val palette = LocalCadPalette.current
+    val tileCache = remember { mutableStateMapOf<String, ImageBitmap>() }
+    val requestedTiles = remember { mutableSetOf<String>() }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(Size(430f, 700f)) }
+
+    LaunchedEffect(centerTrigger) {
+        panOffset = Offset.Zero
+    }
+
+    val tileUrlBase = "https://a.tile.openstreetmap.fr/hot"
+    val centerWorldX = lonToPixelX(-73.6161, zoomLevel) - panOffset.x
+    val centerWorldY = latToPixelY(45.5135, zoomLevel) - panOffset.y
+
+    val minTileX = floor((centerWorldX - canvasSize.width / 2.0) / 256.0).toInt()
+    val maxTileX = floor((centerWorldX + canvasSize.width / 2.0) / 256.0).toInt()
+    val minTileY = floor((centerWorldY - canvasSize.height / 2.0) / 256.0).toInt()
+    val maxTileY = floor((centerWorldY + canvasSize.height / 2.0) / 256.0).toInt()
+    val maxIdx = (1 shl zoomLevel) - 1
+
+    LaunchedEffect(minTileX, maxTileX, minTileY, maxTileY, zoomLevel) {
+        for (tx in minTileX..maxTileX) {
+            for (ty in minTileY..maxTileY) {
+                if (tx in 0..maxIdx && ty in 0..maxIdx) {
+                    val key = "$zoomLevel/$tx/$ty"
+                    if (key !in tileCache && requestedTiles.add(key)) {
+                        launch {
+                            val bmp = fetchTileBitmap("$tileUrlBase/$key.png")
+                            if (bmp != null) {
+                                tileCache[key] = bmp
+                            } else {
+                                requestedTiles.remove(key)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val nightTileFilter = remember(nightMode) {
+        if (!nightMode) null else ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    -0.82f, 0f, 0f, 0f, 225f,
+                    0f, -0.80f, 0f, 0f, 230f,
+                    0f, 0f, -0.72f, 0f, 245f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+    }
+
+    fun project(lat: Double, lng: Double): Offset {
+        val wx = lonToPixelX(lng, zoomLevel)
+        val wy = latToPixelY(lat, zoomLevel)
+        val sx = (canvasSize.width / 2.0 + (wx - centerWorldX)).toFloat()
+        val sy = (canvasSize.height / 2.0 + (wy - centerWorldY)).toFloat()
+        return Offset(sx, sy)
+    }
+
+    Canvas(
+        modifier = modifier
+            .background(if (nightMode) Color(0xFF0F172A) else Color(0xFFE2E8F0))
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    panOffset += dragAmount
+                }
+            }
+    ) {
+        canvasSize = size
+
+        // Draw CartoDB Positron / Dark Matter tiles
+        for (tx in minTileX..maxTileX) {
+            for (ty in minTileY..maxTileY) {
+                if (tx in 0..maxIdx && ty in 0..maxIdx) {
+                    val key = "$zoomLevel/$tx/$ty"
+                    val bmp = tileCache[key]
+                    val dx = (size.width / 2.0 + (tx * 256.0 - centerWorldX)).roundToInt()
+                    val dy = (size.height / 2.0 + (ty * 256.0 - centerWorldY)).roundToInt()
+                    if (bmp != null) {
+                        drawImage(
+                            image = bmp,
+                            dstOffset = IntOffset(dx, dy),
+                            dstSize = IntSize(257, 257),
+                            colorFilter = nightTileFilter
+                        )
+                    } else {
+                        drawRect(
+                            color = if (nightMode) Color(0xFF1E293B) else Color(0xFFEDF2F7),
+                            topLeft = Offset(dx.toFloat(), dy.toFloat()),
+                            size = Size(256f, 256f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Dynamic Hot-Zone Polygon
+        if (showPolygons) {
+            val p1 = project(45.588, -73.698)
+            val p2 = project(45.592, -73.675)
+            val p3 = project(45.576, -73.672)
+            val p4 = project(45.574, -73.694)
+            val poly = Path().apply {
+                moveTo(p1.x, p1.y)
+                lineTo(p2.x, p2.y)
+                lineTo(p3.x, p3.y)
+                lineTo(p4.x, p4.y)
+                close()
+            }
+            drawPath(poly, color = palette.mapPolygonFill)
+            drawPath(poly, color = palette.mapPolygonStroke, style = Stroke(width = 3f))
+        }
+
+        // Best Route Polyline
+        if (bestRouteActive && routeWaypoints.size >= 2) {
+            val routePath = Path()
+            val first = project(routeWaypoints.first().first, routeWaypoints.first().second)
+            routePath.moveTo(first.x, first.y)
+            routeWaypoints.drop(1).forEach { (lat, lng) ->
+                val pt = project(lat, lng)
+                routePath.lineTo(pt.x, pt.y)
+            }
+            drawPath(
+                path = routePath,
+                color = palette.mapRoute,
+                style = Stroke(width = 7f, cap = StrokeCap.Round)
+            )
+        }
+
+        // Incident Pins
+        incidents.forEach { inc ->
+            val pt = project(inc.lat, inc.lng)
+            val pinColor = when {
+                inc.isActive -> palette.sosRed
+                inc.priority == 1 -> palette.assignOrange
+                else -> palette.statusAmber
+            }
+            drawCircle(color = Color.White, radius = 14f, center = pt)
+            drawCircle(color = pinColor, radius = 10f, center = pt)
+        }
+
+        // Unit GPS Marker
+        val unitPt = project(unitLat, unitLng)
+        drawCircle(color = palette.primaryAccent.copy(alpha = 0.24f), radius = 28f, center = unitPt)
+        drawCircle(color = Color.White, radius = 13f, center = unitPt)
+        drawCircle(color = palette.primaryAccent, radius = 9f, center = unitPt)
+    }
+}
+
+actual fun openExternalNavigation(url: String) {
+    window.open(url, "_blank")
+}
+
+actual fun getPlatformDefaultNavApp(): NavigationPreference = NavigationPreference.OSM_IN_APP

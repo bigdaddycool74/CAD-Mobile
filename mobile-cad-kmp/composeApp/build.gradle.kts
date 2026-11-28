@@ -1,4 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig
 import java.util.Properties
 
 plugins {
@@ -39,6 +41,7 @@ val incrementPatchVersion by tasks.registering {
 }
 
 val generateBuildVersion by tasks.registering {
+    inputs.file(versionPropsFile)
     outputs.dir(generatedVersionDir)
     doLast {
         val props = readVersionProps()
@@ -63,6 +66,26 @@ val generateBuildVersion by tasks.registering {
 kotlin {
     jvmToolchain(21)
     jvm("desktop")
+
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        moduleName = "composeApp"
+        browser {
+            val rootDirPath = project.rootDir.path
+            val projectDirPath = project.projectDir.path
+            commonWebpackConfig {
+                outputFileName = "composeApp.js"
+                devServer = (devServer ?: KotlinWebpackConfig.DevServer()).apply {
+                    port = 8080
+                    static = (static ?: mutableListOf()).apply {
+                        add(rootDirPath)
+                        add(projectDirPath)
+                    }
+                }
+            }
+        }
+        binaries.executable()
+    }
 
     listOf(
         iosX64(),
@@ -102,7 +125,7 @@ tasks.configureEach {
     if (name.startsWith("compileKotlin") || name.startsWith("compileCommonMainKotlin")) {
         dependsOn(generateBuildVersion)
     }
-    if (name == "run") {
+    if (name == "run" || name == "wasmJsBrowserDevelopmentRun") {
         dependsOn(incrementPatchVersion)
         generateBuildVersion.get().mustRunAfter(incrementPatchVersion)
     }
@@ -111,6 +134,7 @@ tasks.configureEach {
 compose.desktop {
     application {
         mainClass = "com.emeres.mobilecad.MainKt"
+        jvmArgs("-Dskiko.renderApi=SOFTWARE", "-Dsun.java2d.d3d=false")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)

@@ -1,5 +1,6 @@
 package com.emeres.mobilecad.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,21 +9,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emeres.mobilecad.i18n.AppLanguage
@@ -46,7 +47,6 @@ import com.emeres.mobilecad.theme.LocalCadPalette
 fun TopResponderBar(
     strings: CadStrings,
     language: AppLanguage,
-    nightMode: Boolean,
     resourceId: String,
     username: String,
     activeIncidentSeq: String?,
@@ -54,9 +54,8 @@ fun TopResponderBar(
     unitStatus: ResourceStatus,
     unreadSosCount: Int,
     onHomeClick: () -> Unit,
-    onToggleNightMode: () -> Unit,
-    onToggleLanguage: () -> Unit,
-    onSosBadgeClick: () -> Unit,
+    onSendSosClick: () -> Unit,
+    onIncomingSosBadgeClick: () -> Unit,
     onStatusSelected: (ResourceStatus) -> Unit
 ) {
     val palette = LocalCadPalette.current
@@ -76,181 +75,213 @@ fun TopResponderBar(
         shadowElevation = 4.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            // Left: Home + UnitID[User] + Active Incident + Connection Pill
+            // Row 1: Home button, UnitID [User] + • CAD LIVE, red SOS send button, Resource Status pill
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
-                    onClick = onHomeClick,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Home,
-                        contentDescription = strings.home,
-                        tint = palette.topBarText
-                    )
-                }
+                    Surface(
+                        color = Color.White.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onHomeClick() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Home,
+                                contentDescription = strings.home,
+                                tint = palette.topBarText,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
 
-                Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(9.dp))
 
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column {
                         Text(
-                            text = "$resourceId[$username]",
+                            text = "$resourceId [$username]",
                             color = palette.topBarText,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (activeIncidentSeq != null) {
-                            Spacer(Modifier.width(8.dp))
-                            Surface(
-                                color = Color.White.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(6.dp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isConnected) palette.statusGreen else palette.statusAmber)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = if (isConnected) strings.connected else strings.reconnecting,
+                                color = if (isConnected) palette.statusGreen else palette.statusAmber,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // Prominent red SOS send button
+                    Surface(
+                        color = palette.sosRed,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clickable { onSendSosClick() }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Warning,
+                                contentDescription = "Send SOS",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "SOS",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    // Clickable Resource Status pill
+                    Box {
+                        Surface(
+                            color = statusColor,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clickable { statusMenuOpen = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = activeIncidentSeq,
-                                    color = palette.topBarText,
+                                    text = unitStatus.label(isFrench).uppercase(),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Spacer(Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowDropDown,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = statusMenuOpen,
+                            onDismissRequest = { statusMenuOpen = false }
+                        ) {
+                            ResourceStatus.entries.forEach { st ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = st.label(isFrench),
+                                            fontWeight = if (st == unitStatus) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    onClick = {
+                                        statusMenuOpen = false
+                                        onStatusSelected(st)
+                                    }
                                 )
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(if (isConnected) palette.statusGreen else palette.statusAmber)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = if (isConnected) strings.connected else strings.reconnecting,
-                            color = palette.topBarText.copy(alpha = 0.85f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
                 }
             }
 
-            // Right: SOS Badge, Lang, Night Mode, Large Status Selector
+            // Row 2: Active Incident badge on left, Incoming SOS Alert badge on right
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // SOS Badge (clickable to trigger/open SOS)
                 Surface(
-                    color = if (unreadSosCount > 0) palette.sosRed else Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.clickable { onSosBadgeClick() }
+                    color = Color.White.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                ) {
+                    Text(
+                        text = if (activeIncidentSeq != null) "INCIDENT #$activeIncidentSeq" else "NO ACTIVE INCIDENT",
+                        color = palette.topBarText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+
+                // Incoming SOS Alert Badge
+                Surface(
+                    color = if (unreadSosCount > 0) palette.sosRed.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (unreadSosCount > 0) palette.sosRed else Color.White.copy(alpha = 0.16f)
+                    ),
+                    modifier = Modifier
+                        .height(26.dp)
+                        .clickable { onIncomingSosBadgeClick() }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = "SOS",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = "Incoming SOS",
+                            tint = if (unreadSosCount > 0) Color(0xFFFCA5A5) else palette.topBarText.copy(alpha = 0.75f),
+                            modifier = Modifier.size(13.dp)
                         )
-                        if (unreadSosCount > 0) {
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "$unreadSosCount",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-
-                // EN / FR Toggle
-                Surface(
-                    color = Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.clickable { onToggleLanguage() }
-                ) {
-                    Text(
-                        text = if (isFrench) "FR" else "EN",
-                        color = palette.topBarText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
-                }
-
-                // Day / Night Toggle
-                IconButton(
-                    onClick = onToggleNightMode,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = if (nightMode) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = "Night Mode",
-                        tint = palette.topBarText
-                    )
-                }
-
-                // Large Clickable Resource Status Selector
-                Box {
-                    Surface(
-                        color = statusColor,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.clickable { statusMenuOpen = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = unitStatus.label(isFrench).uppercase(),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = statusMenuOpen,
-                        onDismissRequest = { statusMenuOpen = false }
-                    ) {
-                        ResourceStatus.entries.forEach { st ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = st.label(isFrench),
-                                        fontWeight = if (st == unitStatus) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                },
-                                onClick = {
-                                    statusMenuOpen = false
-                                    onStatusSelected(st)
-                                }
-                            )
-                        }
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (unreadSosCount > 0) "$unreadSosCount SOS" else "0 SOS",
+                            color = if (unreadSosCount > 0) Color(0xFFFECACA) else palette.topBarText.copy(alpha = 0.8f),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

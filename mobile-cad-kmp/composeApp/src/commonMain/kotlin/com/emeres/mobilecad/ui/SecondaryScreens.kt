@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,12 +20,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,6 +38,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,8 +51,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -235,50 +242,261 @@ fun QueriesMsiScreen(
     }
 }
 
+private enum class ChatFilter { ALL, UNREAD, GROUPS }
+
 @Composable
 fun ChatScreen(
     strings: CadStrings,
     threads: List<ChatThread>,
-    selectedThreadId: String,
-    onSelectThread: (String) -> Unit,
+    selectedThreadId: String?,
+    onSelectThread: (String?) -> Unit,
+    onSend: (String) -> Unit
+) {
+    val activeThread = threads.firstOrNull { it.id == selectedThreadId }
+    if (activeThread == null) {
+        ChatConversationListView(
+            strings = strings,
+            threads = threads,
+            onOpenThread = { onSelectThread(it) }
+        )
+    } else {
+        ChatThreadDetailView(
+            strings = strings,
+            thread = activeThread,
+            onBack = { onSelectThread(null) },
+            onSend = onSend
+        )
+    }
+}
+
+@Composable
+private fun ChatConversationListView(
+    strings: CadStrings,
+    threads: List<ChatThread>,
+    onOpenThread: (String) -> Unit
+) {
+    val palette = LocalCadPalette.current
+    var search by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(ChatFilter.ALL) }
+
+    val filtered = remember(threads, search, filter) {
+        threads.filter { t ->
+            val matchesFilter = when (filter) {
+                ChatFilter.ALL -> true
+                ChatFilter.UNREAD -> t.unreadCount > 0
+                ChatFilter.GROUPS -> t.isGroup
+            }
+            val matchesSearch = search.isBlank() ||
+                t.title.contains(search, ignoreCase = true) ||
+                (t.messages.lastOrNull()?.body?.contains(search, ignoreCase = true) == true)
+            matchesFilter && matchesSearch
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            placeholder = { Text("Search responders or groups...", fontSize = 13.sp) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = filter == ChatFilter.ALL,
+                onClick = { filter = ChatFilter.ALL },
+                label = { Text("All (${threads.size})") }
+            )
+            FilterChip(
+                selected = filter == ChatFilter.UNREAD,
+                onClick = { filter = ChatFilter.UNREAD },
+                label = { Text("Unread (${threads.count { it.unreadCount > 0 }})") }
+            )
+            FilterChip(
+                selected = filter == ChatFilter.GROUPS,
+                onClick = { filter = ChatFilter.GROUPS },
+                label = { Text("Groups") }
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(filtered, key = { it.id }) { t ->
+                val lastMsg = t.messages.lastOrNull()
+                val initials = t.title.split(" ")
+                    .take(2)
+                    .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+                    .joinToString("")
+                    .ifEmpty { t.id.take(2) }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenThread(t.id) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Circular avatar with online dot
+                        Box(modifier = Modifier.size(46.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(if (t.isGroup) palette.assignOrange.copy(alpha = 0.16f) else palette.primaryAccent.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = initials,
+                                    color = if (t.isGroup) palette.assignOrange else palette.primaryAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                            }
+                            if (t.online) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(palette.surface)
+                                        .padding(2.dp)
+                                        .clip(CircleShape)
+                                        .background(palette.statusGreen)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(12.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = t.title,
+                                    color = palette.textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = lastMsg?.timestamp ?: "",
+                                    color = palette.textSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+
+                            Spacer(Modifier.height(3.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = lastMsg?.let { "${it.sender}: ${it.body}" } ?: "No messages yet — tap to start",
+                                    color = palette.textSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (t.unreadCount > 0) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(palette.primaryAccent),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "${t.unreadCount}",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatThreadDetailView(
+    strings: CadStrings,
+    thread: ChatThread,
+    onBack: () -> Unit,
     onSend: (String) -> Unit
 ) {
     val palette = LocalCadPalette.current
-    val activeThread = threads.firstOrNull { it.id == selectedThreadId } ?: threads.firstOrNull()
-    var draft by remember { mutableStateOf("") }
+    var draft by remember(thread.id) { mutableStateOf("") }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
     ) {
-        // Left: Thread list
-        LazyColumn(
-            modifier = Modifier
-                .width(220.dp)
-                .fillMaxHeight()
-                .background(palette.surface)
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        // Thread Header
+        Surface(
+            color = palette.surface,
+            border = BorderStroke(1.dp, palette.surfaceBorder),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            items(threads, key = { it.id }) { t ->
-                val selected = t.id == activeThread?.id
-                Surface(
-                    color = if (selected) palette.primaryAccent.copy(alpha = 0.14f) else Color.Transparent,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectThread(t.id) }
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(
-                            text = t.title,
-                            color = if (selected) palette.primaryAccent else palette.textPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = palette.textPrimary)
+                }
+                Spacer(Modifier.width(6.dp))
+                Column {
+                    Text(thread.title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (thread.online) palette.statusGreen else palette.statusGray)
                         )
+                        Spacer(Modifier.width(5.dp))
                         Text(
-                            text = if (t.isGroup) strings.chatGroups else if (t.online) "Online" else "Offline",
+                            text = if (thread.isGroup) "Dispatch Group • XMPP" else if (thread.online) "Online • XMPP" else "Offline",
                             color = palette.textSecondary,
                             fontSize = 11.sp
                         )
@@ -287,71 +505,81 @@ fun ChatScreen(
             }
         }
 
-        // Right: Messages
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(12.dp)
+        // Messages
+        LazyColumn(
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = activeThread?.title ?: strings.chat,
-                style = MaterialTheme.typography.titleMedium,
-                color = palette.textPrimary
-            )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.surfaceBorder)
-
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(activeThread?.messages ?: emptyList(), key = { it.id }) { msg ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (msg.isFromMe) Arrangement.End else Arrangement.Start
+            items(thread.messages, key = { it.id }) { msg ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (msg.isFromMe) Arrangement.End else Arrangement.Start
+                ) {
+                    Surface(
+                        color = if (msg.isFromMe) palette.primaryAccent else palette.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = if (msg.isFromMe) null else BorderStroke(1.dp, palette.surfaceBorder),
+                        modifier = Modifier.widthIn(max = 300.dp)
                     ) {
-                        Surface(
-                            color = if (msg.isFromMe) palette.primaryAccent else palette.surface,
-                            shape = RoundedCornerShape(12.dp),
-                            border = if (msg.isFromMe) null else BorderStroke(1.dp, palette.surfaceBorder)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = msg.body,
-                                    color = if (msg.isFromMe) Color.White else palette.textPrimary,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = "${msg.sender} • ${msg.timestamp}",
-                                    color = if (msg.isFromMe) Color.White.copy(alpha = 0.75f) else palette.textSecondary,
-                                    fontSize = 10.sp
-                                )
-                            }
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Text(
+                                text = msg.body,
+                                color = if (msg.isFromMe) Color.White else palette.textPrimary,
+                                fontSize = 14.sp
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${msg.sender} • ${msg.timestamp}",
+                                color = if (msg.isFromMe) Color.White.copy(alpha = 0.78f) else palette.textSecondary,
+                                fontSize = 10.sp
+                            )
                         }
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        // Bottom Input Bar
+        Surface(
+            color = palette.surface,
+            border = BorderStroke(1.dp, palette.surfaceBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { onSend("[Attachment: scene_photo.jpg]") }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.AttachFile, contentDescription = "Attach", tint = palette.textSecondary)
+                }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
-                    placeholder = { Text(strings.typeMessage) },
+                    placeholder = { Text(strings.typeMessage, fontSize = 13.sp) },
                     singleLine = true,
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        if (draft.isNotBlank()) {
+                Surface(
+                    color = if (draft.isNotBlank()) Color(0xFF0EA5E9) else Color(0xFF475569),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = draft.isNotBlank()) {
                             onSend(draft)
                             draft = ""
                         }
-                    },
-                    modifier = Modifier.height(54.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = strings.send)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = strings.send,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -425,6 +653,50 @@ fun MyDetailsAndProximityScreen(
 }
 
 @Composable
+fun ConfirmSendSosDialog(
+    resourceId: String,
+    lat: Double,
+    lng: Double,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val palette = LocalCadPalette.current
+    Dialog(onDismissRequest = onCancel) {
+        Card(
+            modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
+            border = BorderStroke(2.dp, palette.sosRed),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = palette.sosRed, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Trigger Emergency SOS?", color = palette.sosRed, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+                Text(
+                    text = "This will broadcast an urgent SOS alert with unit $resourceId GPS coordinates ($lat, $lng) to dispatchers and nearby units.",
+                    color = palette.textSecondary,
+                    fontSize = 13.sp
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).height(46.dp)) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = onConfirm,
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.sosRed),
+                        modifier = Modifier.weight(1f).height(46.dp)
+                    ) {
+                        Text("SEND SOS", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun SosAlertDialog(
     strings: CadStrings,
     alert: SosAlert,
@@ -441,7 +713,7 @@ fun SosAlertDialog(
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = palette.sosRed, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = palette.sosRed, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = "${strings.sosAlertTitle} - ${alert.unitId}",
@@ -473,7 +745,7 @@ fun SosAlertDialog(
                         colors = ButtonDefaults.buttonColors(containerColor = palette.sosRed),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Icon(Icons.Default.Directions, contentDescription = null)
+                        Icon(Icons.Rounded.Directions, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(strings.navigate, fontWeight = FontWeight.Bold)
                     }
