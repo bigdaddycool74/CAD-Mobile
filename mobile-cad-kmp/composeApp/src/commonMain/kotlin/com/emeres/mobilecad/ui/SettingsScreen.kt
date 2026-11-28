@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
@@ -29,11 +30,14 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,9 +57,11 @@ import com.emeres.mobilecad.BuildVersion
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.model.HomeMode
+import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ServerConfig
 import com.emeres.mobilecad.model.ThemePreference
+import com.emeres.mobilecad.model.VoiceGuidanceMode
 import com.emeres.mobilecad.platform.getPlatformDefaultNavApp
 import com.emeres.mobilecad.theme.LocalCadPalette
 
@@ -67,12 +73,19 @@ fun SettingsScreen(
     navigationPreference: NavigationPreference,
     language: AppLanguage,
     vehicleAgency: UnitAgency,
+    locationSource: LocationSource,
+    simulatedAddress: String,
+    voiceGuidanceMode: VoiceGuidanceMode,
     serverConfig: ServerConfig,
     onSelectTheme: (ThemePreference) -> Unit,
     onSelectHomeMode: (HomeMode) -> Unit,
     onSelectNavigation: (NavigationPreference) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onSelectVehicleAgency: (UnitAgency) -> Unit,
+    onSelectLocationSource: (LocationSource) -> Unit,
+    onSimulatedAddressChange: (String) -> Unit,
+    onApplySimulatedAddress: (String) -> Unit,
+    onSelectVoiceGuidance: (VoiceGuidanceMode) -> Unit,
     onOpenServerConfig: () -> Unit
 ) {
     val palette = LocalCadPalette.current
@@ -172,6 +185,84 @@ fun SettingsScreen(
             }
             SettingsOptionRow("Fire (Engine)", vehicleAgency == UnitAgency.FIRE) {
                 onSelectVehicleAgency(UnitAgency.FIRE)
+            }
+        }
+
+        // 2c. Location Source (Live Device GPS vs Simulated)
+        ExpandableSettingsCard(
+            title = "Location Source",
+            subtitle = if (locationSource == LocationSource.LIVE_GPS) {
+                "Live Device GPS (CLLocationManager)"
+            } else {
+                "Simulated ($simulatedAddress)"
+            },
+            icon = Icons.Rounded.MyLocation,
+            iconTint = Color(0xFF0EA5E9),
+            expanded = expandedSection == "location",
+            onToggle = { expandedSection = if (expandedSection == "location") null else "location" }
+        ) {
+            SettingsOptionRow(
+                label = "Live Device GPS",
+                sublabel = "Stream real device coordinates & heading",
+                selected = locationSource == LocationSource.LIVE_GPS
+            ) {
+                onSelectLocationSource(LocationSource.LIVE_GPS)
+            }
+            SettingsOptionRow(
+                label = "Simulated",
+                sublabel = "Geocode a custom starting civic address",
+                selected = locationSource == LocationSource.SIMULATED
+            ) {
+                onSelectLocationSource(LocationSource.SIMULATED)
+            }
+            if (locationSource == LocationSource.SIMULATED) {
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = simulatedAddress,
+                    onValueChange = onSimulatedAddressChange,
+                    label = { Text("Simulated Starting Address") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = { onApplySimulatedAddress(simulatedAddress) },
+                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                ) {
+                    Text("Apply / Geocode", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // 2d. Voice Guidance (Turn-by-Turn Speech)
+        ExpandableSettingsCard(
+            title = "Voice Guidance",
+            subtitle = when (voiceGuidanceMode) {
+                VoiceGuidanceMode.AUTO_DEVICE -> "Auto (Device Language)"
+                VoiceGuidanceMode.ENGLISH -> "English (en-CA)"
+                VoiceGuidanceMode.FRENCH -> "Français (fr-CA)"
+                VoiceGuidanceMode.OFF -> "Off (Muted)"
+            },
+            icon = Icons.AutoMirrored.Rounded.VolumeUp,
+            iconTint = Color(0xFF10B981),
+            expanded = expandedSection == "voice",
+            onToggle = { expandedSection = if (expandedSection == "voice") null else "voice" }
+        ) {
+            SettingsOptionRow(
+                label = "Auto (Device Language)",
+                sublabel = "Matches iPhone / Android system locale",
+                selected = voiceGuidanceMode == VoiceGuidanceMode.AUTO_DEVICE
+            ) {
+                onSelectVoiceGuidance(VoiceGuidanceMode.AUTO_DEVICE)
+            }
+            SettingsOptionRow("English", voiceGuidanceMode == VoiceGuidanceMode.ENGLISH) {
+                onSelectVoiceGuidance(VoiceGuidanceMode.ENGLISH)
+            }
+            SettingsOptionRow("Français", voiceGuidanceMode == VoiceGuidanceMode.FRENCH) {
+                onSelectVoiceGuidance(VoiceGuidanceMode.FRENCH)
+            }
+            SettingsOptionRow("Off", voiceGuidanceMode == VoiceGuidanceMode.OFF) {
+                onSelectVoiceGuidance(VoiceGuidanceMode.OFF)
             }
         }
 

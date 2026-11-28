@@ -256,3 +256,15 @@ data class ChangeResourceStatusPayload(
     @SerialName("ResourceLatitude") val resourceLatitude: Double,
     @SerialName("ResourceLongitude") val resourceLongitude: Double
 )
+
+enum class LocationSource {
+    LIVE_GPS,
+    SIMULATED
+}
+
+enum class VoiceGuidanceMode {
+    AUTO_DEVICE,
+    ENGLISH,
+    FRENCH,
+    OFF
+}

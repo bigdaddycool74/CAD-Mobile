@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -72,7 +74,9 @@ import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
+import com.emeres.mobilecad.model.VoiceGuidanceMode
 import com.emeres.mobilecad.platform.PlatformMapView
+import com.emeres.mobilecad.platform.PlatformVoiceGuidance
 import com.emeres.mobilecad.platform.openExternalNavigation
 import com.emeres.mobilecad.platform.resolveNavigationApp
 import com.emeres.mobilecad.theme.LocalCadPalette
@@ -104,6 +108,9 @@ fun MapScreen(
     unitAgency: UnitAgency = resolveUnitAgency(unitId),
     unitLat: Double,
     unitLng: Double,
+    unitHeadingDegrees: Float = 0f,
+    voiceGuidanceMode: VoiceGuidanceMode = VoiceGuidanceMode.AUTO_DEVICE,
+    voiceMuted: Boolean = false,
     accuracyMeters: Float,
     altitudeMeters: Double,
     elapsedTickerSeconds: Int,
@@ -113,6 +120,8 @@ fun MapScreen(
     activeRouteTitle: String? = null,
     activeRouteAddress: String? = null,
     onTogglePolygons: () -> Unit,
+    onToggleVoiceMute: () -> Unit = {},
+    onLocateSelf: () -> Unit = {},
     onStartBestRouteFor: (ResponseIncident) -> Unit,
     onStopRoute: () -> Unit,
     onRecalculateRoute: () -> Unit,
@@ -206,6 +215,30 @@ fun MapScreen(
 
     val effectiveUnitLat = simLat ?: unitLat
     val effectiveUnitLng = simLng ?: unitLng
+    val effectiveUnitBearing = if (simulateDriveActive || simProgress > 0f) unitBearingDegrees else unitHeadingDegrees
+
+    // Speak turn-by-turn maneuver instructions in both Live Navigation and Simulate Drive
+    androidx.compose.runtime.LaunchedEffect(bestRouteActive, routeSteps.size, currentStepIndex, arrivedAtIncident, voiceGuidanceMode, voiceMuted) {
+        if (!bestRouteActive || voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
+            if (!bestRouteActive || voiceMuted) {
+                PlatformVoiceGuidance.stop()
+            }
+            return@LaunchedEffect
+        }
+        if (arrivedAtIncident) {
+            val arrivalText = if (PlatformVoiceGuidance.isFrenchActive(voiceGuidanceMode)) {
+                "Arrivé sur les lieux"
+            } else {
+                "Arrived at incident"
+            }
+            PlatformVoiceGuidance.speak(arrivalText, voiceGuidanceMode)
+        } else {
+            val step = routeSteps.getOrNull(currentStepIndex)
+            if (step != null && step.instruction.isNotBlank()) {
+                PlatformVoiceGuidance.speak(step.instruction, voiceGuidanceMode)
+            }
+        }
+    }
 
     fun launchExternalForApp(inc: ResponseIncident, app: NavigationPreference) {
         val lat = inc.lat
@@ -242,7 +275,7 @@ fun MapScreen(
             unitAgency = unitAgency,
             unitLat = effectiveUnitLat,
             unitLng = effectiveUnitLng,
-            unitBearingDegrees = unitBearingDegrees,
+            unitBearingDegrees = effectiveUnitBearing,
             zoomLevel = zoomLevel,
             centerTrigger = centerTrigger,
             nightMode = palette.isNightMode,
@@ -327,7 +360,27 @@ fun MapScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable { onToggleVoiceMute() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
+                                    Icons.AutoMirrored.Rounded.VolumeOff
+                                } else {
+                                    Icons.AutoMirrored.Rounded.VolumeUp
+                                },
+                                contentDescription = "Toggle Voice Guidance",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                         if (routeSteps.size > 1) {
+                            Spacer(Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.Rounded.ChevronRight,
                                 contentDescription = "Next Step",
@@ -388,7 +441,11 @@ fun MapScreen(
                 contentDescription = "Locate Self",
                 tint = palette.primaryAccent,
                 containerColor = palette.surface,
-                onClick = { zoomLevel = 13; centerTrigger++ }
+                onClick = {
+                    onLocateSelf()
+                    zoomLevel = 13
+                    centerTrigger++
+                }
             )
             MapFloatingCircleButton(
                 icon = Icons.Rounded.Add,

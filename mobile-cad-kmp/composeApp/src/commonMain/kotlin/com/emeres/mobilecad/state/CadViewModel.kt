@@ -10,6 +10,7 @@ import com.emeres.mobilecad.data.defaultSosAlert
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.model.CadScreen
 import com.emeres.mobilecad.model.HomeMode
+import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.MsiQueryResult
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResourceStatus
@@ -19,7 +20,10 @@ import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.ServerConfig
 import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.ThemePreference
+import com.emeres.mobilecad.model.VoiceGuidanceMode
 import com.emeres.mobilecad.platform.AppStorage
+import com.emeres.mobilecad.platform.PlatformLocationService
+import com.emeres.mobilecad.platform.PlatformVoiceGuidance
 import com.emeres.mobilecad.ui.UnitAgency
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +54,12 @@ data class CadUiState(
     val vehicleId: String = "VEH-401",
     val unitStatus: ResourceStatus = ResourceStatus.DISPATCHED,
     val vehicleAgency: UnitAgency = UnitAgency.EMS,
+    val locationSource: LocationSource = LocationSource.LIVE_GPS,
+    val simulatedAddress: String = "1000 Av Laurier E, Montréal, QC",
+    val voiceGuidanceMode: VoiceGuidanceMode = VoiceGuidanceMode.AUTO_DEVICE,
+    val voiceMuted: Boolean = false,
+    val unitHeadingDegrees: Float = 0f,
+    val liveAccuracyMeters: Float? = null,
     val serverConfig: ServerConfig = ServerConfig(),
     val showServerSettings: Boolean = false,
     val showLoginSettingsModal: Boolean = false,
@@ -91,6 +101,14 @@ class CadViewModel(
         val savedVehicleAgency = AppStorage.getString("pref_vehicle_agency")?.let {
             runCatching { UnitAgency.valueOf(it) }.getOrNull()
         } ?: UnitAgency.EMS
+        val savedLocationSource = AppStorage.getString("pref_location_source")?.let {
+            runCatching { LocationSource.valueOf(it) }.getOrNull()
+        } ?: LocationSource.LIVE_GPS
+        val savedSimulatedAddress = AppStorage.getString("pref_simulated_address")
+            ?: "1000 Av Laurier E, Montréal, QC"
+        val savedVoiceMode = AppStorage.getString("pref_voice_mode")?.let {
+            runCatching { VoiceGuidanceMode.valueOf(it) }.getOrNull()
+        } ?: VoiceGuidanceMode.AUTO_DEVICE
         val savedServer = AppStorage.getString("pref_server_config")?.let {
             runCatching { json.decodeFromString<ServerConfig>(it) }.getOrNull()
         } ?: ServerConfig()
@@ -101,6 +119,9 @@ class CadViewModel(
             navigationPreference = savedNav,
             language = savedLang,
             vehicleAgency = savedVehicleAgency,
+            locationSource = savedLocationSource,
+            simulatedAddress = savedSimulatedAddress,
+            voiceGuidanceMode = savedVoiceMode,
             currentScreen = landing,
             serverConfig = savedServer
         )
@@ -119,10 +140,25 @@ class CadViewModel(
     val altitudeMeters = avl.altitudeMeters
 
     init {
+        if (_uiState.value.locationSource == LocationSource.LIVE_GPS) {
+            startLiveGpsTracking()
+        }
         scope.launch {
             while (true) {
                 delay(1000L)
                 _uiState.update { it.copy(elapsedTickerSeconds = it.elapsedTickerSeconds + 1) }
+            }
+        }
+    }
+
+    private fun startLiveGpsTracking() {
+        PlatformLocationService.startLiveUpdates { reading ->
+            avl.updatePosition(reading.lat, reading.lng)
+            _uiState.update {
+                it.copy(
+                    liveAccuracyMeters = reading.accuracyMeters,
+                    unitHeadingDegrees = reading.headingDegrees ?: it.unitHeadingDegrees
+                )
             }
         }
     }
@@ -150,6 +186,75 @@ class CadViewModel(
     fun setVehicleAgency(agency: UnitAgency) {
         AppStorage.putString("pref_vehicle_agency", agency.name)
         _uiState.update { it.copy(vehicleAgency = agency) }
+    }
+
+    fun setLocationSource(source: LocationSource) {
+        AppStorage.putString("pref_location_source", source.name)
+        _uiState.update { it.copy(locationSource = source) }
+        if (source == LocationSource.LIVE_GPS) {
+            startLiveGpsTracking()
+        } else {
+            PlatformLocationService.stopLiveUpdates()
+        }
+    }
+
+    fun setSimulatedAddress(address: String) {
+        AppStorage.putString("pref_simulated_address", address)
+        _uiState.update { it.copy(simulatedAddress = address) }
+    }
+
+    fun applySimulatedAddress(address: String) {
+        AppStorage.putString("pref_simulated_address", address)
+        _uiState.update { it.copy(simulatedAddress = address) }
+        PlatformLocationService.geocodeAddress(address) { coords ->
+            if (coords != null) {
+                avl.updatePosition(coords.first, coords.second)
+                _uiState.update {
+                    it.copy(
+                        liveAccuracyMeters = 5f,
+                        toastMessage = "Unit placed at $address"
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(toastMessage = "Could not geocode address") }
+            }
+        }
+    }
+
+    fun locateDeviceGps() {
+        PlatformLocationService.requestSingleDeviceLocation { reading ->
+            if (reading != null) {
+                avl.updatePosition(reading.lat, reading.lng)
+                _uiState.update { state ->
+                    val updatedSim = if (state.locationSource == LocationSource.SIMULATED) {
+                        "${reading.lat.toString().take(7)}, ${reading.lng.toString().take(8)}"
+                    } else {
+                        state.simulatedAddress
+                    }
+                    state.copy(
+                        simulatedAddress = updatedSim,
+                        liveAccuracyMeters = reading.accuracyMeters,
+                        unitHeadingDegrees = reading.headingDegrees ?: state.unitHeadingDegrees
+                    )
+                }
+            }
+        }
+    }
+
+    fun setVoiceGuidanceMode(mode: VoiceGuidanceMode) {
+        AppStorage.putString("pref_voice_mode", mode.name)
+        _uiState.update { it.copy(voiceGuidanceMode = mode) }
+        if (mode == VoiceGuidanceMode.OFF) {
+            PlatformVoiceGuidance.stop()
+        }
+    }
+
+    fun toggleVoiceMute() {
+        _uiState.update {
+            val next = !it.voiceMuted
+            if (next) PlatformVoiceGuidance.stop()
+            it.copy(voiceMuted = next)
+        }
     }
 
     fun toggleLanguage() {
