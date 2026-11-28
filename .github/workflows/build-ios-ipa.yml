@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-ios-ipa:
-    runs-on: macos-latest
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
@@ -26,13 +26,21 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Cache Kotlin/Native toolchain (~/.konan)
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: ${{ runner.os }}-konan-${{ hashFiles('mobile-cad-kmp/gradle/libs.versions.toml', 'mobile-cad-kmp/composeApp/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-
+
       - name: Grant execute permission for gradlew
         working-directory: mobile-cad-kmp
         run: chmod +x gradlew
 
       - name: Build KMP Release iOS Arm64 Framework
         working-directory: mobile-cad-kmp
-        run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --no-daemon
+        run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64 -PiosArm64Only=true --no-daemon
 
       - name: Generate Xcode Project with XcodeGen
         working-directory: mobile-cad-kmp/iosApp

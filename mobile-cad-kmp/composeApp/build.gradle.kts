@@ -87,11 +87,17 @@ kotlin {
         binaries.executable()
     }
 
-    listOf(
-        iosX64(),
-        iosArm64(),
-        iosSimulatorArm64()
-    ).forEach { iosTarget ->
+    val iosArm64Only = findProperty("iosArm64Only")?.toString()?.toBoolean() == true
+    val iosTargets = if (iosArm64Only) {
+        listOf(iosArm64())
+    } else {
+        listOf(
+            iosX64(),
+            iosArm64(),
+            iosSimulatorArm64()
+        )
+    }
+    iosTargets.forEach { iosTarget ->
         iosTarget.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
