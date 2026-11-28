@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -127,6 +129,7 @@ fun MapScreen(
     val selectedPin = inspectedPin ?: incidents.firstOrNull { it.isActive } ?: incidents.firstOrNull()
     var pinContextMenuTarget by remember { mutableStateOf<ResponseIncident?>(null) }
     var showNavChooser by remember { mutableStateOf(false) }
+    var sheetExpanded by remember { mutableStateOf(false) }
 
     // In-app Turn-by-Turn & Simulate Drive state
     var routeSteps by remember { mutableStateOf<List<RouteStepInfo>>(emptyList()) }
@@ -262,8 +265,16 @@ fun MapScreen(
             val activeStep = if (arrivedAtIncident) {
                 RouteStepInfo("Arrived at Incident / Arrivé à l'incident", 0.0)
             } else {
-                routeSteps.getOrNull(currentStepIndex)
+                val baseStep = routeSteps.getOrNull(currentStepIndex)
                     ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
+                if (simProgress > 0f && routeSteps.isNotEmpty()) {
+                    val stepSpan = 1f / routeSteps.size.toFloat()
+                    val stepStart = currentStepIndex * stepSpan
+                    val localProgress = ((simProgress - stepStart) / stepSpan).coerceIn(0f, 0.95f)
+                    baseStep.copy(distanceMeters = (baseStep.distanceMeters * (1f - localProgress)).coerceAtLeast(10.0))
+                } else {
+                    baseStep
+                }
             }
             val nextStep = if (arrivedAtIncident) null else routeSteps.getOrNull(currentStepIndex + 1)
 
@@ -415,16 +426,41 @@ fun MapScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures { _, dragAmount ->
+                                if (dragAmount < -12f) sheetExpanded = true
+                                else if (dragAmount > 12f) sheetExpanded = false
+                            }
+                        }
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { sheetExpanded = !sheetExpanded },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(36.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(palette.textSecondary.copy(alpha = 0.4f))
+                            )
+                        }
                         val destTitle = activeRouteTitle ?: "P${selectedPin.priority} • ${selectedPin.responseType}"
                         val destAddr = activeRouteAddress ?: selectedPin.address
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { sheetExpanded = !sheetExpanded },
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = destTitle,
                                 color = if (destTitle.startsWith("SOS")) palette.sosRed else palette.primaryAccent,
@@ -440,6 +476,32 @@ fun MapScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        if (sheetExpanded) {
+                            HorizontalDivider(color = palette.surfaceBorder)
+                            Text(
+                                text = "Priority P${selectedPin.priority} • Alarm ${selectedPin.alarmLevel} • ${selectedPin.status}",
+                                color = palette.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Units: ${selectedPin.dispatchedResources.joinToString(" • ")}",
+                                color = palette.textSecondary,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                text = "${selectedPin.agency} • ${selectedPin.dispatchGroup} • ${selectedPin.crossStreet}",
+                                color = palette.textSecondary,
+                                fontSize = 11.sp
+                            )
+                            OutlinedButton(
+                                onClick = { onOpenDetails(selectedPin) },
+                                modifier = Modifier.fillMaxWidth().height(36.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                            ) {
+                                Text("Open Full Incident Details", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -526,15 +588,37 @@ fun MapScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures { _, dragAmount ->
+                                if (dragAmount < -12f) sheetExpanded = true
+                                else if (dragAmount > 12f) sheetExpanded = false
+                            }
+                        }
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { sheetExpanded = !sheetExpanded },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(36.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(palette.textSecondary.copy(alpha = 0.4f))
+                            )
+                        }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { sheetExpanded = !sheetExpanded },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -595,6 +679,26 @@ fun MapScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+
+                        if (sheetExpanded) {
+                            HorizontalDivider(color = palette.surfaceBorder)
+                            Text(
+                                text = "#${selectedPin.sequenceNumber} • Alarm ${selectedPin.alarmLevel} • ${selectedPin.status}",
+                                color = palette.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Units: ${selectedPin.dispatchedResources.joinToString(" • ")}",
+                                color = palette.textSecondary,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                text = "${selectedPin.agency} • ${selectedPin.dispatchGroup}",
+                                color = palette.textSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),

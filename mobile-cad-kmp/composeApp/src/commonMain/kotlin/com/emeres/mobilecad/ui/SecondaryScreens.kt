@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -54,7 +57,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,6 +132,8 @@ fun SiaCreateResponseScreen(
     onCreate: (address: String, type: String, priority: Int) -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var address by remember { mutableStateOf("8000 BD DÉCARIE MTL") }
     var selectedType by remember { mutableStateOf("Traffic Stop / Interception") }
     var priority by remember { mutableStateOf(2) }
@@ -135,6 +143,7 @@ fun SiaCreateResponseScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
+            .imePadding()
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -145,10 +154,22 @@ fun SiaCreateResponseScreen(
                 value = address,
                 onValueChange = { address = it },
                 label = { Text(strings.siaLocation) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                ),
                 modifier = Modifier.weight(1f)
             )
             OutlinedButton(
-                onClick = { address = onValidateAddress(address) },
+                onClick = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    address = onValidateAddress(address)
+                },
                 modifier = Modifier.height(54.dp)
             ) {
                 Text(strings.siaValidate)

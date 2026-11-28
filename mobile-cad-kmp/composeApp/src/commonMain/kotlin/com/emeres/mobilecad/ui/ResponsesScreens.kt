@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -548,9 +551,11 @@ private fun NotesTab(
     onAddNote: (String, String, String?) -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var noteDraft by remember(incident.sequenceNumber) { mutableStateOf("") }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
         Card(
             colors = CardDefaults.cardColors(containerColor = palette.surface),
             border = BorderStroke(1.dp, palette.surfaceBorder),
@@ -563,6 +568,13 @@ private fun NotesTab(
                         value = noteDraft,
                         onValueChange = { noteDraft = it },
                         placeholder = { Text(strings.addNoteHint, fontSize = 13.sp) },
+                        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            }
+                        ),
                         modifier = Modifier.weight(1f),
                         maxLines = 3
                     )
@@ -573,6 +585,8 @@ private fun NotesTab(
                                 onAddNote(incident.sequenceNumber, noteDraft, null)
                                 noteDraft = ""
                             }
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
                         },
                         modifier = Modifier.height(50.dp)
                     ) {

@@ -31,6 +31,10 @@ import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
@@ -212,11 +216,20 @@ actual fun PlatformMapView(
         } catch (_: Throwable) {
             // Keep UI responsive even if MapKit overlay fails
         }
-        currentOnRouteCalculated(
-            listOf(RouteStepInfo("Proceed toward destination", 500.0)),
-            500.0,
-            120.0
+        val dLat = (end.first - start.first) * PI / 180.0
+        val dLng = (end.second - start.second) * PI / 180.0
+        val lat1 = start.first * PI / 180.0
+        val lat2 = end.first * PI / 180.0
+        val a = sin(dLat / 2.0) * sin(dLat / 2.0) + cos(lat1) * cos(lat2) * sin(dLng / 2.0) * sin(dLng / 2.0)
+        val totalMeters = (6371000.0 * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))).coerceAtLeast(400.0)
+        val totalSeconds = (totalMeters / 11.5).coerceAtLeast(60.0)
+        val steps = listOf(
+            RouteStepInfo("Head toward main arterial", totalMeters * 0.25),
+            RouteStepInfo("Continue on primary corridor", totalMeters * 0.40),
+            RouteStepInfo("Turn onto approach street", totalMeters * 0.25),
+            RouteStepInfo("Arrive at destination on right", totalMeters * 0.10)
         )
+        currentOnRouteCalculated(steps, totalMeters, totalSeconds)
     }
 
     // Calculate real Apple MapKit street route & turn-by-turn steps when bestRouteActive is true

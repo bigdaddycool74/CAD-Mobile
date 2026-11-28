@@ -3,6 +3,7 @@ package com.emeres.mobilecad
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +61,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,7 +122,20 @@ fun MobileCadApp() {
 
     MobileCadTheme(nightMode = effectiveNightMode) {
         val palette = LocalCadPalette.current
-        Box(modifier = Modifier.fillMaxSize()) {
+        val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        }
+                    )
+                }
+        ) {
             if (!state.isLoggedIn) {
                 LoginScreen(
                     strings = strings,
@@ -153,6 +170,16 @@ fun MobileCadApp() {
                             onHomeClick = viewModel::navigateHome,
                             onSendSosClick = { viewModel.openConfirmSendSos(true) },
                             onIncomingSosBadgeClick = viewModel::triggerIncomingSosTest,
+                            onActiveIncidentClick = {
+                                activeIncident?.let {
+                                    viewModel.selectIncident(
+                                        it.sequenceNumber,
+                                        openDetails = true,
+                                        returnTo = state.currentScreen
+                                    )
+                                    viewModel.selectDetailTab(ResponseDetailTab.DETAILS)
+                                }
+                            },
                             onStatusSelected = viewModel::changeResourceStatus
                         )
                     },

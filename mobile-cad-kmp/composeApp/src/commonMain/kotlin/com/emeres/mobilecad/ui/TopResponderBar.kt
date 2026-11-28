@@ -56,6 +56,7 @@ fun TopResponderBar(
     onHomeClick: () -> Unit,
     onSendSosClick: () -> Unit,
     onIncomingSosBadgeClick: () -> Unit,
+    onActiveIncidentClick: () -> Unit = {},
     onStatusSelected: (ResourceStatus) -> Unit
 ) {
     val palette = LocalCadPalette.current
@@ -238,10 +239,15 @@ fun TopResponderBar(
                 Surface(
                     color = Color.White.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                    modifier = if (activeIncidentSeq != null) {
+                        Modifier.clip(RoundedCornerShape(6.dp)).clickable { onActiveIncidentClick() }
+                    } else {
+                        Modifier
+                    }
                 ) {
                     Text(
-                        text = if (activeIncidentSeq != null) "INCIDENT #$activeIncidentSeq" else "NO ACTIVE INCIDENT",
+                        text = if (activeIncidentSeq != null) "INCIDENT #$activeIncidentSeq ›" else "NO ACTIVE INCIDENT",
                         color = palette.topBarText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
