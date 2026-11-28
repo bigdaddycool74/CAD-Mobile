@@ -101,6 +101,7 @@ fun MapScreen(
     incidents: List<ResponseIncident>,
     navigationPreference: NavigationPreference,
     unitId: String,
+    unitAgency: UnitAgency = resolveUnitAgency(unitId),
     unitLat: Double,
     unitLng: Double,
     accuracyMeters: Float,
@@ -238,6 +239,7 @@ fun MapScreen(
         PlatformMapView(
             incidents = incidents,
             unitId = unitId,
+            unitAgency = unitAgency,
             unitLat = effectiveUnitLat,
             unitLng = effectiveUnitLng,
             unitBearingDegrees = unitBearingDegrees,

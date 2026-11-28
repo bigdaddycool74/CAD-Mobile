@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -65,11 +66,13 @@ fun SettingsScreen(
     homeMode: HomeMode,
     navigationPreference: NavigationPreference,
     language: AppLanguage,
+    vehicleAgency: UnitAgency,
     serverConfig: ServerConfig,
     onSelectTheme: (ThemePreference) -> Unit,
     onSelectHomeMode: (HomeMode) -> Unit,
     onSelectNavigation: (NavigationPreference) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
+    onSelectVehicleAgency: (UnitAgency) -> Unit,
     onOpenServerConfig: () -> Unit
 ) {
     val palette = LocalCadPalette.current
@@ -141,6 +144,34 @@ fun SettingsScreen(
             }
             SettingsOptionRow("Map-Centric (Map Default)", homeMode == HomeMode.MAP_CENTRIC) {
                 onSelectHomeMode(HomeMode.MAP_CENTRIC)
+            }
+        }
+
+        // 2b. Vehicle Type (Demo / Simulation Marker)
+        ExpandableSettingsCard(
+            title = "Vehicle Type",
+            subtitle = when (vehicleAgency) {
+                UnitAgency.EMS -> "EMS (Ambulance)"
+                UnitAgency.POLICE -> "Police (Cruiser)"
+                UnitAgency.FIRE -> "Fire (Engine)"
+            },
+            icon = Icons.Rounded.DirectionsCar,
+            iconTint = when (vehicleAgency) {
+                UnitAgency.EMS -> Color(0xFFEF4444)
+                UnitAgency.POLICE -> Color(0xFF3B82F6)
+                UnitAgency.FIRE -> Color(0xFFF97316)
+            },
+            expanded = expandedSection == "vehicle",
+            onToggle = { expandedSection = if (expandedSection == "vehicle") null else "vehicle" }
+        ) {
+            SettingsOptionRow("EMS (Ambulance)", vehicleAgency == UnitAgency.EMS) {
+                onSelectVehicleAgency(UnitAgency.EMS)
+            }
+            SettingsOptionRow("Police (Cruiser)", vehicleAgency == UnitAgency.POLICE) {
+                onSelectVehicleAgency(UnitAgency.POLICE)
+            }
+            SettingsOptionRow("Fire (Engine)", vehicleAgency == UnitAgency.FIRE) {
+                onSelectVehicleAgency(UnitAgency.FIRE)
             }
         }
 

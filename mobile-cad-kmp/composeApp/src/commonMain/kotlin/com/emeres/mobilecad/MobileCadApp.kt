@@ -286,6 +286,7 @@ fun MobileCadApp() {
                                 incidents = incidents,
                                 navigationPreference = state.navigationPreference,
                                 unitId = state.resourceId,
+                                unitAgency = state.vehicleAgency,
                                 unitLat = unitLat,
                                 unitLng = unitLng,
                                 accuracyMeters = accuracy,
@@ -375,11 +376,13 @@ fun MobileCadApp() {
                                 homeMode = state.homeMode,
                                 navigationPreference = state.navigationPreference,
                                 language = state.language,
+                                vehicleAgency = state.vehicleAgency,
                                 serverConfig = state.serverConfig,
                                 onSelectTheme = viewModel::setThemePreference,
                                 onSelectHomeMode = viewModel::setHomeMode,
                                 onSelectNavigation = viewModel::setNavigationPreference,
                                 onSelectLanguage = viewModel::setLanguage,
+                                onSelectVehicleAgency = viewModel::setVehicleAgency,
                                 onOpenServerConfig = { viewModel.openServerSettings(true) }
                             )
                         }
@@ -441,11 +444,13 @@ fun MobileCadApp() {
                                     homeMode = state.homeMode,
                                     navigationPreference = state.navigationPreference,
                                     language = state.language,
+                                    vehicleAgency = state.vehicleAgency,
                                     serverConfig = state.serverConfig,
                                     onSelectTheme = viewModel::setThemePreference,
                                     onSelectHomeMode = viewModel::setHomeMode,
                                     onSelectNavigation = viewModel::setNavigationPreference,
                                     onSelectLanguage = viewModel::setLanguage,
+                                    onSelectVehicleAgency = viewModel::setVehicleAgency,
                                     onOpenServerConfig = { viewModel.openServerSettings(true) }
                                 )
                             }

@@ -41,6 +41,7 @@ import kotlin.math.sqrt
 actual fun PlatformMapView(
     incidents: List<ResponseIncident>,
     unitId: String,
+    unitAgency: UnitAgency,
     unitLat: Double,
     unitLng: Double,
     unitBearingDegrees: Float,
@@ -60,12 +61,14 @@ actual fun PlatformMapView(
 
     val currentIncidents by rememberUpdatedState(incidents)
     val currentUnitId by rememberUpdatedState(unitId)
+    val currentUnitAgency by rememberUpdatedState(unitAgency)
     val currentBearing by rememberUpdatedState(unitBearingDegrees)
     val currentOnIncidentPinSelected by rememberUpdatedState(onIncidentPinSelected)
     val currentOnRouteCalculated by rememberUpdatedState(onRouteCalculated)
 
     val unitAnnotation = remember { MKPointAnnotation() }
     var lastRenderedIncidents by remember { mutableStateOf<List<ResponseIncident>>(emptyList()) }
+    var lastRenderedUnitKey by remember { mutableStateOf("") }
 
     fun buildUnitAnnotationView(annotation: MKAnnotationProtocol): MKAnnotationView {
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = "UnitMarker3D").apply {
@@ -75,7 +78,7 @@ actual fun PlatformMapView(
             backgroundColor = UIColor.clearColor
         }
 
-        val agency = resolveUnitAgency(currentUnitId)
+        val agency = currentUnitAgency
         val assetName = when (agency) {
             UnitAgency.EMS -> "marker_ambulance"
             UnitAgency.POLICE -> "marker_police"
@@ -327,10 +330,15 @@ actual fun PlatformMapView(
                 UIUserInterfaceStyle.UIUserInterfaceStyleLight
             }
 
-            // Update unit annotation coordinate & smooth 350ms bearing rotation without recreating view
+            // Update unit annotation coordinate & smooth 350ms bearing rotation; rebuild view if agency/unit changed
+            val unitKey = "$unitId|${unitAgency.name}"
             unitAnnotation.setCoordinate(CLLocationCoordinate2DMake(unitLat, unitLng))
             unitAnnotation.setTitle(unitId)
-            if (mapView.annotations.none { it === unitAnnotation }) {
+            if (lastRenderedUnitKey != unitKey) {
+                mapView.removeAnnotation(unitAnnotation)
+                mapView.addAnnotation(unitAnnotation)
+                lastRenderedUnitKey = unitKey
+            } else if (mapView.annotations.none { it === unitAnnotation }) {
                 mapView.addAnnotation(unitAnnotation)
             }
             val unitView = mapView.viewForAnnotation(unitAnnotation)

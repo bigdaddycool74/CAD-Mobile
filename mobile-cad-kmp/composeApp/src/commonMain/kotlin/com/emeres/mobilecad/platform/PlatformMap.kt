@@ -5,11 +5,14 @@ import androidx.compose.ui.Modifier
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
+import com.emeres.mobilecad.ui.UnitAgency
+import com.emeres.mobilecad.ui.resolveUnitAgency
 
 @Composable
 expect fun PlatformMapView(
     incidents: List<ResponseIncident>,
     unitId: String,
+    unitAgency: UnitAgency = resolveUnitAgency(unitId),
     unitLat: Double,
     unitLng: Double,
     unitBearingDegrees: Float = 0f,

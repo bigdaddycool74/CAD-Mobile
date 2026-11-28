@@ -20,6 +20,7 @@ import com.emeres.mobilecad.model.ServerConfig
 import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.ThemePreference
 import com.emeres.mobilecad.platform.AppStorage
+import com.emeres.mobilecad.ui.UnitAgency
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +49,7 @@ data class CadUiState(
     val resourceId: String = "AMB1",
     val vehicleId: String = "VEH-401",
     val unitStatus: ResourceStatus = ResourceStatus.DISPATCHED,
+    val vehicleAgency: UnitAgency = UnitAgency.EMS,
     val serverConfig: ServerConfig = ServerConfig(),
     val showServerSettings: Boolean = false,
     val showLoginSettingsModal: Boolean = false,
@@ -86,6 +88,9 @@ class CadViewModel(
         val savedLang = AppStorage.getString("pref_lang")?.let {
             runCatching { AppLanguage.valueOf(it) }.getOrNull()
         } ?: AppLanguage.EN
+        val savedVehicleAgency = AppStorage.getString("pref_vehicle_agency")?.let {
+            runCatching { UnitAgency.valueOf(it) }.getOrNull()
+        } ?: UnitAgency.EMS
         val savedServer = AppStorage.getString("pref_server_config")?.let {
             runCatching { json.decodeFromString<ServerConfig>(it) }.getOrNull()
         } ?: ServerConfig()
@@ -95,6 +100,7 @@ class CadViewModel(
             homeMode = savedHomeMode,
             navigationPreference = savedNav,
             language = savedLang,
+            vehicleAgency = savedVehicleAgency,
             currentScreen = landing,
             serverConfig = savedServer
         )
@@ -139,6 +145,11 @@ class CadViewModel(
     fun setLanguage(lang: AppLanguage) {
         AppStorage.putString("pref_lang", lang.name)
         _uiState.update { it.copy(language = lang) }
+    }
+
+    fun setVehicleAgency(agency: UnitAgency) {
+        AppStorage.putString("pref_vehicle_agency", agency.name)
+        _uiState.update { it.copy(vehicleAgency = agency) }
     }
 
     fun toggleLanguage() {

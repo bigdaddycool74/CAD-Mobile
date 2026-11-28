@@ -26,6 +26,7 @@ import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.theme.LocalCadPalette
+import com.emeres.mobilecad.ui.UnitAgency
 import com.emeres.mobilecad.ui.UnitMarkerWithGlassPill
 import java.awt.Desktop
 import java.net.URI
@@ -37,6 +38,7 @@ import kotlin.math.roundToInt
 actual fun PlatformMapView(
     incidents: List<ResponseIncident>,
     unitId: String,
+    unitAgency: UnitAgency,
     unitLat: Double,
     unitLng: Double,
     unitBearingDegrees: Float,
@@ -152,6 +154,7 @@ actual fun PlatformMapView(
         UnitMarkerWithGlassPill(
             unitId = unitId,
             bearingDegrees = unitBearingDegrees,
+            unitAgency = unitAgency,
             modifier = Modifier.offset {
                 IntOffset(
                     x = (unitPt.x - 42f).roundToInt(),

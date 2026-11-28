@@ -74,9 +74,10 @@ fun computeBearingDegrees(lat1: Double, lng1: Double, lat2: Double, lng2: Double
 fun UnitMarkerWithGlassPill(
     unitId: String,
     bearingDegrees: Float,
+    unitAgency: UnitAgency = resolveUnitAgency(unitId),
     modifier: Modifier = Modifier
 ) {
-    val agency = resolveUnitAgency(unitId)
+    val agency = unitAgency
     val animatedBearing by animateFloatAsState(
         targetValue = bearingDegrees,
         animationSpec = tween(durationMillis = 350)
