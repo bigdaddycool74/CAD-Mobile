@@ -145,15 +145,12 @@ fun MapScreen(
         when (app) {
             NavigationPreference.GOOGLE_MAPS -> {
                 openExternalNavigation("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng")
-                onShowToast("Opening Google Maps ($lat, $lng)")
             }
             NavigationPreference.WAZE -> {
                 openExternalNavigation("https://waze.com/ul?ll=$lat,$lng&navigate=yes")
-                onShowToast("Opening Waze ($lat, $lng)")
             }
             else -> {
                 openExternalNavigation("https://maps.apple.com/?daddr=$lat,$lng&dirflg=d")
-                onShowToast("Opening Apple Maps ($lat, $lng)")
             }
         }
     }
@@ -165,11 +162,12 @@ fun MapScreen(
             currentStepIndex = 0
             return
         }
-        val resolved = resolveNavigationApp(navigationPreference)
-        when (resolved) {
-            NavigationPreference.GOOGLE_MAPS, NavigationPreference.WAZE -> launchExternalForApp(inc, resolved)
+        when (navigationPreference) {
+            NavigationPreference.APPLE_MAPS,
+            NavigationPreference.GOOGLE_MAPS,
+            NavigationPreference.WAZE -> launchExternalForApp(inc, navigationPreference)
             else -> {
-                // Default in-app Turn-by-Turn (uses Apple MapKit MKDirections on iOS, OSRM/OSM on Simulator)
+                // Platform Default / OpenStreetMap -> In-app Turn-by-Turn
                 currentStepIndex = 0
                 onStartBestRouteFor(inc)
             }
@@ -843,7 +841,6 @@ private fun ExternalNavChooserDialog(
                             .fillMaxWidth()
                             .clickable {
                                 openExternalNavigation(url)
-                                onShowToast("Launching $name ($lat, $lng)")
                                 onDismiss()
                             }
                     ) {

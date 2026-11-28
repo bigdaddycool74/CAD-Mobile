@@ -42,6 +42,7 @@ actual fun PlatformMapView(
 ) {
     var mapViewRef by remember { mutableStateOf<MKMapView?>(null) }
     var activePolyline by remember { mutableStateOf<MKPolyline?>(null) }
+    var activeDirections by remember { mutableStateOf<MKDirections?>(null) }
 
     val delegate = remember(incidents) {
         object : NSObject(), MKMapViewDelegateProtocol {
@@ -67,8 +68,10 @@ actual fun PlatformMapView(
     }
 
     // Calculate real Apple MapKit street route & turn-by-turn steps when bestRouteActive is true
-    LaunchedEffect(bestRouteActive, routeWaypoints) {
+    LaunchedEffect(bestRouteActive, routeWaypoints, mapViewRef) {
         val mv = mapViewRef ?: return@LaunchedEffect
+        activeDirections?.cancel()
+        activeDirections = null
         val prev = activePolyline
         if (prev != null) {
             mv.removeOverlay(prev)
@@ -83,18 +86,23 @@ actual fun PlatformMapView(
                 destination = MKMapItem(placemark = MKPlacemark(coordinate = CLLocationCoordinate2DMake(end.first, end.second)))
                 transportType = MKDirectionsTransportTypeAutomobile
             }
-            MKDirections(request = request).calculateDirectionsWithCompletionHandler { response, _ ->
+            val directions = MKDirections(request = request)
+            activeDirections = directions
+            directions.calculateDirectionsWithCompletionHandler { response, _ ->
                 dispatch_async(dispatch_get_main_queue()) {
                     val route = response?.routes?.firstOrNull() as? MKRoute
                     if (route != null) {
                         val poly = route.polyline
                         activePolyline = poly
                         mv.addOverlay(poly)
-                        mv.setVisibleMapRect(
-                            poly.boundingMapRect,
-                            edgePadding = UIEdgeInsetsMake(130.0, 40.0, 230.0, 40.0),
-                            animated = true
+                        val midLat = (start.first + end.first) / 2.0
+                        val midLng = (start.second + end.second) / 2.0
+                        val region = MKCoordinateRegionMakeWithDistance(
+                            CLLocationCoordinate2DMake(midLat, midLng),
+                            5500.0,
+                            5500.0
                         )
+                        mv.setRegion(region, animated = true)
                         val parsedSteps = route.steps.mapNotNull { raw ->
                             val step = raw as? MKRouteStep
                             val instr = step?.instructions?.trim().orEmpty()
