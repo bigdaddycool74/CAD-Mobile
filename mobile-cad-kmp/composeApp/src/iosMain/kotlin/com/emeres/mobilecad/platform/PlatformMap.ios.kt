@@ -14,22 +14,7 @@ import com.emeres.mobilecad.model.RouteStepInfo
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.Foundation.NSURL
-import platform.MapKit.MKAnnotationView
-import platform.MapKit.MKCoordinateRegionMakeWithDistance
-import platform.MapKit.MKDirections
-import platform.MapKit.MKDirectionsRequest
-import platform.MapKit.MKDirectionsTransportTypeAutomobile
-import platform.MapKit.MKMapItem
-import platform.MapKit.MKMapView
-import platform.MapKit.MKMapViewDelegateProtocol
-import platform.MapKit.MKOverlayProtocol
-import platform.MapKit.MKOverlayRenderer
-import platform.MapKit.MKPlacemark
-import platform.MapKit.MKPointAnnotation
-import platform.MapKit.MKPolyline
-import platform.MapKit.MKPolylineRenderer
-import platform.MapKit.MKRoute
-import platform.MapKit.MKRouteStep
+import platform.MapKit.*
 import platform.UIKit.UIApplication
 import platform.UIKit.UIColor
 import platform.UIKit.UIEdgeInsetsMake
@@ -69,7 +54,7 @@ actual fun PlatformMapView(
             override fun mapView(mapView: MKMapView, rendererForOverlay: MKOverlayProtocol): MKOverlayRenderer {
                 return if (rendererForOverlay is MKPolyline) {
                     MKPolylineRenderer(overlay = rendererForOverlay).apply {
-                        strokeColor = UIColor.systemBlueColor
+                        strokeColor = UIColor.colorWithRed(0.05, green = 0.45, blue = 0.98, alpha = 1.0)
                         lineWidth = 6.0
                     }
                 } else {
@@ -82,7 +67,10 @@ actual fun PlatformMapView(
     // Calculate real Apple MapKit street route & turn-by-turn steps when bestRouteActive is true
     LaunchedEffect(bestRouteActive, routeWaypoints) {
         val mv = mapViewRef ?: return@LaunchedEffect
-        activePolyline?.let { mv.removeOverlay(it) }
+        val prev = activePolyline
+        if (prev != null) {
+            mv.removeOverlay(prev)
+        }
         activePolyline = null
 
         if (bestRouteActive && routeWaypoints.size >= 2) {
