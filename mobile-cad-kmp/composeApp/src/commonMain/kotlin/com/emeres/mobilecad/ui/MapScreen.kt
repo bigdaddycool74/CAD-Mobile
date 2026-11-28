@@ -2,6 +2,7 @@ package com.emeres.mobilecad.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AssignmentTurnedIn
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
@@ -31,12 +34,16 @@ import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.TurnRight
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,10 +65,12 @@ import androidx.compose.ui.window.Dialog
 import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
+import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.platform.PlatformMapView
 import com.emeres.mobilecad.platform.openExternalNavigation
 import com.emeres.mobilecad.platform.resolveNavigationApp
 import com.emeres.mobilecad.theme.LocalCadPalette
+import kotlin.math.roundToInt
 
 private fun formatMapElapsed(totalSeconds: Int): String {
     val mins = totalSeconds / 60
@@ -71,11 +80,21 @@ private fun formatMapElapsed(totalSeconds: Int): String {
     return "$mStr:$sStr"
 }
 
+private fun formatDistance(meters: Double): String {
+    return if (meters >= 1000.0) {
+        val km = (meters / 100.0).roundToInt() / 10.0
+        "$km km"
+    } else {
+        "${meters.roundToInt()} m"
+    }
+}
+
 @Composable
 fun MapScreen(
     strings: CadStrings,
     incidents: List<ResponseIncident>,
     navigationPreference: NavigationPreference,
+    unitId: String,
     unitLat: Double,
     unitLng: Double,
     accuracyMeters: Float,
@@ -85,11 +104,12 @@ fun MapScreen(
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
     onTogglePolygons: () -> Unit,
-    onStartBestRoute: () -> Unit,
+    onStartBestRouteFor: (ResponseIncident) -> Unit,
     onStopRoute: () -> Unit,
     onRecalculateRoute: () -> Unit,
     onTriggerSosTest: () -> Unit,
     onShowToast: (String) -> Unit,
+    onAssignIncident: (String) -> Unit,
     onOpenDetails: (ResponseIncident) -> Unit,
     onOpenNotes: (ResponseIncident) -> Unit,
     onOpenUnits: (ResponseIncident) -> Unit
@@ -97,37 +117,58 @@ fun MapScreen(
     val palette = LocalCadPalette.current
     var zoomLevel by remember { mutableStateOf(13) }
     var centerTrigger by remember { mutableStateOf(0) }
-    val selectedPin = remember(incidents) { incidents.firstOrNull { it.isActive } ?: incidents.firstOrNull() }
+    var inspectedPin by remember { mutableStateOf<ResponseIncident?>(null) }
+    val selectedPin = inspectedPin ?: incidents.firstOrNull { it.isActive } ?: incidents.firstOrNull()
+    var pinContextMenuTarget by remember { mutableStateOf<ResponseIncident?>(null) }
     var showNavChooser by remember { mutableStateOf(false) }
+
+    // In-app Turn-by-Turn state
+    var routeSteps by remember { mutableStateOf<List<RouteStepInfo>>(emptyList()) }
+    var currentStepIndex by remember { mutableStateOf(0) }
+    var totalDistanceMeters by remember { mutableStateOf(0.0) }
+    var totalDurationSeconds by remember { mutableStateOf(0.0) }
+
+    fun launchExternalForApp(inc: ResponseIncident, app: NavigationPreference) {
+        val lat = inc.lat
+        val lng = inc.lng
+        when (app) {
+            NavigationPreference.GOOGLE_MAPS -> {
+                openExternalNavigation("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng")
+                onShowToast("Opening Google Maps ($lat, $lng)")
+            }
+            NavigationPreference.WAZE -> {
+                openExternalNavigation("https://waze.com/ul?ll=$lat,$lng&navigate=yes")
+                onShowToast("Opening Waze ($lat, $lng)")
+            }
+            else -> {
+                openExternalNavigation("https://maps.apple.com/?daddr=$lat,$lng&dirflg=d")
+                onShowToast("Opening Apple Maps ($lat, $lng)")
+            }
+        }
+    }
 
     fun executeDirectNavigation(inc: ResponseIncident) {
         if (bestRouteActive) {
             onStopRoute()
+            routeSteps = emptyList()
+            currentStepIndex = 0
             return
         }
-        val lat = inc.lat
-        val lng = inc.lng
-        when (resolveNavigationApp(navigationPreference)) {
-            NavigationPreference.PLATFORM_DEFAULT, NavigationPreference.OSM_IN_APP -> onStartBestRoute()
-            NavigationPreference.APPLE_MAPS -> {
-                openExternalNavigation("maps://?daddr=$lat,$lng&dirflg=d")
-                onShowToast("Launching Apple Maps ($lat, $lng)")
-            }
-            NavigationPreference.GOOGLE_MAPS -> {
-                openExternalNavigation("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng")
-                onShowToast("Launching Google Maps ($lat, $lng)")
-            }
-            NavigationPreference.WAZE -> {
-                openExternalNavigation("https://waze.com/ul?ll=$lat,$lng&navigate=yes")
-                onShowToast("Launching Waze ($lat, $lng)")
+        val resolved = resolveNavigationApp(navigationPreference)
+        when (resolved) {
+            NavigationPreference.GOOGLE_MAPS, NavigationPreference.WAZE -> launchExternalForApp(inc, resolved)
+            else -> {
+                // Default in-app Turn-by-Turn (uses Apple MapKit MKDirections on iOS, OSRM/OSM on Simulator)
+                currentStepIndex = 0
+                onStartBestRouteFor(inc)
             }
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Full-bleed Map
         PlatformMapView(
             incidents = incidents,
+            unitId = unitId,
             unitLat = unitLat,
             unitLng = unitLng,
             zoomLevel = zoomLevel,
@@ -136,38 +177,118 @@ fun MapScreen(
             showPolygons = showPolygons,
             bestRouteActive = bestRouteActive,
             routeWaypoints = routeWaypoints,
+            onIncidentPinSelected = { tapped ->
+                inspectedPin = tapped
+                pinContextMenuTarget = tapped
+            },
+            onRouteCalculated = { steps, dist, dur ->
+                routeSteps = steps
+                totalDistanceMeters = dist
+                totalDurationSeconds = dur
+                currentStepIndex = 0
+            },
             modifier = Modifier.fillMaxSize()
         )
 
-        // Top-left subtle GPS telemetry pill (or active route turn banner)
-        Surface(
-            color = if (bestRouteActive) palette.primaryAccent else palette.surface.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(8.dp),
-            border = if (bestRouteActive) null else BorderStroke(1.dp, palette.surfaceBorder),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(10.dp)
-        ) {
-            Text(
-                text = if (bestRouteActive) {
-                    "OSM ROUTE ACTIVE • ETA 4 MIN (2.1 KM) • TAP STOP TO CLEAR"
-                } else {
-                    "AVL ${unitLat.toString().take(7)}, ${unitLng.toString().take(8)} • ±${accuracyMeters}m • Z$zoomLevel"
-                },
-                color = if (bestRouteActive) Color.White else palette.textSecondary,
-                fontSize = 11.sp,
-                fontWeight = if (bestRouteActive) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-            )
+        // Top Banner: Apple-Maps-style Turn-by-Turn Maneuver Card when routing, or subtle AVL pill
+        if (bestRouteActive) {
+            val activeStep = routeSteps.getOrNull(currentStepIndex)
+                ?: RouteStepInfo("Proceed to ${selectedPin?.address ?: "destination"}", 350.0)
+            val nextStep = routeSteps.getOrNull(currentStepIndex + 1)
+
+            Surface(
+                color = Color(0xFF1C1C1E).copy(alpha = 0.96f),
+                shape = RoundedCornerShape(18.dp),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .clickable {
+                        if (routeSteps.isNotEmpty()) {
+                            currentStepIndex = (currentStepIndex + 1) % routeSteps.size
+                        }
+                    }
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.TurnRight,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = formatDistance(activeStep.distanceMeters),
+                                color = Color(0xFF38BDF8),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = activeStep.instruction,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (routeSteps.size > 1) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "Next Step",
+                                tint = Color.White.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                    if (nextStep != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Then: ${nextStep.instruction} (${formatDistance(nextStep.distanceMeters)})",
+                            color = Color(0xFFCBD5E1),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        } else {
+            Surface(
+                color = palette.surface.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, palette.surfaceBorder),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+            ) {
+                Text(
+                    text = "$unitId • ${unitLat.toString().take(7)}, ${unitLng.toString().take(8)} • ±${accuracyMeters}m",
+                    color = palette.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                )
+            }
         }
 
         // Circular floating controls in thumb zone
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 148.dp),
+                .padding(end = 12.dp, bottom = 152.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -208,135 +329,220 @@ fun MapScreen(
             )
         }
 
-        // Rounded Bottom Contextual Incident Sheet with 4 non-clipping chips
+        // Bottom Sheet: Turn-by-Turn ETA Summary (when routing) OR Contextual Incident Sheet
         if (selectedPin != null) {
-            val priorityColor = when (selectedPin.priority) {
-                1 -> palette.sosRed
-                2 -> palette.statusAmber
-                else -> palette.statusBlue
-            }
-            val elapsedStr = formatMapElapsed(selectedPin.elapsedSeconds + elapsedTickerSeconds)
+            if (bestRouteActive) {
+                val etaMinutes = ((totalDurationSeconds / 60.0).roundToInt()).coerceAtLeast(1)
+                val distText = if (totalDistanceMeters > 0) formatDistance(totalDistanceMeters) else "2.4 km"
 
-            Surface(
-                color = palette.surface.copy(alpha = 0.98f),
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                border = BorderStroke(1.dp, palette.surfaceBorder),
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-            ) {
-                Column(
+                Surface(
+                    color = palette.surface.copy(alpha = 0.98f),
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
+                    shadowElevation = 8.dp,
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                color = priorityColor,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = "P${selectedPin.priority}",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text("$etaMinutes min", color = palette.statusGreen, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                Text("ETA", color = palette.textSecondary, fontSize = 11.sp)
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = selectedPin.responseType,
-                                color = palette.textPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column {
+                                Text(distText, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                Text("Distance", color = palette.textSecondary, fontSize = 11.sp)
+                            }
                         }
 
-                        Spacer(Modifier.width(8.dp))
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Schedule,
-                                contentDescription = null,
-                                tint = palette.primaryAccent,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = elapsedStr,
-                                color = palette.primaryAccent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { showNavChooser = true },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(42.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "External Maps", modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Maps", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = {
+                                    onStopRoute()
+                                    routeSteps = emptyList()
+                                    currentStepIndex = 0
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.sosRed),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(42.dp)
+                            ) {
+                                Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.stopRoute, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
+                }
+            } else {
+                val priorityColor = when (selectedPin.priority) {
+                    1 -> palette.sosRed
+                    2 -> palette.statusAmber
+                    else -> palette.statusBlue
+                }
+                val elapsedStr = formatMapElapsed(selectedPin.elapsedSeconds + elapsedTickerSeconds)
 
-                    Text(
-                        text = "${selectedPin.address} • ${selectedPin.crossStreet}",
-                        color = palette.textSecondary,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    // 4 evenly-spaced chips: Details, Notes (N), Units, Navigate (or Stop Route)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    color = palette.surface.copy(alpha = 0.98f),
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MapQuickChip(
-                            label = strings.tabDetails,
-                            icon = Icons.Rounded.Info,
-                            accent = palette.primaryAccent,
-                            filled = false,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onOpenDetails(selectedPin) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    color = priorityColor,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "P${selectedPin.priority}",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = selectedPin.responseType,
+                                    color = palette.textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = palette.primaryAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = elapsedStr,
+                                    color = palette.primaryAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "${selectedPin.address} • ${selectedPin.crossStreet}",
+                            color = palette.textSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        MapQuickChip(
-                            label = "${strings.tabNotes} (${selectedPin.notes.size})",
-                            icon = Icons.AutoMirrored.Rounded.Notes,
-                            accent = palette.secondaryAccent,
-                            filled = false,
-                            modifier = Modifier.weight(1.1f),
-                            onClick = { onOpenNotes(selectedPin) }
-                        )
-                        MapQuickChip(
-                            label = "Units",
-                            icon = Icons.Rounded.Groups,
-                            accent = palette.textPrimary,
-                            filled = false,
-                            modifier = Modifier.weight(0.9f),
-                            onClick = { onOpenUnits(selectedPin) }
-                        )
-                        MapQuickChip(
-                            label = if (bestRouteActive) strings.stopRoute else strings.navigate,
-                            icon = if (bestRouteActive) Icons.Rounded.Stop else Icons.Rounded.Navigation,
-                            accent = if (bestRouteActive) palette.sosRed else palette.primaryAccent,
-                            filled = true,
-                            modifier = Modifier.weight(1.15f),
-                            onClick = { executeDirectNavigation(selectedPin) },
-                            onLongClick = { showNavChooser = true }
-                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            MapQuickChip(
+                                label = strings.tabDetails,
+                                icon = Icons.Rounded.Info,
+                                accent = palette.primaryAccent,
+                                filled = false,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onOpenDetails(selectedPin) }
+                            )
+                            MapQuickChip(
+                                label = "${strings.tabNotes} (${selectedPin.notes.size})",
+                                icon = Icons.AutoMirrored.Rounded.Notes,
+                                accent = palette.secondaryAccent,
+                                filled = false,
+                                modifier = Modifier.weight(1.1f),
+                                onClick = { onOpenNotes(selectedPin) }
+                            )
+                            MapQuickChip(
+                                label = "Units",
+                                icon = Icons.Rounded.Groups,
+                                accent = palette.textPrimary,
+                                filled = false,
+                                modifier = Modifier.weight(0.9f),
+                                onClick = { onOpenUnits(selectedPin) }
+                            )
+                            MapQuickChip(
+                                label = strings.navigate,
+                                icon = Icons.Rounded.Navigation,
+                                accent = palette.primaryAccent,
+                                filled = true,
+                                modifier = Modifier.weight(1.15f),
+                                onClick = { executeDirectNavigation(selectedPin) },
+                                onLongClick = { showNavChooser = true }
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    // Contextual Menu when tapping an incident pin on the map
+    pinContextMenuTarget?.let { pin ->
+        PinContextualMenuDialog(
+            strings = strings,
+            incident = pin,
+            onDismiss = { pinContextMenuTarget = null },
+            onDetails = {
+                pinContextMenuTarget = null
+                onOpenDetails(pin)
+            },
+            onAssign = {
+                pinContextMenuTarget = null
+                onAssignIncident(pin.sequenceNumber)
+            },
+            onNavigate = {
+                pinContextMenuTarget = null
+                currentStepIndex = 0
+                onStartBestRouteFor(pin)
+            },
+            onNotes = {
+                pinContextMenuTarget = null
+                onOpenNotes(pin)
+            }
+        )
     }
 
     if (showNavChooser && selectedPin != null) {
@@ -344,12 +550,99 @@ fun MapScreen(
             incident = selectedPin,
             navigationPreference = navigationPreference,
             onUseInAppOsm = {
-                onStartBestRoute()
+                currentStepIndex = 0
+                onStartBestRouteFor(selectedPin)
                 showNavChooser = false
             },
             onShowToast = onShowToast,
             onDismiss = { showNavChooser = false }
         )
+    }
+}
+
+@Composable
+private fun PinContextualMenuDialog(
+    strings: CadStrings,
+    incident: ResponseIncident,
+    onDismiss: () -> Unit,
+    onDetails: () -> Unit,
+    onAssign: () -> Unit,
+    onNavigate: () -> Unit,
+    onNotes: () -> Unit
+) {
+    val palette = LocalCadPalette.current
+    val priorityColor = when (incident.priority) {
+        1 -> palette.sosRed
+        2 -> palette.statusAmber
+        else -> palette.statusBlue
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
+            border = BorderStroke(1.dp, palette.surfaceBorder),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(color = priorityColor, shape = RoundedCornerShape(6.dp)) {
+                        Text(
+                            text = "P${incident.priority}",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(incident.sequenceNumber, color = palette.primaryAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+                Text(incident.responseType, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("${incident.address} • ${incident.crossStreet}", color = palette.textSecondary, fontSize = 12.sp)
+                HorizontalDivider(color = palette.surfaceBorder)
+
+                PinMenuActionRow(strings.tabDetails, Icons.Rounded.Info, palette.primaryAccent, onDetails)
+                if (!incident.isActive) {
+                    PinMenuActionRow("${strings.assign} (Set Active)", Icons.Rounded.AssignmentTurnedIn, palette.assignOrange, onAssign)
+                }
+                PinMenuActionRow("Turn-by-Turn Route", Icons.Rounded.Navigation, palette.statusGreen, onNavigate)
+                PinMenuActionRow("${strings.tabNotes} (${incident.notes.size})", Icons.AutoMirrored.Rounded.Notes, palette.secondaryAccent, onNotes)
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinMenuActionRow(
+    title: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    val palette = LocalCadPalette.current
+    Surface(
+        color = palette.surfaceElevated,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, palette.surfaceBorder),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+        }
     }
 }
 
@@ -445,7 +738,7 @@ private fun ExternalNavChooserDialog(
     val lng = incident.lng
 
     val providers = listOf(
-        Triple("Apple Maps", "maps://", "maps://?daddr=$lat,$lng&dirflg=d"),
+        Triple("Apple Maps", "maps.apple.com", "https://maps.apple.com/?daddr=$lat,$lng&dirflg=d"),
         Triple("Google Maps", "google.com/maps", "https://www.google.com/maps/dir/?api=1&destination=$lat,$lng"),
         Triple("Waze", "waze.com", "https://waze.com/ul?ll=$lat,$lng&navigate=yes")
     )
@@ -488,11 +781,11 @@ private fun ExternalNavChooserDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("OpenStreetMap (In-App)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("In-App Turn-by-Turn", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Spacer(Modifier.width(6.dp))
                                 Surface(color = palette.statusGreen, shape = RoundedCornerShape(4.dp)) {
                                     Text(
-                                        text = if (resolveNavigationApp(navigationPreference) == NavigationPreference.OSM_IN_APP) "DEFAULT" else "FREE",
+                                        text = "DEFAULT",
                                         color = Color.White,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
@@ -500,7 +793,7 @@ private fun ExternalNavChooserDialog(
                                     )
                                 }
                             }
-                            Text("Free OSRM / OSM routing on map", color = palette.textSecondary, fontSize = 11.sp)
+                            Text("Apple MapKit / OSM route inside Mobile CAD", color = palette.textSecondary, fontSize = 11.sp)
                         }
                         Icon(Icons.Rounded.Directions, contentDescription = null, tint = palette.primaryAccent, modifier = Modifier.size(20.dp))
                     }

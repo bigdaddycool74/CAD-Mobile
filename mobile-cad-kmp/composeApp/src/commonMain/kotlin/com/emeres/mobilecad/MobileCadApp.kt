@@ -258,6 +258,7 @@ fun MobileCadApp() {
                                 strings = strings,
                                 incidents = incidents,
                                 navigationPreference = state.navigationPreference,
+                                unitId = state.resourceId,
                                 unitLat = unitLat,
                                 unitLng = unitLng,
                                 accuracyMeters = accuracy,
@@ -267,11 +268,12 @@ fun MobileCadApp() {
                                 bestRouteActive = state.bestRouteActive,
                                 routeWaypoints = state.routeWaypoints,
                                 onTogglePolygons = viewModel::togglePolygons,
-                                onStartBestRoute = { viewModel.startBestRouteFor(selectedIncident) },
+                                onStartBestRouteFor = { inc -> viewModel.startBestRouteFor(inc) },
                                 onStopRoute = viewModel::stopRoute,
                                 onRecalculateRoute = viewModel::recalculateRoute,
                                 onTriggerSosTest = viewModel::triggerIncomingSosTest,
                                 onShowToast = viewModel::showToast,
+                                onAssignIncident = viewModel::assignStackedIncident,
                                 onOpenDetails = { inc ->
                                     viewModel.selectIncident(inc.sequenceNumber, openDetails = true, returnTo = CadScreen.MAP)
                                     viewModel.selectDetailTab(ResponseDetailTab.DETAILS)

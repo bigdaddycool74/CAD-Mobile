@@ -1,19 +1,18 @@
 package com.emeres.mobilecad.platform
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
+import com.emeres.mobilecad.model.RouteStepInfo
 
 @Composable
 actual fun PlatformMapView(
     incidents: List<ResponseIncident>,
+    unitId: String,
     unitLat: Double,
     unitLng: Double,
     zoomLevel: Int,
@@ -22,6 +21,8 @@ actual fun PlatformMapView(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    onIncidentPinSelected: (ResponseIncident) -> Unit,
+    onRouteCalculated: (steps: List<RouteStepInfo>, totalDistanceMeters: Double, totalDurationSeconds: Double) -> Unit,
     modifier: Modifier
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {

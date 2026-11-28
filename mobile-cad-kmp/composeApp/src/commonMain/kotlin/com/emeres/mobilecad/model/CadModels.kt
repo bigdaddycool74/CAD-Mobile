@@ -212,6 +212,12 @@ data class ChatThread(
 )
 
 @Serializable
+data class RouteStepInfo(
+    val instruction: String,
+    val distanceMeters: Double
+)
+
+@Serializable
 data class MsiQueryResult(
     val id: String,
     val category: String,

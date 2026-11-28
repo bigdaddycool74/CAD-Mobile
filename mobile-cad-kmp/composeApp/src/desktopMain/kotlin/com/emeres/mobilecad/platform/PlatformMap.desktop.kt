@@ -3,6 +3,7 @@ package com.emeres.mobilecad.platform
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,14 +20,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
+import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.theme.LocalCadPalette
 import java.awt.Desktop
 import java.net.URI
+import kotlin.math.hypot
 import kotlin.math.pow
 
 @Composable
 actual fun PlatformMapView(
     incidents: List<ResponseIncident>,
+    unitId: String,
     unitLat: Double,
     unitLng: Double,
     zoomLevel: Int,
@@ -35,28 +39,55 @@ actual fun PlatformMapView(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    onIncidentPinSelected: (ResponseIncident) -> Unit,
+    onRouteCalculated: (steps: List<RouteStepInfo>, totalDistanceMeters: Double, totalDurationSeconds: Double) -> Unit,
     modifier: Modifier
 ) {
     val palette = LocalCadPalette.current
     var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(Size(430f, 700f)) }
     val zoomFactor = 2.0.pow((zoomLevel - 13).toDouble()).toFloat()
 
     LaunchedEffect(centerTrigger) {
         panOffset = Offset.Zero
     }
 
-    fun project(lat: Double, lng: Double, canvasSize: Size): Offset {
+    LaunchedEffect(bestRouteActive, routeWaypoints) {
+        if (bestRouteActive && routeWaypoints.size >= 2) {
+            onRouteCalculated(
+                listOf(
+                    RouteStepInfo("Start on Av. de l'Épée", 450.0),
+                    RouteStepInfo("Turn right onto Av. Laurier O", 1100.0),
+                    RouteStepInfo("Continue straight onto Av. Laurier E", 850.0),
+                    RouteStepInfo("Arrive at destination on right", 120.0)
+                ),
+                2520.0,
+                360.0
+            )
+        }
+    }
+
+    fun project(lat: Double, lng: Double, size: Size): Offset {
         val baseLat = 45.5135
         val baseLng = -73.6161
         val scale = 4200f * zoomFactor
-        val x = canvasSize.width / 2f + ((lng - baseLng).toFloat() * scale) + panOffset.x
-        val y = canvasSize.height / 2f - ((lat - baseLat).toFloat() * scale * 1.35f) + panOffset.y
+        val x = size.width / 2f + ((lng - baseLng).toFloat() * scale) + panOffset.x
+        val y = size.height / 2f - ((lat - baseLat).toFloat() * scale * 1.35f) + panOffset.y
         return Offset(x, y)
     }
 
     Canvas(
         modifier = modifier
             .background(palette.mapBlock)
+            .pointerInput(incidents, zoomLevel, panOffset) {
+                detectTapGestures { tapOffset ->
+                    val hit = incidents.firstOrNull { inc ->
+                        val pt = project(inc.lat, inc.lng, canvasSize)
+                        hypot(tapOffset.x - pt.x, tapOffset.y - pt.y) <= 28f
+                    }
+                    if (hit != null) onIncidentPinSelected(hit)
+                }
+            }
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
@@ -64,6 +95,7 @@ actual fun PlatformMapView(
                 }
             }
     ) {
+        canvasSize = size
         val step = 72f * zoomFactor
         var gx = (panOffset.x % step)
         while (gx < size.width) {

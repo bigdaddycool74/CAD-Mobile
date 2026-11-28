@@ -3,6 +3,7 @@ package com.emeres.mobilecad.platform
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
+import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.theme.LocalCadPalette
 import kotlinx.browser.window
 import kotlinx.coroutines.await
@@ -36,9 +38,9 @@ import org.khronos.webgl.Int8Array
 import org.khronos.webgl.get
 import org.w3c.fetch.Response
 import kotlin.math.PI
-import kotlin.math.asinh
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -71,6 +73,7 @@ private suspend fun fetchTileBitmap(url: String): ImageBitmap? {
 @Composable
 actual fun PlatformMapView(
     incidents: List<ResponseIncident>,
+    unitId: String,
     unitLat: Double,
     unitLng: Double,
     zoomLevel: Int,
@@ -79,6 +82,8 @@ actual fun PlatformMapView(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    onIncidentPinSelected: (ResponseIncident) -> Unit,
+    onRouteCalculated: (steps: List<RouteStepInfo>, totalDistanceMeters: Double, totalDurationSeconds: Double) -> Unit,
     modifier: Modifier
 ) {
     val palette = LocalCadPalette.current
@@ -89,6 +94,21 @@ actual fun PlatformMapView(
 
     LaunchedEffect(centerTrigger) {
         panOffset = Offset.Zero
+    }
+
+    LaunchedEffect(bestRouteActive, routeWaypoints) {
+        if (bestRouteActive && routeWaypoints.size >= 2) {
+            onRouteCalculated(
+                listOf(
+                    RouteStepInfo("Start on Av. de l'Épée", 450.0),
+                    RouteStepInfo("Turn right onto Av. Laurier O", 1100.0),
+                    RouteStepInfo("Continue straight onto Av. Laurier E", 850.0),
+                    RouteStepInfo("Arrive at destination on right", 120.0)
+                ),
+                2520.0,
+                360.0
+            )
+        }
     }
 
     val tileUrlBase = "https://a.tile.openstreetmap.fr/hot"
@@ -145,6 +165,17 @@ actual fun PlatformMapView(
     Canvas(
         modifier = modifier
             .background(if (nightMode) Color(0xFF0F172A) else Color(0xFFE2E8F0))
+            .pointerInput(incidents, zoomLevel, panOffset) {
+                detectTapGestures { tapOffset ->
+                    val hit = incidents.firstOrNull { inc ->
+                        val pt = project(inc.lat, inc.lng)
+                        hypot(tapOffset.x - pt.x, tapOffset.y - pt.y) <= 28f
+                    }
+                    if (hit != null) {
+                        onIncidentPinSelected(hit)
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
@@ -154,7 +185,6 @@ actual fun PlatformMapView(
     ) {
         canvasSize = size
 
-        // Draw CartoDB Positron / Dark Matter tiles
         for (tx in minTileX..maxTileX) {
             for (ty in minTileY..maxTileY) {
                 if (tx in 0..maxIdx && ty in 0..maxIdx) {
@@ -180,24 +210,18 @@ actual fun PlatformMapView(
             }
         }
 
-        // Dynamic Hot-Zone Polygon
         if (showPolygons) {
             val p1 = project(45.588, -73.698)
             val p2 = project(45.592, -73.675)
             val p3 = project(45.576, -73.672)
             val p4 = project(45.574, -73.694)
             val poly = Path().apply {
-                moveTo(p1.x, p1.y)
-                lineTo(p2.x, p2.y)
-                lineTo(p3.x, p3.y)
-                lineTo(p4.x, p4.y)
-                close()
+                moveTo(p1.x, p1.y); lineTo(p2.x, p2.y); lineTo(p3.x, p3.y); lineTo(p4.x, p4.y); close()
             }
             drawPath(poly, color = palette.mapPolygonFill)
             drawPath(poly, color = palette.mapPolygonStroke, style = Stroke(width = 3f))
         }
 
-        // Best Route Polyline
         if (bestRouteActive && routeWaypoints.size >= 2) {
             val routePath = Path()
             val first = project(routeWaypoints.first().first, routeWaypoints.first().second)
@@ -213,7 +237,6 @@ actual fun PlatformMapView(
             )
         }
 
-        // Incident Pins
         incidents.forEach { inc ->
             val pt = project(inc.lat, inc.lng)
             val pinColor = when {
@@ -225,7 +248,6 @@ actual fun PlatformMapView(
             drawCircle(color = pinColor, radius = 10f, center = pt)
         }
 
-        // Unit GPS Marker
         val unitPt = project(unitLat, unitLng)
         drawCircle(color = palette.primaryAccent.copy(alpha = 0.24f), radius = 28f, center = unitPt)
         drawCircle(color = Color.White, radius = 13f, center = unitPt)

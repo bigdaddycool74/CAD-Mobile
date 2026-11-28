@@ -19,6 +19,10 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         NSLocationWhenInUseUsageDescription: "Mobile CAD uses your location to display unit AVL coordinates and route responders to active incidents."
         UILaunchScreen: {}
+        LSApplicationQueriesSchemes:
+          - maps
+          - comgooglemaps
+          - waze
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -27,6 +31,7 @@ targets:
       base:
         PRODUCT_NAME: MobileCAD
         PRODUCT_BUNDLE_IDENTIFIER: com.emeres.mobilecad
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "0.0.1"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"

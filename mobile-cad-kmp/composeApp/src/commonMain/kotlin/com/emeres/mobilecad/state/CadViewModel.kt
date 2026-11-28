@@ -19,6 +19,7 @@ import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.ServerConfig
 import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.ThemePreference
+import com.emeres.mobilecad.platform.AppStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,7 +71,34 @@ class CadViewModel(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
-    private val _uiState = MutableStateFlow(CadUiState())
+    private fun loadSavedState(): CadUiState {
+        val savedTheme = AppStorage.getString("pref_theme")?.let {
+            runCatching { ThemePreference.valueOf(it) }.getOrNull()
+        } ?: ThemePreference.FOLLOW_DEVICE
+        val savedHomeMode = AppStorage.getString("pref_home_mode")?.let {
+            runCatching { HomeMode.valueOf(it) }.getOrNull()
+        } ?: HomeMode.CALLS_CENTRIC
+        val savedNav = AppStorage.getString("pref_nav")?.let {
+            runCatching { NavigationPreference.valueOf(it) }.getOrNull()
+        } ?: NavigationPreference.PLATFORM_DEFAULT
+        val savedLang = AppStorage.getString("pref_lang")?.let {
+            runCatching { AppLanguage.valueOf(it) }.getOrNull()
+        } ?: AppLanguage.EN
+        val savedServer = AppStorage.getString("pref_server_config")?.let {
+            runCatching { json.decodeFromString<ServerConfig>(it) }.getOrNull()
+        } ?: ServerConfig()
+        val landing = if (savedHomeMode == HomeMode.MAP_CENTRIC) CadScreen.MAP else CadScreen.RESPONSES
+        return CadUiState(
+            themePreference = savedTheme,
+            homeMode = savedHomeMode,
+            navigationPreference = savedNav,
+            language = savedLang,
+            currentScreen = landing,
+            serverConfig = savedServer
+        )
+    }
+
+    private val _uiState = MutableStateFlow(loadSavedState())
     val uiState: StateFlow<CadUiState> = _uiState.asStateFlow()
 
     val incidents = cadBus.incidents
@@ -92,24 +120,29 @@ class CadViewModel(
     }
 
     fun setThemePreference(pref: ThemePreference) {
+        AppStorage.putString("pref_theme", pref.name)
         _uiState.update { it.copy(themePreference = pref) }
     }
 
     fun setHomeMode(mode: HomeMode) {
+        AppStorage.putString("pref_home_mode", mode.name)
         _uiState.update { it.copy(homeMode = mode) }
     }
 
     fun setNavigationPreference(pref: NavigationPreference) {
+        AppStorage.putString("pref_nav", pref.name)
         _uiState.update { it.copy(navigationPreference = pref) }
     }
 
     fun setLanguage(lang: AppLanguage) {
+        AppStorage.putString("pref_lang", lang.name)
         _uiState.update { it.copy(language = lang) }
     }
 
     fun toggleLanguage() {
         _uiState.update {
             val next = if (it.language == AppLanguage.EN) AppLanguage.FR else AppLanguage.EN
+            AppStorage.putString("pref_lang", next.name)
             it.copy(language = next)
         }
     }
@@ -123,6 +156,7 @@ class CadViewModel(
     }
 
     fun updateServerConfig(config: ServerConfig) {
+        AppStorage.putString("pref_server_config", json.encodeToString(config))
         _uiState.update { it.copy(serverConfig = config) }
     }
 
