@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -736,18 +737,33 @@ fun SosAlertDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = onIgnore,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Text(strings.ignore, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = strings.ignore,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                     Button(
                         onClick = onNavigate,
                         colors = ButtonDefaults.buttonColors(containerColor = palette.sosRed),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Icon(Icons.Rounded.Directions, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.navigate, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = strings.navigate,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

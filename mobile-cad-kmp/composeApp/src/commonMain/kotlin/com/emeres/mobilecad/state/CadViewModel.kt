@@ -57,6 +57,8 @@ data class CadUiState(
     val showPolygons: Boolean = true,
     val bestRouteActive: Boolean = false,
     val routeWaypoints: List<Pair<Double, Double>> = emptyList(),
+    val activeRouteTitle: String? = null,
+    val activeRouteAddress: String? = null,
     val msiResults: List<MsiQueryResult> = emptyList(),
     val selectedChatThreadId: String? = null,
     val elapsedTickerSeconds: Int = 0,
@@ -303,6 +305,8 @@ class CadViewModel(
                 selectedIncidentSeq = target.sequenceNumber,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
+                activeRouteTitle = "P${target.priority} • ${target.responseType}",
+                activeRouteAddress = target.address,
                 currentScreen = CadScreen.MAP
             )
         }
@@ -319,7 +323,14 @@ class CadViewModel(
     }
 
     fun stopRoute() {
-        _uiState.update { it.copy(bestRouteActive = false, routeWaypoints = emptyList()) }
+        _uiState.update {
+            it.copy(
+                bestRouteActive = false,
+                routeWaypoints = emptyList(),
+                activeRouteTitle = null,
+                activeRouteAddress = null
+            )
+        }
     }
 
     fun togglePolygons() {
@@ -361,6 +372,8 @@ class CadViewModel(
                 unreadSosCount = 0,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
+                activeRouteTitle = "SOS • ${sos.unitId} (${sos.activeCall})",
+                activeRouteAddress = "${sos.address} (${sos.crossStreets})",
                 currentScreen = CadScreen.MAP
             )
         }

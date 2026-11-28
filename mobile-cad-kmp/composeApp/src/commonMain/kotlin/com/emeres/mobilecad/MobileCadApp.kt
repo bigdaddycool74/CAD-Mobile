@@ -267,6 +267,8 @@ fun MobileCadApp() {
                                 showPolygons = state.showPolygons,
                                 bestRouteActive = state.bestRouteActive,
                                 routeWaypoints = state.routeWaypoints,
+                                activeRouteTitle = state.activeRouteTitle,
+                                activeRouteAddress = state.activeRouteAddress,
                                 onTogglePolygons = viewModel::togglePolygons,
                                 onStartBestRouteFor = { inc -> viewModel.startBestRouteFor(inc) },
                                 onStopRoute = viewModel::stopRoute,

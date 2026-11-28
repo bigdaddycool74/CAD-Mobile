@@ -20,6 +20,8 @@ import platform.UIKit.UIColor
 import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UIUserInterfaceStyle
 import platform.darwin.NSObject
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
@@ -53,7 +55,7 @@ actual fun PlatformMapView(
 
             override fun mapView(mapView: MKMapView, rendererForOverlay: MKOverlayProtocol): MKOverlayRenderer {
                 return if (rendererForOverlay is MKPolyline) {
-                    MKPolylineRenderer(overlay = rendererForOverlay).apply {
+                    MKPolylineRenderer(polyline = rendererForOverlay).apply {
                         strokeColor = UIColor.colorWithRed(0.05, green = 0.45, blue = 0.98, alpha = 1.0)
                         lineWidth = 6.0
                     }
@@ -82,24 +84,32 @@ actual fun PlatformMapView(
                 transportType = MKDirectionsTransportTypeAutomobile
             }
             MKDirections(request = request).calculateDirectionsWithCompletionHandler { response, _ ->
-                val route = response?.routes?.firstOrNull() as? MKRoute
-                if (route != null) {
-                    val poly = route.polyline
-                    activePolyline = poly
-                    mv.addOverlay(poly)
-                    mv.setVisibleMapRect(
-                        poly.boundingMapRect,
-                        edgePadding = UIEdgeInsetsMake(130.0, 40.0, 230.0, 40.0),
-                        animated = true
-                    )
-                    val parsedSteps = route.steps.mapNotNull { raw ->
-                        val step = raw as? MKRouteStep
-                        val instr = step?.instructions?.trim().orEmpty()
-                        if (instr.isNotEmpty()) {
-                            RouteStepInfo(instruction = instr, distanceMeters = step?.distance ?: 0.0)
-                        } else null
+                dispatch_async(dispatch_get_main_queue()) {
+                    val route = response?.routes?.firstOrNull() as? MKRoute
+                    if (route != null) {
+                        val poly = route.polyline
+                        activePolyline = poly
+                        mv.addOverlay(poly)
+                        mv.setVisibleMapRect(
+                            poly.boundingMapRect,
+                            edgePadding = UIEdgeInsetsMake(130.0, 40.0, 230.0, 40.0),
+                            animated = true
+                        )
+                        val parsedSteps = route.steps.mapNotNull { raw ->
+                            val step = raw as? MKRouteStep
+                            val instr = step?.instructions?.trim().orEmpty()
+                            if (instr.isNotEmpty()) {
+                                RouteStepInfo(instruction = instr, distanceMeters = step?.distance ?: 0.0)
+                            } else null
+                        }
+                        onRouteCalculated(parsedSteps, route.distance, route.expectedTravelTime)
+                    } else {
+                        onRouteCalculated(
+                            listOf(RouteStepInfo("Proceed toward destination", 500.0)),
+                            500.0,
+                            120.0
+                        )
                     }
-                    onRouteCalculated(parsedSteps, route.distance, route.expectedTravelTime)
                 }
             }
         }
@@ -128,14 +138,14 @@ actual fun PlatformMapView(
             }
         },
         update = { mapView ->
-            mapViewRef = mapView
             mapView.delegate = delegate
             mapView.overrideUserInterfaceStyle = if (nightMode) {
                 UIUserInterfaceStyle.UIUserInterfaceStyleDark
             } else {
                 UIUserInterfaceStyle.UIUserInterfaceStyleLight
             }
-            mapView.removeAnnotations(mapView.annotations)
+            val currentAnnotations = mapView.annotations.filterIsInstance<MKPointAnnotation>()
+            mapView.removeAnnotations(currentAnnotations)
 
             // Unit AVL marker with actual unitId (e.g., "AMB1")
             val unitPin = MKPointAnnotation().apply {

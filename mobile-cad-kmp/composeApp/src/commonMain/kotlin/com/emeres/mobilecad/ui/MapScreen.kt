@@ -103,6 +103,8 @@ fun MapScreen(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    activeRouteTitle: String? = null,
+    activeRouteAddress: String? = null,
     onTogglePolygons: () -> Unit,
     onStartBestRouteFor: (ResponseIncident) -> Unit,
     onStopRoute: () -> Unit,
@@ -127,6 +129,15 @@ fun MapScreen(
     var currentStepIndex by remember { mutableStateOf(0) }
     var totalDistanceMeters by remember { mutableStateOf(0.0) }
     var totalDurationSeconds by remember { mutableStateOf(0.0) }
+
+    androidx.compose.runtime.LaunchedEffect(bestRouteActive, routeWaypoints) {
+        routeSteps = emptyList()
+        currentStepIndex = 0
+        if (!bestRouteActive) {
+            totalDistanceMeters = 0.0
+            totalDurationSeconds = 0.0
+        }
+    }
 
     fun launchExternalForApp(inc: ResponseIncident, app: NavigationPreference) {
         val lat = inc.lat
@@ -193,7 +204,7 @@ fun MapScreen(
         // Top Banner: Apple-Maps-style Turn-by-Turn Maneuver Card when routing, or subtle AVL pill
         if (bestRouteActive) {
             val activeStep = routeSteps.getOrNull(currentStepIndex)
-                ?: RouteStepInfo("Proceed to ${selectedPin?.address ?: "destination"}", 350.0)
+                ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
             val nextStep = routeSteps.getOrNull(currentStepIndex + 1)
 
             Surface(
@@ -344,13 +355,36 @@ fun MapScreen(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val destTitle = activeRouteTitle ?: "P${selectedPin.priority} • ${selectedPin.responseType}"
+                        val destAddr = activeRouteAddress ?: selectedPin.address
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = destTitle,
+                                color = if (destTitle.startsWith("SOS")) palette.sosRed else palette.primaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = destAddr,
+                                color = palette.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text("$etaMinutes min", color = palette.statusGreen, fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -386,6 +420,7 @@ fun MapScreen(
                                 Spacer(Modifier.width(4.dp))
                                 Text(strings.stopRoute, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
+                        }
                         }
                     }
                 }
