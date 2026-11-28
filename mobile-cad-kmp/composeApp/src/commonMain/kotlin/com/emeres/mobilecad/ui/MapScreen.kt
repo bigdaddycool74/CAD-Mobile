@@ -162,16 +162,9 @@ fun MapScreen(
             currentStepIndex = 0
             return
         }
-        when (navigationPreference) {
-            NavigationPreference.APPLE_MAPS,
-            NavigationPreference.GOOGLE_MAPS,
-            NavigationPreference.WAZE -> launchExternalForApp(inc, navigationPreference)
-            else -> {
-                // Platform Default / OpenStreetMap -> In-app Turn-by-Turn
-                currentStepIndex = 0
-                onStartBestRouteFor(inc)
-            }
-        }
+        // Always use 100% in-app Turn-by-Turn navigation when Navigate is tapped
+        currentStepIndex = 0
+        onStartBestRouteFor(inc)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

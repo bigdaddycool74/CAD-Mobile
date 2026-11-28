@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
@@ -12,6 +13,10 @@ import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.get
+import kotlinx.cinterop.memScoped
+import platform.CoreLocation.CLLocationCoordinate2D
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.Foundation.NSURL
 import platform.MapKit.*
@@ -44,13 +49,17 @@ actual fun PlatformMapView(
     var activePolyline by remember { mutableStateOf<MKPolyline?>(null) }
     var activeDirections by remember { mutableStateOf<MKDirections?>(null) }
 
-    val delegate = remember(incidents) {
+    val currentIncidents by rememberUpdatedState(incidents)
+    val currentOnIncidentPinSelected by rememberUpdatedState(onIncidentPinSelected)
+    val currentOnRouteCalculated by rememberUpdatedState(onRouteCalculated)
+
+    val delegate = remember {
         object : NSObject(), MKMapViewDelegateProtocol {
             override fun mapView(mapView: MKMapView, didSelectAnnotationView: MKAnnotationView) {
                 val title = didSelectAnnotationView.annotation?.title ?: return
-                val match = incidents.firstOrNull { title.contains(it.sequenceNumber) }
+                val match = currentIncidents.firstOrNull { title.contains(it.sequenceNumber) }
                 if (match != null) {
-                    onIncidentPinSelected(match)
+                    currentOnIncidentPinSelected(match)
                 }
             }
 
@@ -67,58 +76,94 @@ actual fun PlatformMapView(
         }
     }
 
+    fun applyFallbackStraightRoute(
+        mv: MKMapView,
+        start: Pair<Double, Double>,
+        end: Pair<Double, Double>
+    ) {
+        try {
+            memScoped {
+                val coords = allocArray<CLLocationCoordinate2D>(2)
+                coords[0].latitude = start.first
+                coords[0].longitude = start.second
+                coords[1].latitude = end.first
+                coords[1].longitude = end.second
+                val fallbackPoly = MKPolyline.polylineWithCoordinates(coords, count = 2u)
+                activePolyline = fallbackPoly
+                mv.delegate = delegate
+                mv.addOverlay(fallbackPoly)
+            }
+        } catch (_: Throwable) {
+            // Keep UI responsive even if MapKit overlay fails
+        }
+        currentOnRouteCalculated(
+            listOf(RouteStepInfo("Proceed toward destination", 500.0)),
+            500.0,
+            120.0
+        )
+    }
+
     // Calculate real Apple MapKit street route & turn-by-turn steps when bestRouteActive is true
     LaunchedEffect(bestRouteActive, routeWaypoints, mapViewRef) {
         val mv = mapViewRef ?: return@LaunchedEffect
-        activeDirections?.cancel()
-        activeDirections = null
-        val prev = activePolyline
-        if (prev != null) {
-            mv.removeOverlay(prev)
+        try {
+            activeDirections?.cancel()
+            activeDirections = null
+            val prev = activePolyline
+            if (prev != null) {
+                mv.removeOverlay(prev)
+            }
+            activePolyline = null
+        } catch (_: Throwable) {
+            activePolyline = null
         }
-        activePolyline = null
 
         if (bestRouteActive && routeWaypoints.size >= 2) {
             val start = routeWaypoints.first()
             val end = routeWaypoints.last()
-            val request = MKDirectionsRequest().apply {
-                source = MKMapItem(placemark = MKPlacemark(coordinate = CLLocationCoordinate2DMake(start.first, start.second)))
-                destination = MKMapItem(placemark = MKPlacemark(coordinate = CLLocationCoordinate2DMake(end.first, end.second)))
-                transportType = MKDirectionsTransportTypeAutomobile
-            }
-            val directions = MKDirections(request = request)
-            activeDirections = directions
-            directions.calculateDirectionsWithCompletionHandler { response, _ ->
-                dispatch_async(dispatch_get_main_queue()) {
-                    val route = response?.routes?.firstOrNull() as? MKRoute
-                    if (route != null) {
-                        val poly = route.polyline
-                        activePolyline = poly
-                        mv.addOverlay(poly)
-                        val midLat = (start.first + end.first) / 2.0
-                        val midLng = (start.second + end.second) / 2.0
-                        val region = MKCoordinateRegionMakeWithDistance(
-                            CLLocationCoordinate2DMake(midLat, midLng),
-                            5500.0,
-                            5500.0
-                        )
-                        mv.setRegion(region, animated = true)
-                        val parsedSteps = route.steps.mapNotNull { raw ->
-                            val step = raw as? MKRouteStep
-                            val instr = step?.instructions?.trim().orEmpty()
-                            if (instr.isNotEmpty()) {
-                                RouteStepInfo(instruction = instr, distanceMeters = step?.distance ?: 0.0)
-                            } else null
+            try {
+                val request = MKDirectionsRequest().apply {
+                    source = MKMapItem(placemark = MKPlacemark(coordinate = CLLocationCoordinate2DMake(start.first, start.second)))
+                    destination = MKMapItem(placemark = MKPlacemark(coordinate = CLLocationCoordinate2DMake(end.first, end.second)))
+                    transportType = MKDirectionsTransportTypeAutomobile
+                }
+                val directions = MKDirections(request = request)
+                activeDirections = directions
+                directions.calculateDirectionsWithCompletionHandler { response, _ ->
+                    dispatch_async(dispatch_get_main_queue()) {
+                        try {
+                            val route = response?.routes?.firstOrNull() as? MKRoute
+                            if (route != null) {
+                                val poly = route.polyline
+                                activePolyline = poly
+                                mv.delegate = delegate
+                                mv.addOverlay(poly)
+                                val midLat = (start.first + end.first) / 2.0
+                                val midLng = (start.second + end.second) / 2.0
+                                val region = MKCoordinateRegionMakeWithDistance(
+                                    CLLocationCoordinate2DMake(midLat, midLng),
+                                    5500.0,
+                                    5500.0
+                                )
+                                mv.setRegion(region, animated = true)
+                                val parsedSteps = route.steps.mapNotNull { raw ->
+                                    val step = raw as? MKRouteStep
+                                    val instr = step?.instructions?.trim().orEmpty()
+                                    if (instr.isNotEmpty()) {
+                                        RouteStepInfo(instruction = instr, distanceMeters = step?.distance ?: 0.0)
+                                    } else null
+                                }
+                                currentOnRouteCalculated(parsedSteps, route.distance, route.expectedTravelTime)
+                            } else {
+                                applyFallbackStraightRoute(mv, start, end)
+                            }
+                        } catch (_: Throwable) {
+                            applyFallbackStraightRoute(mv, start, end)
                         }
-                        onRouteCalculated(parsedSteps, route.distance, route.expectedTravelTime)
-                    } else {
-                        onRouteCalculated(
-                            listOf(RouteStepInfo("Proceed toward destination", 500.0)),
-                            500.0,
-                            120.0
-                        )
                     }
                 }
+            } catch (_: Throwable) {
+                applyFallbackStraightRoute(mv, start, end)
             }
         }
     }
