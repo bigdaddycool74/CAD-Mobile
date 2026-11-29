@@ -102,6 +102,13 @@ jobs:
         env:
           REPO_SECRET_PATH: ${{ secrets.REPO_SECRET_PATH }}
         run: |
+          CLEAN_SECRET_PATH="${REPO_SECRET_PATH#/opt/flarestore-repo/}"
+          CLEAN_SECRET_PATH="${CLEAN_SECRET_PATH#opt/flarestore-repo/}"
+          CLEAN_SECRET_PATH="${CLEAN_SECRET_PATH#/}"
+          CLEAN_SECRET_PATH="${CLEAN_SECRET_PATH%/}"
+          echo "::add-mask::${CLEAN_SECRET_PATH}"
+          echo "CLEAN_SECRET_PATH=${CLEAN_SECRET_PATH}" >> $GITHUB_ENV
+
           rm -rf ipa_meta vps-deploy
           mkdir -p ipa_meta vps-deploy/ipas
           unzip -q "${IPA_NAME}" "Payload/*.app/Info.plist" -d ipa_meta
@@ -116,12 +123,17 @@ jobs:
           ISO_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
           cp "${IPA_NAME}" "vps-deploy/ipas/${STAGED_IPA}"
+          if [ -f "mobile-cad-kmp/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png" ]; then
+            cp "mobile-cad-kmp/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png" "vps-deploy/icon.png"
+          fi
 
-          python3 - "$BUNDLE_ID" "$SHORT_VER" "$BUILD_VER" "$FULL_VER" "$STAGED_IPA" "$IPA_SIZE" "$ISO_DATE" << 'EOF'
-          import json, os, sys
-          bundle_id, short_ver, build_ver, full_ver, staged_ipa, ipa_size, iso_date = sys.argv[1:8]
-          secret_path = os.environ["REPO_SECRET_PATH"]
+          python3 - "$BUNDLE_ID" "$SHORT_VER" "$BUILD_VER" "$FULL_VER" "$STAGED_IPA" "$IPA_SIZE" "$ISO_DATE" "$CLEAN_SECRET_PATH" << 'EOF'
+          import json, sys
+          bundle_id, short_ver, build_ver, full_ver, staged_ipa, ipa_size, iso_date, secret_path = sys.argv[1:9]
           base_url = f"https://repo.bigdaddycool74.duckdns.org/{secret_path}"
+          download_url = f"{base_url}/ipas/{staged_ipa}"
+          icon_url = f"{base_url}/icon.png"
+          size_int = int(ipa_size)
           repo = {
               "name": "Fadi's iOS Builds",
               "identifier": "com.bigdaddycool74.flarestore",
@@ -131,14 +143,21 @@ jobs:
                       "name": "MobileCAD",
                       "bundleIdentifier": bundle_id,
                       "developerName": "EMERES",
+                      "localizedDescription": "Mobile CAD tactical responder application for iOS.",
+                      "iconURL": icon_url,
+                      "version": short_ver,
+                      "versionDate": iso_date,
+                      "versionDescription": f"Build {full_ver}",
+                      "downloadURL": download_url,
+                      "size": size_int,
                       "versions": [
                           {
                               "version": short_ver,
                               "buildVersion": build_ver,
                               "date": iso_date,
                               "localizedDescription": f"Build {full_ver}",
-                              "downloadURL": f"{base_url}/ipas/{staged_ipa}",
-                              "size": int(ipa_size)
+                              "downloadURL": download_url,
+                              "size": size_int
                           }
                       ]
                   }
@@ -157,7 +176,7 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
           source: "vps-deploy/*"
-          target: "/opt/flarestore-repo/${{ secrets.REPO_SECRET_PATH }}"
+          target: "/opt/flarestore-repo/${{ env.CLEAN_SECRET_PATH }}"
           strip_components: 1
           overwrite: true
 
