@@ -17,11 +17,15 @@ import com.emeres.mobilecad.model.HospitalFacility
 import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.MsiQueryResult
 import com.emeres.mobilecad.model.NavigationPreference
+import com.emeres.mobilecad.model.OfflineSyncActionType
+import com.emeres.mobilecad.model.QueuedCadEvent
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.ResponseDetailTab
 import com.emeres.mobilecad.model.ResponseFilter
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.ServerConfig
+import com.emeres.mobilecad.model.ShiftLogEntry
+import com.emeres.mobilecad.model.ShiftLogKind
 import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.TacticalLayerConfig
 import com.emeres.mobilecad.model.ThemePreference
@@ -87,7 +91,44 @@ data class CadUiState(
     val msiResults: List<MsiQueryResult> = emptyList(),
     val selectedChatThreadId: String? = null,
     val elapsedTickerSeconds: Int = 0,
+    val simulateDeadZone: Boolean = false,
+    val syncedEventCount: Int = 14,
+    val offlineQueue: List<QueuedCadEvent> = emptyList(),
+    val shiftLogEntries: List<ShiftLogEntry> = defaultShiftLogEntries("AMB1"),
+    val shiftCallsHandled: Int = 3,
+    val shiftDistanceKm: Double = 42.6,
     val toastMessage: String? = null
+)
+
+fun defaultShiftLogEntries(unitId: String): List<ShiftLogEntry> = listOf(
+    ShiftLogEntry(
+        id = "SL-1",
+        timestamp = "07:02",
+        title = "Logged In & Available (Laval North Sector)",
+        subtitle = "Unit $unitId • Vehicle AVL Sync Active",
+        kind = ShiftLogKind.LOGIN
+    ),
+    ShiftLogEntry(
+        id = "SL-2",
+        timestamp = "08:15",
+        title = "Dispatched #260511-0001",
+        subtitle = "P2 • Chest Pain • 450 Boul. St-Martin O",
+        kind = ShiftLogKind.DISPATCH
+    ),
+    ShiftLogEntry(
+        id = "SL-3",
+        timestamp = "08:16 → 08:23 → 08:54",
+        title = "En Route → On Scene → Cleared",
+        subtitle = "Transferred to Hôpital Cité-de-la-Santé • Disp: Transported",
+        kind = ShiftLogKind.CLEAR
+    ),
+    ShiftLogEntry(
+        id = "SL-4",
+        timestamp = "13:33",
+        title = "Dispatched #260511-0002",
+        subtitle = "P1 • Accident avec blessé • 1000 Av Laurier E",
+        kind = ShiftLogKind.DISPATCH
+    )
 )
 
 class CadViewModel(
@@ -438,8 +479,16 @@ class CadViewModel(
         val cleanUnit = resourceId.trim().uppercase()
         val cleanUser = username.trim()
         cadBus.connectAndHandshake(_uiState.value.serverConfig, cleanUnit, cleanUser, role)
+        val loginTs = currentShiftTimeLabel()
         _uiState.update {
             val landing = if (it.homeMode == HomeMode.MAP_CENTRIC) CadScreen.MAP else CadScreen.RESPONSES
+            val updatedLog = defaultShiftLogEntries(cleanUnit) + ShiftLogEntry(
+                id = "SL-LOGIN-${it.elapsedTickerSeconds}",
+                timestamp = loginTs,
+                title = "Unit $cleanUnit Signed In ($cleanUser)",
+                subtitle = "${role.ifBlank { "Mobile CCS" }} • CAD Session Active",
+                kind = ShiftLogKind.LOGIN
+            )
             it.copy(
                 isLoggedIn = true,
                 username = cleanUser,
@@ -447,6 +496,7 @@ class CadViewModel(
                 resourceId = cleanUnit,
                 vehicleId = vehicleId.trim(),
                 layerConfig = TacticalLayerConfig.defaultForDiscipline(it.vehicleAgency.name),
+                shiftLogEntries = updatedLog,
                 currentScreen = landing,
                 toastMessage = null
             )
@@ -511,45 +561,219 @@ class CadViewModel(
         _uiState.update { it.copy(selectedFilter = filter) }
     }
 
-    fun changeResourceStatus(status: ResourceStatus) {
-        val unitId = _uiState.value.resourceId
-        cadBus.updateUnitStatus(unitId, status)
-        _uiState.update { it.copy(unitStatus = status) }
-        val activeSeq = _uiState.value.selectedIncidentSeq ?: incidents.value.firstOrNull { it.isActive }?.sequenceNumber
-        if (activeSeq != null) {
-            val statusText = when (status) {
-                ResourceStatus.EN_ROUTE -> "Unit En Route"
-                ResourceStatus.ON_SCENE -> "Unit On Scene"
-                ResourceStatus.TRANSPORTING -> "Unit Transporting to Hospital"
-                ResourceStatus.AT_HOSPITAL -> "Unit At Hospital"
-                ResourceStatus.AVAILABLE -> "Unit Clear / Available"
-                ResourceStatus.DISPATCHED -> "Unit Dispatched"
-                ResourceStatus.OUT_OF_SERVICE -> "Unit Out of Service"
+    private fun currentShiftTimeLabel(): String {
+        val totalMinutes = (14 * 60 + 30) + (_uiState.value.elapsedTickerSeconds / 60)
+        val hh = (totalMinutes / 60) % 24
+        val mm = totalMinutes % 60
+        val hStr = if (hh < 10) "0$hh" else "$hh"
+        val mStr = if (mm < 10) "0$mm" else "$mm"
+        return "$hStr:$mStr"
+    }
+
+    fun toggleSimulateDeadZone(enabled: Boolean) {
+        if (enabled) {
+            _uiState.update {
+                it.copy(
+                    simulateDeadZone = true,
+                    toastMessage = "Dead Zone Active • Status & notes will queue offline"
+                )
             }
-            cadBus.addIncidentNote(
-                sequenceNumber = activeSeq,
-                author = "$unitId Status",
-                text = statusText,
-                attachmentName = null,
-                entryKind = "STATUS"
+        } else {
+            val pending = _uiState.value.offlineQueue
+            val unitId = _uiState.value.resourceId
+            pending.forEach { ev ->
+                when (ev.type) {
+                    OfflineSyncActionType.STATUS_CHANGE -> {
+                        val st = ev.status ?: return@forEach
+                        cadBus.updateUnitStatus(unitId, st)
+                        if (ev.incidentSeq != null) {
+                            cadBus.addIncidentNote(
+                                sequenceNumber = ev.incidentSeq,
+                                author = "$unitId Status",
+                                text = "${ev.summary} [Queued ${ev.timestamp}]",
+                                attachmentName = null,
+                                entryKind = "STATUS"
+                            )
+                        }
+                    }
+                    OfflineSyncActionType.FIELD_NOTE -> {
+                        val seq = ev.incidentSeq ?: return@forEach
+                        val body = ev.noteText ?: return@forEach
+                        cadBus.addIncidentNote(
+                            sequenceNumber = seq,
+                            author = "$unitId Field Note",
+                            text = "$body [Queued ${ev.timestamp}]",
+                            attachmentName = ev.attachmentName,
+                            entryKind = "FIELD_NOTE"
+                        )
+                    }
+                }
+            }
+            _uiState.update { state ->
+                val flushed = pending.size
+                state.copy(
+                    simulateDeadZone = false,
+                    offlineQueue = emptyList(),
+                    syncedEventCount = state.syncedEventCount + flushed,
+                    shiftLogEntries = state.shiftLogEntries.map { it.copy(queuedOffline = false) },
+                    toastMessage = if (flushed > 0) {
+                        "CAD Synced • Flushed $flushed queued event${if (flushed == 1) "" else "s"}"
+                    } else {
+                        "CAD Synced • Live connection restored"
+                    }
+                )
+            }
+        }
+    }
+
+    fun formatShiftLogSummary(): String {
+        val st = _uiState.value
+        val activeTotalMin = 11 * 60 + 12 + (st.elapsedTickerSeconds / 60)
+        val hrs = activeTotalMin / 60
+        val mins = activeTotalMin % 60
+        val distRounded = ((st.shiftDistanceKm * 10.0).toInt() / 10.0)
+        return buildString {
+            appendLine("EMERES MOBILE CAD — SHIFT ACTIVITY LOG")
+            appendLine("Day Tour (07:00–19:00) • ${st.resourceId} (${st.username})")
+            appendLine("Calls Handled: ${st.shiftCallsHandled} | Distance Driven: $distRounded km | Active Time: ${hrs}h ${mins}m")
+            appendLine("---")
+            st.shiftLogEntries.forEach { entry ->
+                val tag = if (entry.queuedOffline) " [QUEUED OFFLINE]" else ""
+                appendLine("${entry.timestamp} | ${entry.title}$tag")
+                if (entry.subtitle.isNotBlank()) {
+                    appendLine("   ${entry.subtitle}")
+                }
+            }
+        }.trimEnd()
+    }
+
+    fun changeResourceStatus(status: ResourceStatus) {
+        val state = _uiState.value
+        val unitId = state.resourceId
+        val prevStatus = state.unitStatus
+        val ts = currentShiftTimeLabel()
+        val activeSeq = state.selectedIncidentSeq ?: incidents.value.firstOrNull { it.isActive }?.sequenceNumber
+        val statusText = when (status) {
+            ResourceStatus.EN_ROUTE -> "Unit En Route"
+            ResourceStatus.ON_SCENE -> "Unit On Scene"
+            ResourceStatus.TRANSPORTING -> "Unit Transporting to Hospital"
+            ResourceStatus.AT_HOSPITAL -> "Unit At Hospital"
+            ResourceStatus.AVAILABLE -> "Unit Clear / Available"
+            ResourceStatus.DISPATCHED -> "Unit Dispatched"
+            ResourceStatus.OUT_OF_SERVICE -> "Unit Out of Service"
+        }
+        val isOffline = state.simulateDeadZone || !isConnected.value
+        val logEntry = ShiftLogEntry(
+            id = "SL-ST-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
+            timestamp = ts,
+            title = "${prevStatus.label(false)} → ${status.label(false)}",
+            subtitle = activeSeq?.let { "Incident #$it • $statusText" } ?: statusText,
+            kind = if (status == ResourceStatus.AVAILABLE) ShiftLogKind.CLEAR else ShiftLogKind.STATUS,
+            queuedOffline = isOffline
+        )
+
+        if (isOffline) {
+            val queued = QueuedCadEvent(
+                id = "Q-${state.elapsedTickerSeconds}-${state.offlineQueue.size}",
+                type = OfflineSyncActionType.STATUS_CHANGE,
+                timestamp = ts,
+                summary = statusText,
+                incidentSeq = activeSeq,
+                status = status
             )
+            _uiState.update {
+                val nextQueue = it.offlineQueue + queued
+                it.copy(
+                    unitStatus = status,
+                    offlineQueue = nextQueue,
+                    shiftLogEntries = it.shiftLogEntries + logEntry,
+                    toastMessage = "Offline • Queued ${status.label(false)} (${nextQueue.size} pending)"
+                )
+            }
+        } else {
+            cadBus.updateUnitStatus(unitId, status)
+            if (activeSeq != null) {
+                cadBus.addIncidentNote(
+                    sequenceNumber = activeSeq,
+                    author = "$unitId Status",
+                    text = statusText,
+                    attachmentName = null,
+                    entryKind = "STATUS"
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    unitStatus = status,
+                    syncedEventCount = it.syncedEventCount + 1,
+                    shiftLogEntries = it.shiftLogEntries + logEntry
+                )
+            }
         }
     }
 
     fun assignStackedIncident(seq: String) {
+        val inc = incidents.value.firstOrNull { it.sequenceNumber == seq }
         cadBus.assignIncidentAsActive(seq)
+        val ts = currentShiftTimeLabel()
         _uiState.update {
+            val logEntry = ShiftLogEntry(
+                id = "SL-DISP-${it.elapsedTickerSeconds}-${it.shiftLogEntries.size}",
+                timestamp = ts,
+                title = "Dispatched #$seq",
+                subtitle = inc?.let { i -> "P${i.priority} • ${i.responseType} • ${i.address}" } ?: "Assigned active incident",
+                kind = ShiftLogKind.DISPATCH
+            )
             it.copy(
                 selectedIncidentSeq = seq,
                 unitStatus = ResourceStatus.DISPATCHED,
+                syncedEventCount = it.syncedEventCount + 1,
+                shiftCallsHandled = it.shiftCallsHandled + 1,
+                shiftLogEntries = it.shiftLogEntries + logEntry,
                 toastMessage = "Assigned $seq"
             )
         }
     }
 
     fun addNote(seq: String, text: String, attachmentName: String? = null) {
-        val author = "${_uiState.value.resourceId} Field Note"
-        cadBus.addIncidentNote(seq, author, text, attachmentName, entryKind = "FIELD_NOTE")
+        val state = _uiState.value
+        val ts = currentShiftTimeLabel()
+        val isOffline = state.simulateDeadZone || !isConnected.value
+        val logEntry = ShiftLogEntry(
+            id = "SL-NOTE-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
+            timestamp = ts,
+            title = "Field Note • #$seq",
+            subtitle = text,
+            kind = ShiftLogKind.NOTE,
+            queuedOffline = isOffline
+        )
+        if (isOffline) {
+            val queued = QueuedCadEvent(
+                id = "Q-NOTE-${state.elapsedTickerSeconds}-${state.offlineQueue.size}",
+                type = OfflineSyncActionType.FIELD_NOTE,
+                timestamp = ts,
+                summary = "Field note #$seq",
+                incidentSeq = seq,
+                noteText = text,
+                attachmentName = attachmentName
+            )
+            _uiState.update {
+                val nextQueue = it.offlineQueue + queued
+                it.copy(
+                    offlineQueue = nextQueue,
+                    shiftLogEntries = it.shiftLogEntries + logEntry,
+                    toastMessage = "Offline • Field note queued (${nextQueue.size} pending)"
+                )
+            }
+        } else {
+            val author = "${state.resourceId} Field Note"
+            cadBus.addIncidentNote(seq, author, text, attachmentName, entryKind = "FIELD_NOTE")
+            _uiState.update {
+                it.copy(
+                    syncedEventCount = it.syncedEventCount + 1,
+                    shiftLogEntries = it.shiftLogEntries + logEntry
+                )
+            }
+        }
     }
 
     fun createOnViewCall(

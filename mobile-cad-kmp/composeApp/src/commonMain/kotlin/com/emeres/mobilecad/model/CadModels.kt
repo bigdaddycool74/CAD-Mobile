@@ -74,7 +74,8 @@ enum class CadScreen {
     CHAT,
     MY_DETAILS,
     PROXIMITY,
-    SETTINGS
+    SETTINGS,
+    SHIFT_LOG
 }
 
 enum class ResponseDetailTab {
@@ -255,6 +256,43 @@ data class HospitalFacility(
     val edStatus: String = "ED Open",
     val lat: Double,
     val lng: Double
+)
+
+@Serializable
+enum class OfflineSyncActionType {
+    STATUS_CHANGE,
+    FIELD_NOTE
+}
+
+@Serializable
+data class QueuedCadEvent(
+    val id: String,
+    val type: OfflineSyncActionType,
+    val timestamp: String,
+    val summary: String,
+    val incidentSeq: String? = null,
+    val status: ResourceStatus? = null,
+    val noteText: String? = null,
+    val attachmentName: String? = null
+)
+
+@Serializable
+enum class ShiftLogKind {
+    LOGIN,
+    DISPATCH,
+    STATUS,
+    NOTE,
+    CLEAR
+}
+
+@Serializable
+data class ShiftLogEntry(
+    val id: String,
+    val timestamp: String,
+    val title: String,
+    val subtitle: String,
+    val kind: ShiftLogKind,
+    val queuedOffline: Boolean = false
 )
 
 @Serializable

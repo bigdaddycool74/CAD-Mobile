@@ -32,8 +32,10 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
@@ -49,6 +51,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -62,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -90,6 +95,7 @@ import com.emeres.mobilecad.ui.ResponsesListScreen
 import com.emeres.mobilecad.ui.SelfInitiateOnViewScreen
 import com.emeres.mobilecad.ui.ServerConfigDialog
 import com.emeres.mobilecad.ui.SettingsScreen
+import com.emeres.mobilecad.ui.ShiftActivityLogScreen
 import com.emeres.mobilecad.ui.SiaCreateResponseScreen
 import com.emeres.mobilecad.ui.SosAlertDialog
 import com.emeres.mobilecad.ui.TopResponderBar
@@ -169,7 +175,7 @@ fun MobileCadApp() {
                             resourceId = state.resourceId,
                             username = state.username,
                             activeIncidentSeq = activeIncident?.sequenceNumber,
-                            isConnected = isConnected,
+                            isConnected = isConnected && !state.simulateDeadZone,
                             unitStatus = state.unitStatus,
                             unreadSosCount = state.unreadSosCount,
                             onHomeClick = viewModel::navigateHome,
@@ -249,7 +255,7 @@ fun MobileCadApp() {
 
                             NavigationBarItem(
                                 selected = showMoreSheet || state.currentScreen in setOf(
-                                    CadScreen.SIA, CadScreen.QUERIES, CadScreen.UNITS, CadScreen.PROXIMITY, CadScreen.MY_DETAILS, CadScreen.SETTINGS
+                                    CadScreen.SIA, CadScreen.QUERIES, CadScreen.UNITS, CadScreen.PROXIMITY, CadScreen.MY_DETAILS, CadScreen.SETTINGS, CadScreen.SHIFT_LOG
                                 ),
                                 onClick = { showMoreSheet = true },
                                 colors = itemColors,
@@ -443,6 +449,20 @@ fun MobileCadApp() {
                                 onSelectVoiceGuidance = viewModel::setVoiceGuidanceMode,
                                 onOpenServerConfig = { viewModel.openServerSettings(true) }
                             )
+
+                            CadScreen.SHIFT_LOG -> ShiftActivityLogScreen(
+                                unitId = state.resourceId,
+                                callsHandled = state.shiftCallsHandled,
+                                distanceKm = state.shiftDistanceKm,
+                                elapsedTickerSeconds = state.elapsedTickerSeconds,
+                                entries = state.shiftLogEntries,
+                                onBackToMore = {
+                                    viewModel.navigateHome()
+                                    showMoreSheet = true
+                                },
+                                onBuildCopySummary = viewModel::formatShiftLogSummary,
+                                onShowToast = viewModel::showToast
+                            )
                         }
                     }
                 }
@@ -455,6 +475,11 @@ fun MobileCadApp() {
                     ) {
                         MoreToolsSheetContent(
                             strings = strings,
+                            isOnline = isConnected && !state.simulateDeadZone,
+                            syncedEventCount = state.syncedEventCount,
+                            queuedEventCount = state.offlineQueue.size,
+                            simulateDeadZone = state.simulateDeadZone,
+                            onToggleSimulateDeadZone = viewModel::toggleSimulateDeadZone,
                             onSelectScreen = { scr ->
                                 showMoreSheet = false
                                 viewModel.navigate(scr)
@@ -628,10 +653,17 @@ private data class MoreMenuItem(
 @Composable
 private fun MoreToolsSheetContent(
     strings: CadStrings,
+    isOnline: Boolean,
+    syncedEventCount: Int,
+    queuedEventCount: Int,
+    simulateDeadZone: Boolean,
+    onToggleSimulateDeadZone: (Boolean) -> Unit,
     onSelectScreen: (CadScreen) -> Unit,
     onLogout: () -> Unit
 ) {
     val palette = LocalCadPalette.current
+    var showSyncDetails by remember { mutableStateOf(false) }
+
     val items = listOf(
         MoreMenuItem(strings.createResponse, Icons.Rounded.AddAlert, palette.assignOrange) { onSelectScreen(CadScreen.SIA) },
         MoreMenuItem(strings.queries, Icons.Rounded.Search, Color(0xFF7C3AED)) { onSelectScreen(CadScreen.QUERIES) },
@@ -639,7 +671,8 @@ private fun MoreToolsSheetContent(
         MoreMenuItem(strings.proximity, Icons.Rounded.Radar, palette.statusAmber) { onSelectScreen(CadScreen.PROXIMITY) },
         MoreMenuItem(strings.myDetails, Icons.Rounded.Badge, palette.secondaryAccent) { onSelectScreen(CadScreen.MY_DETAILS) },
         MoreMenuItem(strings.settings, Icons.Rounded.Settings, palette.textSecondary) { onSelectScreen(CadScreen.SETTINGS) },
-        MoreMenuItem(strings.logOut, Icons.AutoMirrored.Rounded.ExitToApp, palette.sosRed) { onLogout() }
+        MoreMenuItem(strings.logOut, Icons.AutoMirrored.Rounded.ExitToApp, palette.sosRed) { onLogout() },
+        MoreMenuItem("Shift Log", Icons.Rounded.Schedule, Color(0xFF14B8A6)) { onSelectScreen(CadScreen.SHIFT_LOG) }
     )
 
     Column(
@@ -648,13 +681,123 @@ private fun MoreToolsSheetContent(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = strings.navMore,
-            color = palette.textPrimary,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            modifier = Modifier.padding(bottom = 4.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = strings.navMore,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp
+            )
+
+            val pillBg = if (isOnline) Color(0xFF064E3B).copy(alpha = 0.72f) else Color(0xFF451A03).copy(alpha = 0.85f)
+            val pillBorder = if (isOnline) Color(0xFF10B981) else Color(0xFFF59E0B)
+            val pillText = if (isOnline) Color(0xFFA7F3D0) else Color(0xFFFDE68A)
+            Surface(
+                color = pillBg,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, pillBorder.copy(alpha = 0.8f)),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { showSyncDetails = !showSyncDetails }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (isOnline) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF22C55E))
+                        )
+                        Text(
+                            text = "CAD Synced ($syncedEventCount)",
+                            color = pillText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Warning,
+                            contentDescription = "Offline Queue",
+                            tint = Color(0xFFF59E0B),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Offline • $queuedEventCount Queued",
+                            color = pillText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showSyncDetails) {
+            Surface(
+                color = palette.surfaceElevated,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isOnline) Color(0xFF10B981).copy(alpha = 0.45f) else Color(0xFFF59E0B).copy(alpha = 0.65f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Simulate Dead Zone",
+                            color = palette.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (isOnline) {
+                                "All status updates & notes synced ($syncedEventCount)"
+                            } else {
+                                "Offline store-and-forward active • $queuedEventCount queued"
+                            },
+                            color = palette.textSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = simulateDeadZone,
+                        onCheckedChange = onToggleSimulateDeadZone,
+                        modifier = Modifier.scale(0.82f),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = Color(0xFFF59E0B),
+                            uncheckedThumbColor = Color(0xFFE2E8F0),
+                            uncheckedTrackColor = Color(0xFF334155)
+                        )
+                    )
+                }
+            }
+        }
+
         HorizontalDivider(color = palette.surfaceBorder)
         items.chunked(2).forEach { pair ->
             Row(
