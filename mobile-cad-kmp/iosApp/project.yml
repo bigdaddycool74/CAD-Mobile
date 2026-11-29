@@ -25,7 +25,6 @@ targets:
         NSFaceIDUsageDescription: "Mobile CAD uses Face ID to quickly and securely unlock your cached responder shift session."
         UILaunchScreen:
           UIColorName: LaunchBackground
-          UIImageName: emeres_logo_dark
         LSApplicationQueriesSchemes:
           - maps
           - comgooglemaps
