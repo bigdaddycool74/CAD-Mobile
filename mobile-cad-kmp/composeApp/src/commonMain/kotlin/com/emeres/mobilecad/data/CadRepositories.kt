@@ -36,6 +36,12 @@ interface CadBusRepository {
     fun createSiaIncident(address: String, type: String, priority: Int, unitId: String): ResponseIncident
     fun updateIncidentCoordinates(sequenceNumber: String, lat: Double, lng: Double)
     fun sendChatMessage(threadId: String, sender: String, body: String)
+    fun togglePinChatThread(threadId: String)
+    fun toggleReadChatThread(threadId: String)
+    fun markChatThreadRead(threadId: String)
+    fun toggleMuteChatThread(threadId: String)
+    fun deleteChatThread(threadId: String)
+    fun createChatThread(title: String, isGroup: Boolean, idHint: String? = null): String
     fun executeMsiQuery(category: String, query: String): List<MsiQueryResult>
 }
 
@@ -268,6 +274,65 @@ class MockCadBusRepository : CadBusRepository {
                 if (t.id == threadId) t.copy(messages = t.messages + msg, unreadCount = 0) else t
             }
         }
+    }
+
+    override fun togglePinChatThread(threadId: String) {
+        _chatThreads.update { threads ->
+            threads.map { t -> if (t.id == threadId) t.copy(isPinned = !t.isPinned) else t }
+        }
+    }
+
+    override fun toggleReadChatThread(threadId: String) {
+        _chatThreads.update { threads ->
+            threads.map { t ->
+                if (t.id == threadId) {
+                    t.copy(unreadCount = if (t.unreadCount > 0) 0 else 1)
+                } else t
+            }
+        }
+    }
+
+    override fun markChatThreadRead(threadId: String) {
+        _chatThreads.update { threads ->
+            threads.map { t -> if (t.id == threadId) t.copy(unreadCount = 0) else t }
+        }
+    }
+
+    override fun toggleMuteChatThread(threadId: String) {
+        _chatThreads.update { threads ->
+            threads.map { t -> if (t.id == threadId) t.copy(isMuted = !t.isMuted) else t }
+        }
+    }
+
+    override fun deleteChatThread(threadId: String) {
+        _chatThreads.update { threads -> threads.filterNot { it.id == threadId } }
+    }
+
+    override fun createChatThread(title: String, isGroup: Boolean, idHint: String?): String {
+        val cleanTitle = title.trim()
+        val existing = _chatThreads.value.firstOrNull {
+            (!isGroup && idHint != null && it.id.equals(idHint, ignoreCase = true)) ||
+                it.title.equals(cleanTitle, ignoreCase = true)
+        }
+        if (existing != null) return existing.id
+
+        val newId = idHint?.takeIf { it.isNotBlank() } ?: if (isGroup) {
+            "GRP-${(1000..9999).random()}"
+        } else {
+            "DM-${(1000..9999).random()}"
+        }
+        val created = ChatThread(
+            id = newId,
+            title = cleanTitle.ifBlank { newId },
+            isGroup = isGroup,
+            online = true,
+            unreadCount = 0,
+            messages = emptyList(),
+            isPinned = false,
+            isMuted = false
+        )
+        _chatThreads.update { listOf(created) + it }
+        return newId
     }
 
     override fun executeMsiQuery(category: String, query: String): List<MsiQueryResult> {

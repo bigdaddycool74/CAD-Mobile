@@ -524,6 +524,9 @@ class CadViewModel(
     }
 
     fun selectChatThread(threadId: String?) {
+        if (threadId != null) {
+            cadBus.markChatThreadRead(threadId)
+        }
         _uiState.update { it.copy(selectedChatThreadId = threadId) }
     }
 
@@ -531,6 +534,57 @@ class CadViewModel(
         val threadId = _uiState.value.selectedChatThreadId ?: return
         val sender = _uiState.value.resourceId
         cadBus.sendChatMessage(threadId, sender, body)
+    }
+
+    fun togglePinChatThread(threadId: String) {
+        val wasPinned = chatThreads.value.firstOrNull { it.id == threadId }?.isPinned == true
+        cadBus.togglePinChatThread(threadId)
+        _uiState.update { it.copy(toastMessage = if (wasPinned) "Thread unpinned" else "Thread pinned to top") }
+    }
+
+    fun toggleReadChatThread(threadId: String) {
+        val wasUnread = (chatThreads.value.firstOrNull { it.id == threadId }?.unreadCount ?: 0) > 0
+        cadBus.toggleReadChatThread(threadId)
+        _uiState.update { it.copy(toastMessage = if (wasUnread) "Marked as read" else "Marked as unread") }
+    }
+
+    fun toggleMuteChatThread(threadId: String) {
+        val wasMuted = chatThreads.value.firstOrNull { it.id == threadId }?.isMuted == true
+        cadBus.toggleMuteChatThread(threadId)
+        _uiState.update { it.copy(toastMessage = if (wasMuted) "Alerts unmuted" else "Alerts muted") }
+    }
+
+    fun deleteChatThread(threadId: String) {
+        cadBus.deleteChatThread(threadId)
+        _uiState.update {
+            it.copy(
+                selectedChatThreadId = if (it.selectedChatThreadId == threadId) null else it.selectedChatThreadId,
+                toastMessage = "Thread removed"
+            )
+        }
+    }
+
+    fun createChatThread(title: String, isGroup: Boolean, idHint: String? = null) {
+        val newId = cadBus.createChatThread(title = title, isGroup = isGroup, idHint = idHint)
+        cadBus.markChatThreadRead(newId)
+        _uiState.update {
+            it.copy(
+                selectedChatThreadId = newId,
+                toastMessage = if (isGroup) "Group created: $title" else "Chat opened: $title"
+            )
+        }
+    }
+
+    fun shareCadLocationToThread(threadId: String) {
+        val sender = _uiState.value.resourceId
+        val lat = ((avl.currentLat.value * 10000.0).toInt() / 10000.0)
+        val lng = ((avl.currentLng.value * 10000.0).toInt() / 10000.0)
+        val activeInc = incidents.value.firstOrNull { it.isActive }
+        val incSummary = activeInc?.let { " • Incident #${it.sequenceNumber} (${it.address})" } ?: ""
+        val statusLabel = _uiState.value.unitStatus.label(_uiState.value.language.name.startsWith("FR", ignoreCase = true))
+        val body = "CAD Location [$sender | $statusLabel]: $lat, $lng$incSummary"
+        cadBus.sendChatMessage(threadId, sender, body)
+        _uiState.update { it.copy(toastMessage = "Shared CAD location to thread") }
     }
 
     fun clearToast() {

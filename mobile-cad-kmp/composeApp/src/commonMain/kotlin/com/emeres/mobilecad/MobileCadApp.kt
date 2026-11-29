@@ -344,9 +344,17 @@ fun MobileCadApp() {
                             CadScreen.CHAT -> ChatScreen(
                                 strings = strings,
                                 threads = chatThreads,
+                                units = units,
                                 selectedThreadId = state.selectedChatThreadId,
                                 onSelectThread = viewModel::selectChatThread,
-                                onSend = viewModel::sendChat
+                                onSend = viewModel::sendChat,
+                                onTogglePin = viewModel::togglePinChatThread,
+                                onToggleRead = viewModel::toggleReadChatThread,
+                                onToggleMute = viewModel::toggleMuteChatThread,
+                                onDeleteThread = viewModel::deleteChatThread,
+                                onCreateThread = viewModel::createChatThread,
+                                onShareCadLocation = viewModel::shareCadLocationToThread,
+                                onShowToast = viewModel::showToast
                             )
 
                             CadScreen.MY_DETAILS -> MyDetailsAndProximityScreen(

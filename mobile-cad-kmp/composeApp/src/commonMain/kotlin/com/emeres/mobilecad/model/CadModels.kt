@@ -208,7 +208,9 @@ data class ChatThread(
     val isGroup: Boolean,
     val online: Boolean,
     val unreadCount: Int,
-    val messages: List<ChatMessage>
+    val messages: List<ChatMessage>,
+    val isPinned: Boolean = false,
+    val isMuted: Boolean = false
 )
 
 enum class TurnDirection {
