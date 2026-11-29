@@ -9,4 +9,6 @@ actual object PlatformLocationService {
     actual fun geocodeAddress(address: String, onResult: (Pair<Double, Double>?) -> Unit) {
         onResult(45.5285 to -73.5842)
     }
+
+    actual fun setKeepScreenAwake(enabled: Boolean) {}
 }

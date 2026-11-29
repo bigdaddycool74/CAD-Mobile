@@ -211,11 +211,49 @@ data class ChatThread(
     val messages: List<ChatMessage>
 )
 
+enum class TurnDirection {
+    STRAIGHT,
+    LEFT,
+    RIGHT,
+    SLIGHT_LEFT,
+    SLIGHT_RIGHT,
+    U_TURN,
+    ARRIVE
+}
+
 @Serializable
 data class RouteStepInfo(
     val instruction: String,
-    val distanceMeters: Double
+    val distanceMeters: Double,
+    val direction: TurnDirection = TurnDirection.STRAIGHT,
+    val streetName: String = "",
+    val polylinePoints: List<Pair<Double, Double>> = emptyList()
 )
+
+fun parseTurnDirection(instruction: String): TurnDirection {
+    val lower = instruction.lowercase()
+    return when {
+        "u-turn" in lower || "demi-tour" in lower -> TurnDirection.U_TURN
+        "slight left" in lower || "keep left" in lower || "légèrement à gauche" in lower || "serrez à gauche" in lower -> TurnDirection.SLIGHT_LEFT
+        "slight right" in lower || "keep right" in lower || "légèrement à droite" in lower || "serrez à droite" in lower -> TurnDirection.SLIGHT_RIGHT
+        "left" in lower || "gauche" in lower -> TurnDirection.LEFT
+        "right" in lower || "droite" in lower -> TurnDirection.RIGHT
+        "arrive" in lower || "destination" in lower || "arrivé" in lower -> TurnDirection.ARRIVE
+        else -> TurnDirection.STRAIGHT
+    }
+}
+
+fun extractStreetName(instruction: String): String {
+    val markers = listOf(" onto ", " on ", " toward ", " sur ", " vers ", " dans ")
+    val lower = instruction.lowercase()
+    for (m in markers) {
+        val idx = lower.indexOf(m)
+        if (idx >= 0) {
+            return instruction.substring(idx + m.length).trim().trimEnd('.')
+        }
+    }
+    return instruction.trim()
+}
 
 @Serializable
 data class MsiQueryResult(

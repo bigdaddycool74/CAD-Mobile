@@ -22,8 +22,16 @@ expect fun PlatformMapView(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    chaseCameraActive: Boolean = false,
+    isOverviewMode: Boolean = false,
+    rerouteTrigger: Int = 0,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
-    onRouteCalculated: (steps: List<RouteStepInfo>, totalDistanceMeters: Double, totalDurationSeconds: Double) -> Unit,
+    onRouteCalculated: (
+        steps: List<RouteStepInfo>,
+        totalDistanceMeters: Double,
+        totalDurationSeconds: Double,
+        routePolyline: List<Pair<Double, Double>>
+    ) -> Unit,
     modifier: Modifier = Modifier
 )
 

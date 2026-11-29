@@ -48,8 +48,16 @@ actual fun PlatformMapView(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    chaseCameraActive: Boolean,
+    isOverviewMode: Boolean,
+    rerouteTrigger: Int,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
-    onRouteCalculated: (steps: List<RouteStepInfo>, totalDistanceMeters: Double, totalDurationSeconds: Double) -> Unit,
+    onRouteCalculated: (
+        steps: List<RouteStepInfo>,
+        totalDistanceMeters: Double,
+        totalDurationSeconds: Double,
+        routePolyline: List<Pair<Double, Double>>
+    ) -> Unit,
     modifier: Modifier
 ) {
     val palette = LocalCadPalette.current
@@ -61,17 +69,15 @@ actual fun PlatformMapView(
         panOffset = Offset.Zero
     }
 
-    LaunchedEffect(bestRouteActive, routeWaypoints) {
+    LaunchedEffect(bestRouteActive, routeWaypoints, rerouteTrigger) {
         if (bestRouteActive && routeWaypoints.size >= 2) {
             onRouteCalculated(
                 listOf(
-                    RouteStepInfo("Start on Av. de l'Épée", 450.0),
-                    RouteStepInfo("Turn right onto Av. Laurier O", 1100.0),
-                    RouteStepInfo("Continue straight onto Av. Laurier E", 850.0),
-                    RouteStepInfo("Arrive at destination on right", 120.0)
+                    RouteStepInfo("Proceed to destination", 2520.0)
                 ),
                 2520.0,
-                360.0
+                360.0,
+                routeWaypoints
             )
         }
     }

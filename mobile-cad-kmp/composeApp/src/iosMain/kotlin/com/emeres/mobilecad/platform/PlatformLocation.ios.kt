@@ -7,8 +7,9 @@ import platform.CoreLocation.CLLocation
 import platform.CoreLocation.CLLocationManager
 import platform.CoreLocation.CLLocationManagerDelegateProtocol
 import platform.CoreLocation.CLPlacemark
-import platform.CoreLocation.kCLLocationAccuracyBest
+import platform.CoreLocation.kCLLocationAccuracyBestForNavigation
 import platform.Foundation.NSError
+import platform.UIKit.UIApplication
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -56,7 +57,7 @@ actual object PlatformLocationService {
         val existing = manager
         if (existing != null) return existing
         val created = CLLocationManager().apply {
-            desiredAccuracy = kCLLocationAccuracyBest
+            desiredAccuracy = kCLLocationAccuracyBestForNavigation
             distanceFilter = 5.0
             this.delegate = this@PlatformLocationService.delegate
         }
@@ -109,6 +110,12 @@ actual object PlatformLocationService {
                 val coords = loc?.coordinate?.useContents { latitude to longitude }
                 onResult(coords)
             }
+        }
+    }
+
+    actual fun setKeepScreenAwake(enabled: Boolean) {
+        dispatch_async(dispatch_get_main_queue()) {
+            UIApplication.sharedApplication.idleTimerDisabled = enabled
         }
     }
 }

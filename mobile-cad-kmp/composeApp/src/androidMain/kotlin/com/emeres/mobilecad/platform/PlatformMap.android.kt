@@ -24,8 +24,16 @@ actual fun PlatformMapView(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    chaseCameraActive: Boolean,
+    isOverviewMode: Boolean,
+    rerouteTrigger: Int,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
-    onRouteCalculated: (steps: List<RouteStepInfo>, totalDistanceMeters: Double, totalDurationSeconds: Double) -> Unit,
+    onRouteCalculated: (
+        steps: List<RouteStepInfo>,
+        totalDistanceMeters: Double,
+        totalDurationSeconds: Double,
+        routePolyline: List<Pair<Double, Double>>
+    ) -> Unit,
     modifier: Modifier
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {

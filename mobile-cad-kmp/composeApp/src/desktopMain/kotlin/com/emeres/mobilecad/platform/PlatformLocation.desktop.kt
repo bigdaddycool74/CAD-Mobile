@@ -17,4 +17,6 @@ actual object PlatformLocationService {
         }
         onResult(coords)
     }
+
+    actual fun setKeepScreenAwake(enabled: Boolean) {}
 }

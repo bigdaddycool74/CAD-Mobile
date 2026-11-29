@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -41,12 +42,19 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Straight
+import androidx.compose.material.icons.rounded.TurnLeft
 import androidx.compose.material.icons.rounded.TurnRight
+import androidx.compose.material.icons.rounded.TurnSlightLeft
+import androidx.compose.material.icons.rounded.TurnSlightRight
+import androidx.compose.material.icons.rounded.UTurnLeft
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,13 +82,21 @@ import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
+import com.emeres.mobilecad.model.TurnDirection
 import com.emeres.mobilecad.model.VoiceGuidanceMode
+import com.emeres.mobilecad.platform.PlatformLocationService
 import com.emeres.mobilecad.platform.PlatformMapView
 import com.emeres.mobilecad.platform.PlatformVoiceGuidance
 import com.emeres.mobilecad.platform.openExternalNavigation
 import com.emeres.mobilecad.platform.resolveNavigationApp
 import com.emeres.mobilecad.theme.LocalCadPalette
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 private fun formatMapElapsed(totalSeconds: Int): String {
     val mins = totalSeconds / 60
@@ -97,6 +113,35 @@ private fun formatDistance(meters: Double): String {
     } else {
         "${meters.roundToInt()} m"
     }
+}
+
+private fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+    val dLat = (lat2 - lat1) * PI / 180.0
+    val dLng = (lng2 - lng1) * PI / 180.0
+    val rLat1 = lat1 * PI / 180.0
+    val rLat2 = lat2 * PI / 180.0
+    val a = sin(dLat / 2.0) * sin(dLat / 2.0) + cos(rLat1) * cos(rLat2) * sin(dLng / 2.0) * sin(dLng / 2.0)
+    return 6371000.0 * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+}
+
+private fun minDistanceToPolylineMeters(lat: Double, lng: Double, poly: List<Pair<Double, Double>>): Double {
+    if (poly.isEmpty()) return 0.0
+    var minDist = Double.MAX_VALUE
+    for (pt in poly) {
+        val d = haversineMeters(lat, lng, pt.first, pt.second)
+        if (d < minDist) minDist = d
+    }
+    return minDist
+}
+
+private fun turnDirectionIcon(dir: TurnDirection): ImageVector = when (dir) {
+    TurnDirection.LEFT -> Icons.Rounded.TurnLeft
+    TurnDirection.RIGHT -> Icons.Rounded.TurnRight
+    TurnDirection.SLIGHT_LEFT -> Icons.Rounded.TurnSlightLeft
+    TurnDirection.SLIGHT_RIGHT -> Icons.Rounded.TurnSlightRight
+    TurnDirection.U_TURN -> Icons.Rounded.UTurnLeft
+    TurnDirection.ARRIVE -> Icons.Rounded.CheckCircle
+    TurnDirection.STRAIGHT -> Icons.Rounded.Straight
 }
 
 @Composable
@@ -143,20 +188,32 @@ fun MapScreen(
 
     // In-app Turn-by-Turn & Simulate Drive state
     var routeSteps by remember { mutableStateOf<List<RouteStepInfo>>(emptyList()) }
+    var actualRoutePolyline by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
     var currentStepIndex by remember { mutableStateOf(0) }
     var totalDistanceMeters by remember { mutableStateOf(0.0) }
     var totalDurationSeconds by remember { mutableStateOf(0.0) }
     var simulateDriveActive by remember { mutableStateOf(false) }
+    var simSpeedMultiplier by remember { mutableStateOf(4) }
+    var showSpeedMenu by remember { mutableStateOf(false) }
+    var isOverviewMode by remember { mutableStateOf(false) }
+    var rerouteTrigger by remember { mutableStateOf(0) }
     var simLat by remember { mutableStateOf<Double?>(null) }
     var simLng by remember { mutableStateOf<Double?>(null) }
     var unitBearingDegrees by remember { mutableStateOf(0f) }
     var simProgress by remember { mutableStateOf(0f) }
     var arrivedAtIncident by remember { mutableStateOf(false) }
 
+    androidx.compose.runtime.LaunchedEffect(bestRouteActive) {
+        PlatformLocationService.setKeepScreenAwake(bestRouteActive)
+    }
+
     androidx.compose.runtime.LaunchedEffect(bestRouteActive, routeWaypoints) {
         routeSteps = emptyList()
+        actualRoutePolyline = emptyList()
         currentStepIndex = 0
         simulateDriveActive = false
+        isOverviewMode = false
+        rerouteTrigger = 0
         simLat = null
         simLng = null
         simProgress = 0f
@@ -175,41 +232,79 @@ fun MapScreen(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(simulateDriveActive, bestRouteActive, routeWaypoints) {
-        if (!simulateDriveActive || !bestRouteActive || routeWaypoints.size < 2) return@LaunchedEffect
+    // High-precision 10fps (100ms) polyline interpolation for Simulate Drive
+    androidx.compose.runtime.LaunchedEffect(simulateDriveActive, bestRouteActive, actualRoutePolyline, routeWaypoints) {
+        if (!simulateDriveActive || !bestRouteActive) return@LaunchedEffect
+        val sourcePts = if (actualRoutePolyline.size >= 2) actualRoutePolyline else routeWaypoints
+        if (sourcePts.size < 2) return@LaunchedEffect
+
         arrivedAtIncident = false
-        val densePath = buildList {
-            for (i in 0 until routeWaypoints.size - 1) {
-                val a = routeWaypoints[i]
-                val b = routeWaypoints[i + 1]
-                val stepsPerSeg = 4
-                for (s in 0 until stepsPerSeg) {
-                    val t = s.toDouble() / stepsPerSeg
-                    add((a.first + (b.first - a.first) * t) to (a.second + (b.second - a.second) * t))
-                }
-            }
-            add(routeWaypoints.last())
+        // Build cumulative distances along the exact street-by-street MKDirections polyline
+        val cumDist = DoubleArray(sourcePts.size)
+        for (i in 1 until sourcePts.size) {
+            val seg = haversineMeters(
+                sourcePts[i - 1].first, sourcePts[i - 1].second,
+                sourcePts[i].first, sourcePts[i].second
+            )
+            cumDist[i] = cumDist[i - 1] + seg
         }
-        val totalSegments = (densePath.size - 1).coerceAtLeast(1)
-        for (i in 0 until totalSegments) {
-            if (!simulateDriveActive) break
-            val curr = densePath[i]
-            val next = densePath[i + 1]
-            unitBearingDegrees = computeBearingDegrees(curr.first, curr.second, next.first, next.second)
-            simLat = next.first
-            simLng = next.second
-            centerTrigger++
-            val progress = (i + 1).toFloat() / totalSegments.toFloat()
+        val totalLen = cumDist.last().coerceAtLeast(1.0)
+        var traveled = (simProgress.toDouble() * totalLen).coerceIn(0.0, totalLen)
+
+        while (simulateDriveActive && traveled < totalLen) {
+            val stepMeters = 1.4 * simSpeedMultiplier // 14 m/s (~50 km/h) * multiplier per 100ms
+            traveled = min(totalLen, traveled + stepMeters)
+
+            // Find segment containing traveled distance
+            var segIdx = 0
+            while (segIdx < cumDist.size - 2 && cumDist[segIdx + 1] < traveled) {
+                segIdx++
+            }
+            val segStart = cumDist[segIdx]
+            val segEnd = cumDist[segIdx + 1]
+            val segLen = (segEnd - segStart).coerceAtLeast(0.01)
+            val t = ((traveled - segStart) / segLen).coerceIn(0.0, 1.0)
+            val a = sourcePts[segIdx]
+            val b = sourcePts[segIdx + 1]
+
+            val newLat = a.first + (b.first - a.first) * t
+            val newLng = a.second + (b.second - a.second) * t
+            if (haversineMeters(a.first, a.second, b.first, b.second) > 0.5) {
+                unitBearingDegrees = computeBearingDegrees(a.first, a.second, b.first, b.second)
+            }
+            simLat = newLat
+            simLng = newLng
+
+            val progress = (traveled / totalLen).toFloat().coerceIn(0f, 1f)
             simProgress = progress
             if (routeSteps.isNotEmpty()) {
-                currentStepIndex = (progress * routeSteps.size).toInt().coerceIn(0, routeSteps.lastIndex)
+                val targetIdx = (progress * routeSteps.size).toInt().coerceIn(0, routeSteps.lastIndex)
+                if (targetIdx > currentStepIndex) {
+                    currentStepIndex = targetIdx
+                }
             }
-            kotlinx.coroutines.delay(1000L)
+            kotlinx.coroutines.delay(100L)
         }
-        if (simulateDriveActive) {
+        if (simulateDriveActive && traveled >= totalLen) {
             arrivedAtIncident = true
             simulateDriveActive = false
             simProgress = 1f
+        }
+    }
+
+    // Live GPS: advance within 35m of next maneuver and reroute if >45m off polyline
+    androidx.compose.runtime.LaunchedEffect(bestRouteActive, simulateDriveActive, unitLat, unitLng, actualRoutePolyline) {
+        if (!bestRouteActive || simulateDriveActive || actualRoutePolyline.size < 2) return@LaunchedEffect
+        val nextStepStart = routeSteps.getOrNull(currentStepIndex + 1)?.polylinePoints?.firstOrNull()
+        if (nextStepStart != null) {
+            val distToNext = haversineMeters(unitLat, unitLng, nextStepStart.first, nextStepStart.second)
+            if (distToNext <= 35.0 && currentStepIndex < routeSteps.lastIndex) {
+                currentStepIndex++
+            }
+        }
+        val offRouteDist = minDistanceToPolylineMeters(unitLat, unitLng, actualRoutePolyline)
+        if (offRouteDist > 45.0) {
+            rerouteTrigger++
         }
     }
 
@@ -282,12 +377,16 @@ fun MapScreen(
             showPolygons = showPolygons,
             bestRouteActive = bestRouteActive,
             routeWaypoints = routeWaypoints,
+            chaseCameraActive = bestRouteActive && (simulateDriveActive || simProgress > 0f || !isOverviewMode),
+            isOverviewMode = isOverviewMode,
+            rerouteTrigger = rerouteTrigger,
             onIncidentPinSelected = { tapped ->
                 inspectedPin = tapped
                 pinContextMenuTarget = tapped
             },
-            onRouteCalculated = { steps, dist, dur ->
+            onRouteCalculated = { steps, dist, dur, fullPolyline ->
                 routeSteps = steps
+                actualRoutePolyline = fullPolyline
                 totalDistanceMeters = dist
                 totalDurationSeconds = dur
                 currentStepIndex = 0
@@ -327,76 +426,96 @@ fun MapScreen(
                         }
                     }
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (arrivedAtIncident) Icons.Rounded.CheckCircle else Icons.Rounded.TurnRight,
-                                contentDescription = null,
-                                tint = if (arrivedAtIncident) palette.statusGreen else Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = formatDistance(activeStep.distanceMeters),
-                                color = Color(0xFF38BDF8),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = activeStep.instruction,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .clickable { onToggleVoiceMute() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
-                                    Icons.AutoMirrored.Rounded.VolumeOff
-                                } else {
-                                    Icons.AutoMirrored.Rounded.VolumeUp
-                                },
-                                contentDescription = "Toggle Voice Guidance",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        if (routeSteps.size > 1) {
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
-                                contentDescription = "Next Step",
-                                tint = Color.White.copy(alpha = 0.7f)
-                            )
+                Column {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (arrivedAtIncident) Icons.Rounded.CheckCircle else turnDirectionIcon(activeStep.direction),
+                                    contentDescription = null,
+                                    tint = if (arrivedAtIncident) palette.statusGreen else Color.White,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = formatDistance(activeStep.distanceMeters),
+                                    color = Color(0xFF38BDF8),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = activeStep.instruction,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .clickable { onToggleVoiceMute() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
+                                        Icons.AutoMirrored.Rounded.VolumeOff
+                                    } else {
+                                        Icons.AutoMirrored.Rounded.VolumeUp
+                                    },
+                                    contentDescription = "Toggle Voice Guidance",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            if (routeSteps.size > 1) {
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = "Next Step",
+                                    tint = Color.White.copy(alpha = 0.7f)
+                                )
+                            }
                         }
                     }
                     if (nextStep != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Then: ${nextStep.instruction} (${formatDistance(nextStep.distanceMeters)})",
-                            color = Color(0xFFCBD5E1),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFF1C222B))
+                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = turnDirectionIcon(nextStep.direction),
+                                    contentDescription = null,
+                                    tint = Color(0xFF94A3B8),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = nextStep.streetName.ifBlank { nextStep.instruction },
+                                    color = Color(0xFFE2E8F0),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -436,12 +555,22 @@ fun MapScreen(
                 containerColor = if (showPolygons) palette.primaryAccent else palette.surface,
                 onClick = onTogglePolygons
             )
+            if (bestRouteActive) {
+                MapFloatingCircleButton(
+                    icon = Icons.Rounded.AltRoute,
+                    contentDescription = "Route Overview",
+                    tint = if (isOverviewMode) Color.White else palette.primaryAccent,
+                    containerColor = if (isOverviewMode) palette.primaryAccent else palette.surface,
+                    onClick = { isOverviewMode = !isOverviewMode }
+                )
+            }
             MapFloatingCircleButton(
                 icon = Icons.Rounded.MyLocation,
                 contentDescription = "Locate Self",
                 tint = palette.primaryAccent,
                 containerColor = palette.surface,
                 onClick = {
+                    isOverviewMode = false
                     onLocateSelf()
                     zoomLevel = 13
                     centerTrigger++
@@ -578,7 +707,60 @@ fun MapScreen(
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (simulateDriveActive) {
+                                Box {
+                                    Surface(
+                                        color = palette.surfaceElevated,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                                        modifier = Modifier
+                                            .height(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .combinedClickable(
+                                                onClick = {
+                                                    val speeds = listOf(1, 2, 4, 8, 16)
+                                                    val nextIdx = (speeds.indexOf(simSpeedMultiplier) + 1) % speeds.size
+                                                    simSpeedMultiplier = speeds[nextIdx]
+                                                },
+                                                onLongClick = { showSpeedMenu = true }
+                                            )
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 10.dp)
+                                        ) {
+                                            Text(
+                                                text = "${simSpeedMultiplier}x",
+                                                color = palette.primaryAccent,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showSpeedMenu,
+                                        onDismissRequest = { showSpeedMenu = false }
+                                    ) {
+                                        listOf(1 to "1x (Real-Time)", 2 to "2x", 4 to "4x", 8 to "8x", 16 to "16x").forEach { (spd, label) ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = label,
+                                                        fontWeight = if (simSpeedMultiplier == spd) FontWeight.Bold else FontWeight.Normal
+                                                    )
+                                                },
+                                                onClick = {
+                                                    simSpeedMultiplier = spd
+                                                    showSpeedMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             Button(
                                 onClick = {
                                     if (arrivedAtIncident) {
@@ -588,6 +770,7 @@ fun MapScreen(
                                         simProgress = 0f
                                         currentStepIndex = 0
                                     }
+                                    isOverviewMode = false
                                     simulateDriveActive = !simulateDriveActive
                                 },
                                 colors = ButtonDefaults.buttonColors(
