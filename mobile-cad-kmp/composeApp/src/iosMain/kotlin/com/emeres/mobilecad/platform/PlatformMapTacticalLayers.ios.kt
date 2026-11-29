@@ -89,6 +89,8 @@ internal class TacticalMapLayersController {
         }
 
         visibleUnits.forEach { unit ->
+            if (!unit.lat.isFinite() || !unit.lng.isFinite()) return@forEach
+            val prev = fleetCache[unit.unitId]
             fleetCache[unit.unitId] = unit
             val existing = fleetAnnotations[unit.unitId]
             val targetCoord = CLLocationCoordinate2DMake(unit.lat, unit.lng)
@@ -101,13 +103,18 @@ internal class TacticalMapLayersController {
                 fleetAnnotations[unit.unitId] = ann
                 mapView.addAnnotation(ann)
             } else {
-                // Smoothly animate position update without rebuilding annotation view
-                UIView.animateWithDuration(1.8) {
-                    existing.setCoordinate(targetCoord)
+                val moved = prev == null ||
+                    kotlin.math.abs(prev.lat - unit.lat) > 1e-7 ||
+                    kotlin.math.abs(prev.lng - unit.lng) > 1e-7
+                if (moved) {
+                    // Smoothly animate position update without rebuilding annotation view
+                    UIView.animateWithDuration(1.8) {
+                        existing.setCoordinate(targetCoord)
+                    }
                 }
                 val view = mapView.viewForAnnotation(existing)
                 val img = view?.viewWithTag(2001L) as? UIImageView
-                if (img != null) {
+                if (img != null && (prev == null || prev.headingDegrees != unit.headingDegrees)) {
                     UIView.animateWithDuration(0.35) {
                         img.setTransform(CGAffineTransformMakeRotation(unit.headingDegrees.toDouble() * PI / 180.0))
                     }
@@ -122,6 +129,7 @@ internal class TacticalMapLayersController {
         unitLat: Double,
         unitLng: Double
     ) {
+        if (!unitLat.isFinite() || !unitLng.isFinite()) return
         if (!hasAnchor ||
             kotlin.math.abs(unitLat - anchorLat) > 0.02 ||
             kotlin.math.abs(unitLng - anchorLng) > 0.02
@@ -131,12 +139,21 @@ internal class TacticalMapLayersController {
             hasAnchor = true
         }
 
-        // 3D Buildings & Traffic
-        mapView.showsBuildings = config.buildings3dTraffic
-        mapView.showsTraffic = config.buildings3dTraffic
+        // 3D Buildings & Traffic (only mutate when changed to prevent relayout storms)
+        if (mapView.showsBuildings != config.buildings3dTraffic) {
+            mapView.showsBuildings = config.buildings3dTraffic
+        }
+        if (mapView.showsTraffic != config.buildings3dTraffic) {
+            mapView.showsTraffic = config.buildings3dTraffic
+        }
 
-        val visibleRect = mapView.visibleMapRect
-        val isZoomedWithin1500m = mapView.region.useContents { span.latitudeDelta < 0.016 }
+        val hasLayoutBounds = mapView.bounds.useContents { size.width > 1.0 && size.height > 1.0 }
+        val visibleRect = if (hasLayoutBounds) mapView.visibleMapRect else null
+        val isZoomedWithin1500m = if (hasLayoutBounds) {
+            mapView.region.useContents { span.latitudeDelta > 0.0 && span.latitudeDelta < 0.016 }
+        } else {
+            false
+        }
 
         val desiredPois = mutableListOf<TacticalPoiSpec>()
         if (config.publicAeds) {
@@ -182,9 +199,10 @@ internal class TacticalMapLayersController {
         // Performance guardrail: filter dense layers (hydrants/AEDs) to visible viewport within ~1.5 km
         val filteredPois = desiredPois.filter { spec ->
             if (!spec.style.denseOnly) true
+            else if (visibleRect == null || !isZoomedWithin1500m) false
             else {
                 val pt = MKMapPointForCoordinate(CLLocationCoordinate2DMake(spec.lat, spec.lng))
-                isZoomedWithin1500m && MKMapRectContainsPoint(visibleRect, pt)
+                MKMapRectContainsPoint(visibleRect, pt)
             }
         }
 
@@ -271,7 +289,7 @@ internal class TacticalMapLayersController {
             displayPriority = MKFeatureDisplayPriorityDefaultHigh
             layer.zPosition = 500.0
         }
-        view.subviews.forEach { (it as? UIView)?.removeFromSuperview() }
+        view.subviews.toList().forEach { (it as? UIView)?.removeFromSuperview() }
 
         val u = unit.unitId.uppercase()
         val assetName = when {
@@ -343,7 +361,7 @@ internal class TacticalMapLayersController {
             backgroundColor = UIColor.clearColor
             layer.zPosition = 200.0
         }
-        view.subviews.forEach { (it as? UIView)?.removeFromSuperview() }
+        view.subviews.toList().forEach { (it as? UIView)?.removeFromSuperview() }
 
         val st = spec.style
         val pill = UIView(frame = CGRectMake(0.0, 0.0, pillWidth, 26.0)).apply {

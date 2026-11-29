@@ -104,6 +104,8 @@ actual fun PlatformMapView(
     val sosAnnotations = remember { mutableMapOf<String, MKPointAnnotation>() }
     var lastRenderedIncidents by remember { mutableStateOf<List<ResponseIncident>>(emptyList()) }
     var lastRenderedSosAlerts by remember { mutableStateOf<List<SosAlert>>(emptyList()) }
+    var lastFleetSyncKey by remember { mutableStateOf<Any?>(null) }
+    var lastTacticalSyncKey by remember { mutableStateOf<Any?>(null) }
     var lastZoomLevel by remember { mutableStateOf(zoomLevel) }
     var lastCenterTrigger by remember { mutableStateOf(centerTrigger) }
     var lastFocusSosTrigger by remember { mutableStateOf(focusSosTrigger) }
@@ -315,75 +317,93 @@ actual fun PlatformMapView(
             override fun mapView(mapView: MKMapView, viewForAnnotation: MKAnnotationProtocol): MKAnnotationView? {
                 if (viewForAnnotation is MKUserLocation) return null
                 val title = viewForAnnotation.title ?: ""
-                if (title.startsWith("SOS_BEACON:")) {
-                    val callsign = title.removePrefix("SOS_BEACON:")
-                    return buildSosBeaconAnnotationView(viewForAnnotation, callsign)
+                return try {
+                    when {
+                        title.startsWith("SOS_BEACON:") -> {
+                            val callsign = title.removePrefix("SOS_BEACON:")
+                            buildSosBeaconAnnotationView(viewForAnnotation, callsign)
+                        }
+                        title.startsWith("FLEET_UNIT:") -> {
+                            val callsign = title.removePrefix("FLEET_UNIT:")
+                            val unit = tacticalController.fleetUnitForCallsign(callsign) ?: return null
+                            tacticalController.buildFleetUnitAnnotationView(mapView, viewForAnnotation, unit)
+                        }
+                        title.startsWith("TACTICAL_POI:") -> {
+                            val poiId = title.removePrefix("TACTICAL_POI:")
+                            val spec = tacticalController.poiSpecForId(poiId) ?: return null
+                            tacticalController.buildTacticalPoiAnnotationView(mapView, viewForAnnotation, spec)
+                        }
+                        viewForAnnotation === unitAnnotation || title == currentUnitId -> {
+                            buildUnitAnnotationView(viewForAnnotation)
+                        }
+                        else -> null
+                    }
+                } catch (_: Throwable) {
+                    null
                 }
-                if (title.startsWith("FLEET_UNIT:")) {
-                    val callsign = title.removePrefix("FLEET_UNIT:")
-                    val unit = tacticalController.fleetUnitForCallsign(callsign) ?: return null
-                    return tacticalController.buildFleetUnitAnnotationView(mapView, viewForAnnotation, unit)
-                }
-                if (title.startsWith("TACTICAL_POI:")) {
-                    val poiId = title.removePrefix("TACTICAL_POI:")
-                    val spec = tacticalController.poiSpecForId(poiId) ?: return null
-                    return tacticalController.buildTacticalPoiAnnotationView(mapView, viewForAnnotation, spec)
-                }
-                if (viewForAnnotation === unitAnnotation || title == currentUnitId) {
-                    return buildUnitAnnotationView(viewForAnnotation)
-                }
-                return null
             }
 
             override fun mapView(mapView: MKMapView, didSelectAnnotationView: MKAnnotationView) {
-                val ann = didSelectAnnotationView.annotation ?: return
-                val title = ann.title ?: return
-                if (title.startsWith("SOS_BEACON:")) {
-                    val callsign = title.removePrefix("SOS_BEACON:")
-                    mapView.deselectAnnotation(ann, animated = false)
-                    val matchSos = currentSosAlerts.firstOrNull { it.unitId.equals(callsign, ignoreCase = true) }
-                    if (matchSos != null) {
-                        currentOnSosBeaconSelected(matchSos)
+                try {
+                    val ann = didSelectAnnotationView.annotation ?: return
+                    val title = ann.title ?: return
+                    if (title.startsWith("SOS_BEACON:")) {
+                        val callsign = title.removePrefix("SOS_BEACON:")
+                        mapView.deselectAnnotation(ann, animated = false)
+                        val matchSos = currentSosAlerts.firstOrNull { it.unitId.equals(callsign, ignoreCase = true) }
+                        if (matchSos != null) {
+                            currentOnSosBeaconSelected(matchSos)
+                        }
+                        return
                     }
-                    return
-                }
-                if (title.startsWith("FLEET_UNIT:")) {
-                    val callsign = title.removePrefix("FLEET_UNIT:")
-                    mapView.deselectAnnotation(ann, animated = false)
-                    val matchUnit = tacticalController.fleetUnitForCallsign(callsign)
-                    if (matchUnit != null) {
-                        currentOnFleetUnitSelected(matchUnit)
+                    if (title.startsWith("FLEET_UNIT:")) {
+                        val callsign = title.removePrefix("FLEET_UNIT:")
+                        mapView.deselectAnnotation(ann, animated = false)
+                        val matchUnit = tacticalController.fleetUnitForCallsign(callsign)
+                        if (matchUnit != null) {
+                            currentOnFleetUnitSelected(matchUnit)
+                        }
+                        return
                     }
-                    return
-                }
-                if (title.startsWith("TACTICAL_POI:")) {
-                    mapView.deselectAnnotation(ann, animated = false)
-                    return
-                }
-                val match = currentIncidents.firstOrNull { title.contains(it.sequenceNumber) }
-                if (match != null) {
-                    currentOnIncidentPinSelected(match)
+                    if (title.startsWith("TACTICAL_POI:")) {
+                        mapView.deselectAnnotation(ann, animated = false)
+                        return
+                    }
+                    val match = currentIncidents.firstOrNull { title.contains(it.sequenceNumber) }
+                    if (match != null) {
+                        currentOnIncidentPinSelected(match)
+                    }
+                } catch (_: Throwable) {
                 }
             }
 
             override fun mapView(mapView: MKMapView, regionDidChangeAnimated: Boolean) {
-                reportOffscreenSos(mapView)
-                tacticalController.syncTacticalLayers(
-                    mapView = mapView,
-                    config = currentLayerConfig,
-                    unitLat = currentUnitLat,
-                    unitLng = currentUnitLng
-                )
+                dispatch_async(dispatch_get_main_queue()) {
+                    try {
+                        reportOffscreenSos(mapView)
+                        tacticalController.syncTacticalLayers(
+                            mapView = mapView,
+                            config = currentLayerConfig,
+                            unitLat = currentUnitLat,
+                            unitLng = currentUnitLng
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
             }
 
             override fun mapView(mapView: MKMapView, rendererForOverlay: MKOverlayProtocol): MKOverlayRenderer {
-                return when (rendererForOverlay) {
-                    is MKPolyline -> MKPolylineRenderer(polyline = rendererForOverlay).apply {
-                        strokeColor = UIColor.colorWithRed(0.05, green = 0.45, blue = 0.98, alpha = 1.0)
-                        lineWidth = 6.0
+                return try {
+                    when (rendererForOverlay) {
+                        is MKPolyline -> MKPolylineRenderer(polyline = rendererForOverlay).apply {
+                            strokeColor = UIColor.colorWithRed(0.05, green = 0.45, blue = 0.98, alpha = 1.0)
+                            lineWidth = 6.0
+                        }
+                        is MKPolygon -> tacticalController.rendererForZonePolygon(rendererForOverlay)
+                        else -> MKOverlayRenderer(overlay = rendererForOverlay)
                     }
-                    is MKPolygon -> tacticalController.rendererForZonePolygon(rendererForOverlay)
-                    else -> MKOverlayRenderer(overlay = rendererForOverlay)
+                } catch (_: Throwable) {
+                    MKOverlayRenderer(overlay = rendererForOverlay)
                 }
             }
         }
@@ -603,7 +623,6 @@ actual fun PlatformMapView(
                 showsUserLocation = true
                 showsCompass = true
                 showsScale = true
-                this.delegate = delegate
                 overrideUserInterfaceStyle = if (nightMode) {
                     UIUserInterfaceStyle.UIUserInterfaceStyleDark
                 } else {
@@ -615,6 +634,7 @@ actual fun PlatformMapView(
                     4500.0
                 )
                 setRegion(region, animated = false)
+                this.delegate = delegate
                 mapViewRef = this
             }
         },
@@ -674,20 +694,35 @@ actual fun PlatformMapView(
                 lastRenderedIncidents = incidents
             }
 
-            // Sync live AVL fleet units & role-aware tactical map layers
-            tacticalController.syncFleetUnits(
-                mapView = mapView,
-                fleetUnits = fleetUnits,
-                enabled = layerConfig.liveFleetUnits,
-                loggedInUnitId = unitId,
-                activeSosUnitIds = activeSosAlerts.map { it.unitId.uppercase() }.toSet()
-            )
-            tacticalController.syncTacticalLayers(
-                mapView = mapView,
-                config = layerConfig,
-                unitLat = unitLat,
-                unitLng = unitLng
-            )
+            // Sync live AVL fleet units & role-aware tactical map layers only when inputs change
+            val activeSosIds = activeSosAlerts.map { it.unitId.uppercase() }.toSet()
+            val fleetSyncKey = listOf(fleetUnits, layerConfig.liveFleetUnits, unitId, activeSosIds)
+            if (lastFleetSyncKey != fleetSyncKey) {
+                lastFleetSyncKey = fleetSyncKey
+                try {
+                    tacticalController.syncFleetUnits(
+                        mapView = mapView,
+                        fleetUnits = fleetUnits,
+                        enabled = layerConfig.liveFleetUnits,
+                        loggedInUnitId = unitId,
+                        activeSosUnitIds = activeSosIds
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+            val tacticalSyncKey = listOf(layerConfig, (unitLat * 100.0).toInt(), (unitLng * 100.0).toInt())
+            if (lastTacticalSyncKey != tacticalSyncKey) {
+                lastTacticalSyncKey = tacticalSyncKey
+                try {
+                    tacticalController.syncTacticalLayers(
+                        mapView = mapView,
+                        config = layerConfig,
+                        unitLat = unitLat,
+                        unitLng = unitLng
+                    )
+                } catch (_: Throwable) {
+                }
+            }
 
             // Sync pulsing SOS beacon annotations (always layered above other markers)
             if (lastRenderedSosAlerts != activeSosAlerts) {
