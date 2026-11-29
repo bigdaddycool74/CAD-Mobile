@@ -185,8 +185,8 @@ class CadViewModel(
             status = ResourceStatus.EN_ROUTE,
             activeIncident = "260511-0002",
             crew = listOf("Capt. Gagnon", "Lt. Côté", "Pomp. Lavoie"),
-            lat = baseLat + 0.0036,
-            lng = baseLng + 0.0064,
+            lat = baseLat + 0.0010,
+            lng = baseLng + 0.0066,
             headingDegrees = 270f
         ),
         FleetUnitMarker(

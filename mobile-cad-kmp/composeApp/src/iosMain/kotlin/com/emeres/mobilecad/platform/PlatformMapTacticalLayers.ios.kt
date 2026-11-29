@@ -103,8 +103,7 @@ internal class TacticalMapLayersController {
             val notSelf = !unit.unitId.equals(loggedInUnitId, ignoreCase = true)
             val notSosBeacon = unit.unitId.uppercase() !in activeSosUnitIds
             val matchesDiscipline = showAllAgencies ||
-                TacticalLayerConfig.matchesDiscipline(unit.unitId, activeAgency.name) ||
-                (!activeIncidentSeq.isNullOrBlank() && unit.activeIncident.equals(activeIncidentSeq, ignoreCase = true))
+                TacticalLayerConfig.matchesDiscipline(unit.unitId, activeAgency.name)
             notSelf && notSosBeacon && matchesDiscipline
         }
         val activeIds = visibleUnits.map { it.unitId }.toSet()
