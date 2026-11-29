@@ -10,5 +10,9 @@ actual object PlatformLocationService {
         onResult(45.5285 to -73.5842)
     }
 
+    actual fun searchAddressSuggestions(query: String, onResults: (List<AddressSuggestion>) -> Unit) {
+        onResults(emptyList())
+    }
+
     actual fun setKeepScreenAwake(enabled: Boolean) {}
 }

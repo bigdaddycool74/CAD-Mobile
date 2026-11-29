@@ -7,10 +7,19 @@ data class DeviceLocationReading(
     val headingDegrees: Float? = null
 )
 
+data class AddressSuggestion(
+    val title: String,
+    val subtitle: String
+) {
+    val fullAddress: String
+        get() = if (subtitle.isBlank()) title else "$title, $subtitle"
+}
+
 expect object PlatformLocationService {
     fun startLiveUpdates(onLocation: (DeviceLocationReading) -> Unit)
     fun stopLiveUpdates()
     fun requestSingleDeviceLocation(onResult: (DeviceLocationReading?) -> Unit)
     fun geocodeAddress(address: String, onResult: (Pair<Double, Double>?) -> Unit)
+    fun searchAddressSuggestions(query: String, onResults: (List<AddressSuggestion>) -> Unit)
     fun setKeepScreenAwake(enabled: Boolean)
 }

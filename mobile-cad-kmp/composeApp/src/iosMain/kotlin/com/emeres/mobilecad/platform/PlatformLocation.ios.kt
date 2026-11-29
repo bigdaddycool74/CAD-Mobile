@@ -4,11 +4,16 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import platform.CoreLocation.CLGeocoder
 import platform.CoreLocation.CLLocation
+import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.CoreLocation.CLLocationManager
 import platform.CoreLocation.CLLocationManagerDelegateProtocol
 import platform.CoreLocation.CLPlacemark
 import platform.CoreLocation.kCLLocationAccuracyBestForNavigation
 import platform.Foundation.NSError
+import platform.MapKit.MKCoordinateRegionMakeWithDistance
+import platform.MapKit.MKLocalSearchCompleter
+import platform.MapKit.MKLocalSearchCompleterDelegateProtocol
+import platform.MapKit.MKLocalSearchCompletion
 import platform.UIKit.UIApplication
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
@@ -19,6 +24,28 @@ actual object PlatformLocationService {
     private var manager: CLLocationManager? = null
     private var liveCallback: ((DeviceLocationReading) -> Unit)? = null
     private var singleCallback: ((DeviceLocationReading?) -> Unit)? = null
+    private var completer: MKLocalSearchCompleter? = null
+    private var suggestionsCallback: ((List<AddressSuggestion>) -> Unit)? = null
+
+    private val completerDelegate = object : NSObject(), MKLocalSearchCompleterDelegateProtocol {
+        override fun completerDidUpdateResults(completer: MKLocalSearchCompleter) {
+            val items = completer.results.mapNotNull { raw ->
+                val item = raw as? MKLocalSearchCompletion ?: return@mapNotNull null
+                val t = item.title.trim()
+                val s = item.subtitle.trim()
+                if (t.isNotEmpty()) AddressSuggestion(title = t, subtitle = s) else null
+            }.take(6)
+            dispatch_async(dispatch_get_main_queue()) {
+                suggestionsCallback?.invoke(items)
+            }
+        }
+
+        override fun completer(completer: MKLocalSearchCompleter, didFailWithError: NSError) {
+            dispatch_async(dispatch_get_main_queue()) {
+                suggestionsCallback?.invoke(emptyList())
+            }
+        }
+    }
 
     private val delegate = object : NSObject(), CLLocationManagerDelegateProtocol {
         override fun locationManager(manager: CLLocationManager, didUpdateLocations: List<*>) {
@@ -109,6 +136,28 @@ actual object PlatformLocationService {
                 val loc = first?.location
                 val coords = loc?.coordinate?.useContents { latitude to longitude }
                 onResult(coords)
+            }
+        }
+    }
+
+    actual fun searchAddressSuggestions(query: String, onResults: (List<AddressSuggestion>) -> Unit) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            onResults(emptyList())
+            return
+        }
+        suggestionsCallback = onResults
+        dispatch_async(dispatch_get_main_queue()) {
+            try {
+                val c = completer ?: MKLocalSearchCompleter().apply {
+                    this.delegate = completerDelegate
+                    val center = manager?.location?.coordinate ?: CLLocationCoordinate2DMake(45.5285, -73.5842)
+                    setRegion(MKCoordinateRegionMakeWithDistance(center, 50000.0, 50000.0))
+                    completer = this
+                }
+                c.queryFragment = trimmed
+            } catch (_: Throwable) {
+                onResults(emptyList())
             }
         }
     }

@@ -197,7 +197,7 @@ fun MapScreen(
     var totalDistanceMeters by remember { mutableStateOf(0.0) }
     var totalDurationSeconds by remember { mutableStateOf(0.0) }
     var simulateDriveActive by remember { mutableStateOf(false) }
-    var simSpeedMultiplier by remember { mutableStateOf(4) }
+    var simSpeedMultiplier by remember { mutableStateOf(1) }
     var showSpeedMenu by remember { mutableStateOf(false) }
     var isOverviewMode by remember { mutableStateOf(false) }
     var rerouteTrigger by remember { mutableStateOf(0) }
@@ -712,13 +712,13 @@ fun MapScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column {
-                                Text("$etaMinutes min", color = palette.statusGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Text("$etaMinutes min", color = palette.statusGreen, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
                                 Text("ETA", color = palette.textSecondary, fontSize = 11.sp)
                             }
                             Column {
-                                Text(distText, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Text(distText, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
                                 Text("Distance", color = palette.textSecondary, fontSize = 11.sp)
                             }
                         }

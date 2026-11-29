@@ -149,19 +149,11 @@ fun SiaCreateResponseScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(strings.createResponse, style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            AddressAutocompleteField(
                 value = address,
                 onValueChange = { address = it },
-                label = { Text(strings.siaLocation) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        focusManager.clearFocus()
-                        keyboardController?.hide()
-                    }
-                ),
+                label = strings.siaLocation,
                 modifier = Modifier.weight(1f)
             )
             OutlinedButton(
@@ -170,7 +162,7 @@ fun SiaCreateResponseScreen(
                     keyboardController?.hide()
                     address = onValidateAddress(address)
                 },
-                modifier = Modifier.height(54.dp)
+                modifier = Modifier.padding(top = 8.dp).height(54.dp)
             ) {
                 Text(strings.siaValidate)
             }

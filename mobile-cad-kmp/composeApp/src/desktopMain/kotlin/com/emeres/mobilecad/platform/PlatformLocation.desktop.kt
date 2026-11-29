@@ -18,5 +18,23 @@ actual object PlatformLocationService {
         onResult(coords)
     }
 
+    actual fun searchAddressSuggestions(query: String, onResults: (List<AddressSuggestion>) -> Unit) {
+        val q = query.trim().lowercase()
+        if (q.length < 2) {
+            onResults(emptyList())
+            return
+        }
+        val catalog = listOf(
+            AddressSuggestion("1000 Av Laurier E", "Montréal, QC, Canada"),
+            AddressSuggestion("1000 Rue Saint-Denis", "Montréal, QC, Canada"),
+            AddressSuggestion("1000 Boul St-Martin O", "Laval, QC, Canada"),
+            AddressSuggestion("1058 Boul des Laurentides", "Laval, QC, Canada"),
+            AddressSuggestion("1500 Boul Décarie", "Montréal, QC, Canada"),
+            AddressSuggestion("8000 Boul Décarie", "Montréal, QC, Canada"),
+            AddressSuggestion("1000 Rue St-Jacques", "Montréal, QC, Canada")
+        )
+        onResults(catalog.filter { it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) })
+    }
+
     actual fun setKeepScreenAwake(enabled: Boolean) {}
 }

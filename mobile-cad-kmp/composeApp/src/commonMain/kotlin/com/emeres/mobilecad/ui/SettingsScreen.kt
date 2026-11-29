@@ -217,11 +217,11 @@ fun SettingsScreen(
             }
             if (locationSource == LocationSource.SIMULATED) {
                 Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
+                AddressAutocompleteField(
                     value = simulatedAddress,
                     onValueChange = onSimulatedAddressChange,
-                    label = { Text("Simulated Starting Address") },
-                    singleLine = true,
+                    label = "Simulated Starting Address",
+                    onSuggestionSelected = { chosen -> onApplySimulatedAddress(chosen) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))

@@ -412,7 +412,7 @@ actual fun PlatformMapView(
                     pitch = 45.0,
                     heading = unitBearingDegrees.toDouble()
                 )
-                mv.setCamera(cam, animated = true)
+                mv.setCamera(cam, animated = false)
             }
         } catch (_: Throwable) {
         }
