@@ -113,11 +113,10 @@ import com.emeres.mobilecad.ui.SettingsScreen
 import com.emeres.mobilecad.ui.ShiftActivityLogScreen
 import com.emeres.mobilecad.ui.SiaCreateResponseScreen
 import com.emeres.mobilecad.ui.SosAlertDialog
+import com.emeres.mobilecad.platform.BrandLogoAsset
+import com.emeres.mobilecad.platform.PlatformBrandLogo
 import com.emeres.mobilecad.ui.TopResponderBar
 import com.emeres.mobilecad.ui.UnitsScreen
-import mobilecad_kmp.composeapp.generated.resources.Res
-import mobilecad_kmp.composeapp.generated.resources.emeres_logo_dark
-import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun App() = MobileCadApp()
@@ -695,14 +694,13 @@ fun MobileCadApp() {
                                 )
                             )
                     )
-                    Image(
-                        painter = painterResource(Res.drawable.emeres_logo_dark),
+                    PlatformBrandLogo(
+                        asset = BrandLogoAsset.EMERES_DARK,
                         contentDescription = "Emeres",
-                        contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .height(38.dp)
-                            .widthIn(max = 240.dp)
+                            .width(216.dp)
+                            .height(36.dp)
                     )
                     Text(
                         text = "Public Safety & Emergency Response",

@@ -77,15 +77,10 @@ import com.emeres.mobilecad.model.CachedBiometricSession
 import com.emeres.mobilecad.model.PlatformLine
 import com.emeres.mobilecad.model.ServerConfig
 import com.emeres.mobilecad.model.ServerPreset
+import com.emeres.mobilecad.platform.BrandLogoAsset
+import com.emeres.mobilecad.platform.PlatformBrandLogo
 import com.emeres.mobilecad.platform.getAppVersionName
 import com.emeres.mobilecad.theme.LocalCadPalette
-import mobilecad_kmp.composeapp.generated.resources.Res
-import mobilecad_kmp.composeapp.generated.resources.cirrus_logo_duo_color
-import mobilecad_kmp.composeapp.generated.resources.emeres_logo
-import mobilecad_kmp.composeapp.generated.resources.emeres_logo_dark
-import mobilecad_kmp.composeapp.generated.resources.logo_strata
-import mobilecad_kmp.composeapp.generated.resources.logo_strata_dark
-import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun LoginScreen(
@@ -266,17 +261,16 @@ fun LoginScreen(
                             )
                     )
                 }
-                val heroDrawable = when (serverConfig.platformLine) {
-                    PlatformLine.STRATA -> if (nightMode) Res.drawable.logo_strata_dark else Res.drawable.logo_strata
-                    PlatformLine.CIRRUS -> Res.drawable.cirrus_logo_duo_color
+                val heroAsset = when (serverConfig.platformLine) {
+                    PlatformLine.STRATA -> if (nightMode) BrandLogoAsset.STRATA_DARK else BrandLogoAsset.STRATA_LIGHT
+                    PlatformLine.CIRRUS -> BrandLogoAsset.CIRRUS
                 }
-                Image(
-                    painter = painterResource(heroDrawable),
+                PlatformBrandLogo(
+                    asset = heroAsset,
                     contentDescription = serverConfig.platformLine.displayName,
-                    contentScale = ContentScale.Fit,
                     modifier = Modifier
+                        .width(220.dp)
                         .height(42.dp)
-                        .widthIn(max = 240.dp)
                 )
             }
             Text(
@@ -539,11 +533,12 @@ fun LoginScreen(
                     fontSize = 11.sp
                 )
                 Spacer(Modifier.width(6.dp))
-                Image(
-                    painter = painterResource(if (nightMode) Res.drawable.emeres_logo_dark else Res.drawable.emeres_logo),
+                PlatformBrandLogo(
+                    asset = if (nightMode) BrandLogoAsset.EMERES_DARK else BrandLogoAsset.EMERES_LIGHT,
                     contentDescription = "Emeres",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.height(13.dp)
+                    modifier = Modifier
+                        .width(82.dp)
+                        .height(14.dp)
                 )
             }
             Spacer(Modifier.height(3.dp))

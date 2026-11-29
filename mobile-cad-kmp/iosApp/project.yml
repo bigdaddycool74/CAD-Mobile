@@ -22,7 +22,10 @@ targets:
         NSSpeechRecognitionUsageDescription: "Mobile CAD uses on-device speech recognition to transcribe responder voice messages into text."
         NSCameraUsageDescription: "Mobile CAD uses the camera to capture and share tactical scene photos in dispatch chat."
         NSPhotoLibraryUsageDescription: "Mobile CAD accesses your photo library so you can attach scene photos to dispatch chat."
-        UILaunchScreen: {}
+        NSFaceIDUsageDescription: "Mobile CAD uses Face ID to quickly and securely unlock your cached responder shift session."
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: emeres_logo_dark
         LSApplicationQueriesSchemes:
           - maps
           - comgooglemaps
@@ -65,3 +68,5 @@ targets:
           - "Speech"
           - "-framework"
           - "AudioToolbox"
+          - "-framework"
+          - "LocalAuthentication"
