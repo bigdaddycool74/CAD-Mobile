@@ -14,13 +14,16 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -38,6 +41,8 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,14 +77,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.i18n.stringsFor
 import com.emeres.mobilecad.model.CadScreen
+import com.emeres.mobilecad.model.QueuedCadEvent
 import com.emeres.mobilecad.model.ResponseDetailTab
+import com.emeres.mobilecad.model.ShiftLogEntry
 import com.emeres.mobilecad.model.ThemePreference
 import com.emeres.mobilecad.state.CadViewModel
 import com.emeres.mobilecad.theme.LocalCadPalette
@@ -477,9 +486,12 @@ fun MobileCadApp() {
                             strings = strings,
                             isOnline = isConnected && !state.simulateDeadZone,
                             syncedEventCount = state.syncedEventCount,
-                            queuedEventCount = state.offlineQueue.size,
+                            lastSyncedTime = state.lastSyncedTime,
+                            offlineQueue = state.offlineQueue,
+                            recentShiftEntries = state.shiftLogEntries,
                             simulateDeadZone = state.simulateDeadZone,
                             onToggleSimulateDeadZone = viewModel::toggleSimulateDeadZone,
+                            onForceSyncNow = viewModel::forceSyncNow,
                             onSelectScreen = { scr ->
                                 showMoreSheet = false
                                 viewModel.navigate(scr)
@@ -655,14 +667,18 @@ private fun MoreToolsSheetContent(
     strings: CadStrings,
     isOnline: Boolean,
     syncedEventCount: Int,
-    queuedEventCount: Int,
+    lastSyncedTime: String,
+    offlineQueue: List<QueuedCadEvent>,
+    recentShiftEntries: List<ShiftLogEntry>,
     simulateDeadZone: Boolean,
     onToggleSimulateDeadZone: (Boolean) -> Unit,
+    onForceSyncNow: () -> Unit,
     onSelectScreen: (CadScreen) -> Unit,
     onLogout: () -> Unit
 ) {
     val palette = LocalCadPalette.current
-    var showSyncDetails by remember { mutableStateOf(false) }
+    var showSyncPopover by remember { mutableStateOf(false) }
+    val queuedEventCount = offlineQueue.size
 
     val items = listOf(
         MoreMenuItem(strings.createResponse, Icons.Rounded.AddAlert, palette.assignOrange) { onSelectScreen(CadScreen.SIA) },
@@ -704,7 +720,7 @@ private fun MoreToolsSheetContent(
                 border = BorderStroke(1.dp, pillBorder.copy(alpha = 0.8f)),
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable { showSyncDetails = !showSyncDetails }
+                    .clickable { showSyncPopover = true }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -742,58 +758,6 @@ private fun MoreToolsSheetContent(
                             softWrap = false
                         )
                     }
-                }
-            }
-        }
-
-        if (showSyncDetails) {
-            Surface(
-                color = palette.surfaceElevated,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isOnline) Color(0xFF10B981).copy(alpha = 0.45f) else Color(0xFFF59E0B).copy(alpha = 0.65f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "Simulate Dead Zone",
-                            color = palette.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (isOnline) {
-                                "All status updates & notes synced ($syncedEventCount)"
-                            } else {
-                                "Offline store-and-forward active • $queuedEventCount queued"
-                            },
-                            color = palette.textSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Switch(
-                        checked = simulateDeadZone,
-                        onCheckedChange = onToggleSimulateDeadZone,
-                        modifier = Modifier.scale(0.82f),
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFFF59E0B),
-                            uncheckedThumbColor = Color(0xFFE2E8F0),
-                            uncheckedTrackColor = Color(0xFF334155)
-                        )
-                    )
                 }
             }
         }
@@ -852,5 +816,251 @@ private fun MoreToolsSheetContent(
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+
+    if (showSyncPopover) {
+        CadSyncPopoverDialog(
+            isOnline = isOnline,
+            syncedEventCount = syncedEventCount,
+            lastSyncedTime = lastSyncedTime,
+            offlineQueue = offlineQueue,
+            recentShiftEntries = recentShiftEntries,
+            simulateDeadZone = simulateDeadZone,
+            onToggleSimulateDeadZone = onToggleSimulateDeadZone,
+            onForceSyncNow = onForceSyncNow,
+            onDismiss = { showSyncPopover = false }
+        )
+    }
+}
+
+@Composable
+private fun CadSyncPopoverDialog(
+    isOnline: Boolean,
+    syncedEventCount: Int,
+    lastSyncedTime: String,
+    offlineQueue: List<QueuedCadEvent>,
+    recentShiftEntries: List<ShiftLogEntry>,
+    simulateDeadZone: Boolean,
+    onToggleSimulateDeadZone: (Boolean) -> Unit,
+    onForceSyncNow: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val accent = if (isOnline) Color(0xFF10B981) else Color(0xFFF59E0B)
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = Color(0xFF0F172A).copy(alpha = 0.96f),
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+            shadowElevation = 16.dp,
+            modifier = Modifier
+                .widthIn(max = 360.dp)
+                .fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "CAD Sync & Offline Queue",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable { onDismiss() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = Color(0xFF94A3B8),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                // Connection status + Last synced HH:mm
+                Surface(
+                    color = if (isOnline) Color(0xFF064E3B).copy(alpha = 0.55f) else Color(0xFF451A03).copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            if (isOnline) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF22C55E))
+                                )
+                                Text(
+                                    text = "Online • CAD Connected",
+                                    color = Color(0xFFA7F3D0),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF59E0B),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Offline • Dead Zone",
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Last synced $lastSyncedTime",
+                            color = Color(0xFFCBD5E1),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                // Compact scrollable log of queued + recent local events (HH:mm:ss)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (offlineQueue.isNotEmpty()) {
+                            "Queue & Recent Events (${offlineQueue.size} pending)"
+                        } else {
+                            "Recent Synced Events ($syncedEventCount total)"
+                        },
+                        color = Color(0xFF94A3B8),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Surface(
+                        color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color(0xFF334155)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 156.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            offlineQueue.asReversed().forEach { q ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "${q.timestamp} — ${q.summary} (Queued)",
+                                        color = Color(0xFFFDE68A),
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            recentShiftEntries
+                                .filter { !it.queuedOffline }
+                                .takeLast(6)
+                                .asReversed()
+                                .forEach { entry ->
+                                    Text(
+                                        text = "${entry.timestamp} — ${entry.title} (Synced)",
+                                        color = Color(0xFFCBD5E1),
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                        }
+                    }
+                }
+
+                // Force Sync Now button
+                Button(
+                    onClick = onForceSyncNow,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (offlineQueue.isNotEmpty()) Color(0xFFF59E0B) else Color(0xFF0EA5E9),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                ) {
+                    Text(
+                        text = if (offlineQueue.isNotEmpty()) {
+                            "Force Sync Now (${offlineQueue.size} Queued)"
+                        } else {
+                            "Force Sync Now"
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+
+                HorizontalDivider(color = Color(0xFF1E293B))
+
+                // Simulate Dead Zone toggle switch
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Simulate Dead Zone",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Queue status changes & notes offline",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = simulateDeadZone,
+                        onCheckedChange = onToggleSimulateDeadZone,
+                        modifier = Modifier.scale(0.82f),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = Color(0xFFF59E0B),
+                            uncheckedThumbColor = Color(0xFFE2E8F0),
+                            uncheckedTrackColor = Color(0xFF334155)
+                        )
+                    )
+                }
+            }
+        }
     }
 }

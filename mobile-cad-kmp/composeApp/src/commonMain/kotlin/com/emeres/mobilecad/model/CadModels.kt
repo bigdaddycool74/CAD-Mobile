@@ -269,6 +269,7 @@ data class QueuedCadEvent(
     val id: String,
     val type: OfflineSyncActionType,
     val timestamp: String,
+    val epochMillis: Long = 0L,
     val summary: String,
     val incidentSeq: String? = null,
     val status: ResourceStatus? = null,
@@ -289,6 +290,7 @@ enum class ShiftLogKind {
 data class ShiftLogEntry(
     val id: String,
     val timestamp: String,
+    val epochMillis: Long = 0L,
     val title: String,
     val subtitle: String,
     val kind: ShiftLogKind,

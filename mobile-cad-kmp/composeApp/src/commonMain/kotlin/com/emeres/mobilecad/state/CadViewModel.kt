@@ -93,6 +93,7 @@ data class CadUiState(
     val elapsedTickerSeconds: Int = 0,
     val simulateDeadZone: Boolean = false,
     val syncedEventCount: Int = 14,
+    val lastSyncedTime: String = "14:30",
     val offlineQueue: List<QueuedCadEvent> = emptyList(),
     val shiftLogEntries: List<ShiftLogEntry> = defaultShiftLogEntries("AMB1"),
     val shiftCallsHandled: Int = 3,
@@ -103,28 +104,32 @@ data class CadUiState(
 fun defaultShiftLogEntries(unitId: String): List<ShiftLogEntry> = listOf(
     ShiftLogEntry(
         id = "SL-1",
-        timestamp = "07:02",
+        timestamp = "07:02:11",
+        epochMillis = 1764417731000L,
         title = "Logged In & Available (Laval North Sector)",
         subtitle = "Unit $unitId • Vehicle AVL Sync Active",
         kind = ShiftLogKind.LOGIN
     ),
     ShiftLogEntry(
         id = "SL-2",
-        timestamp = "08:15",
+        timestamp = "08:15:04",
+        epochMillis = 1764422104000L,
         title = "Dispatched #260511-0001",
         subtitle = "P2 • Chest Pain • 450 Boul. St-Martin O",
         kind = ShiftLogKind.DISPATCH
     ),
     ShiftLogEntry(
         id = "SL-3",
-        timestamp = "08:16 → 08:23 → 08:54",
+        timestamp = "08:16:18 → 08:23:42 → 08:54:09",
+        epochMillis = 1764424449000L,
         title = "En Route → On Scene → Cleared",
         subtitle = "Transferred to Hôpital Cité-de-la-Santé • Disp: Transported",
         kind = ShiftLogKind.CLEAR
     ),
     ShiftLogEntry(
         id = "SL-4",
-        timestamp = "13:33",
+        timestamp = "13:33:27",
+        epochMillis = 1764441207000L,
         title = "Dispatched #260511-0002",
         subtitle = "P1 • Accident avec blessé • 1000 Av Laurier E",
         kind = ShiftLogKind.DISPATCH
@@ -561,13 +566,80 @@ class CadViewModel(
         _uiState.update { it.copy(selectedFilter = filter) }
     }
 
-    private fun currentShiftTimeLabel(): String {
-        val totalMinutes = (14 * 60 + 30) + (_uiState.value.elapsedTickerSeconds / 60)
-        val hh = (totalMinutes / 60) % 24
-        val mm = totalMinutes % 60
+    private fun currentEpochMillis(): Long =
+        1764444600000L + (_uiState.value.elapsedTickerSeconds.toLong() * 1000L)
+
+    private fun currentHourMinute(): String {
+        val totalSeconds = (14 * 3600 + 30 * 60) + _uiState.value.elapsedTickerSeconds
+        val hh = (totalSeconds / 3600) % 24
+        val mm = (totalSeconds % 3600) / 60
         val hStr = if (hh < 10) "0$hh" else "$hh"
         val mStr = if (mm < 10) "0$mm" else "$mm"
         return "$hStr:$mStr"
+    }
+
+    private fun currentShiftTimeLabel(): String {
+        val totalSeconds = (14 * 3600 + 30 * 60) + _uiState.value.elapsedTickerSeconds
+        val hh = (totalSeconds / 3600) % 24
+        val mm = (totalSeconds % 3600) / 60
+        val ss = totalSeconds % 60
+        val hStr = if (hh < 10) "0$hh" else "$hh"
+        val mStr = if (mm < 10) "0$mm" else "$mm"
+        val sStr = if (ss < 10) "0$ss" else "$ss"
+        return "$hStr:$mStr:$sStr"
+    }
+
+    fun forceSyncNow() {
+        flushOfflineQueue(disableDeadZone = _uiState.value.simulateDeadZone)
+    }
+
+    private fun flushOfflineQueue(disableDeadZone: Boolean) {
+        val pending = _uiState.value.offlineQueue
+        val unitId = _uiState.value.resourceId
+        pending.forEach { ev ->
+            when (ev.type) {
+                OfflineSyncActionType.STATUS_CHANGE -> {
+                    val st = ev.status ?: return@forEach
+                    cadBus.updateUnitStatus(unitId, st)
+                    if (ev.incidentSeq != null) {
+                        cadBus.addIncidentNote(
+                            sequenceNumber = ev.incidentSeq,
+                            author = "$unitId Status",
+                            text = "${ev.summary} [Queued ${ev.timestamp}]",
+                            attachmentName = null,
+                            entryKind = "STATUS"
+                        )
+                    }
+                }
+                OfflineSyncActionType.FIELD_NOTE -> {
+                    val seq = ev.incidentSeq ?: return@forEach
+                    val body = ev.noteText ?: return@forEach
+                    cadBus.addIncidentNote(
+                        sequenceNumber = seq,
+                        author = "$unitId Field Note",
+                        text = "$body [Queued ${ev.timestamp}]",
+                        attachmentName = ev.attachmentName,
+                        entryKind = "FIELD_NOTE"
+                    )
+                }
+            }
+        }
+        val syncedHm = currentHourMinute()
+        _uiState.update { state ->
+            val flushed = pending.size
+            state.copy(
+                simulateDeadZone = if (disableDeadZone) false else state.simulateDeadZone,
+                offlineQueue = emptyList(),
+                syncedEventCount = state.syncedEventCount + flushed,
+                lastSyncedTime = syncedHm,
+                shiftLogEntries = state.shiftLogEntries.map { it.copy(queuedOffline = false) },
+                toastMessage = if (flushed > 0) {
+                    "CAD Synced • Flushed $flushed queued event${if (flushed == 1) "" else "s"}"
+                } else {
+                    "CAD Synced • Up to date ($syncedHm)"
+                }
+            )
+        }
     }
 
     fun toggleSimulateDeadZone(enabled: Boolean) {
@@ -579,50 +651,7 @@ class CadViewModel(
                 )
             }
         } else {
-            val pending = _uiState.value.offlineQueue
-            val unitId = _uiState.value.resourceId
-            pending.forEach { ev ->
-                when (ev.type) {
-                    OfflineSyncActionType.STATUS_CHANGE -> {
-                        val st = ev.status ?: return@forEach
-                        cadBus.updateUnitStatus(unitId, st)
-                        if (ev.incidentSeq != null) {
-                            cadBus.addIncidentNote(
-                                sequenceNumber = ev.incidentSeq,
-                                author = "$unitId Status",
-                                text = "${ev.summary} [Queued ${ev.timestamp}]",
-                                attachmentName = null,
-                                entryKind = "STATUS"
-                            )
-                        }
-                    }
-                    OfflineSyncActionType.FIELD_NOTE -> {
-                        val seq = ev.incidentSeq ?: return@forEach
-                        val body = ev.noteText ?: return@forEach
-                        cadBus.addIncidentNote(
-                            sequenceNumber = seq,
-                            author = "$unitId Field Note",
-                            text = "$body [Queued ${ev.timestamp}]",
-                            attachmentName = ev.attachmentName,
-                            entryKind = "FIELD_NOTE"
-                        )
-                    }
-                }
-            }
-            _uiState.update { state ->
-                val flushed = pending.size
-                state.copy(
-                    simulateDeadZone = false,
-                    offlineQueue = emptyList(),
-                    syncedEventCount = state.syncedEventCount + flushed,
-                    shiftLogEntries = state.shiftLogEntries.map { it.copy(queuedOffline = false) },
-                    toastMessage = if (flushed > 0) {
-                        "CAD Synced • Flushed $flushed queued event${if (flushed == 1) "" else "s"}"
-                    } else {
-                        "CAD Synced • Live connection restored"
-                    }
-                )
-            }
+            flushOfflineQueue(disableDeadZone = true)
         }
     }
 
@@ -663,9 +692,11 @@ class CadViewModel(
             ResourceStatus.OUT_OF_SERVICE -> "Unit Out of Service"
         }
         val isOffline = state.simulateDeadZone || !isConnected.value
+        val nowEpoch = currentEpochMillis()
         val logEntry = ShiftLogEntry(
             id = "SL-ST-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
             timestamp = ts,
+            epochMillis = nowEpoch,
             title = "${prevStatus.label(false)} → ${status.label(false)}",
             subtitle = activeSeq?.let { "Incident #$it • $statusText" } ?: statusText,
             kind = if (status == ResourceStatus.AVAILABLE) ShiftLogKind.CLEAR else ShiftLogKind.STATUS,
@@ -677,7 +708,8 @@ class CadViewModel(
                 id = "Q-${state.elapsedTickerSeconds}-${state.offlineQueue.size}",
                 type = OfflineSyncActionType.STATUS_CHANGE,
                 timestamp = ts,
-                summary = statusText,
+                epochMillis = nowEpoch,
+                summary = "Status: ${status.label(false).uppercase()}",
                 incidentSeq = activeSeq,
                 status = status
             )
@@ -701,10 +733,12 @@ class CadViewModel(
                     entryKind = "STATUS"
                 )
             }
+            val syncedHm = currentHourMinute()
             _uiState.update {
                 it.copy(
                     unitStatus = status,
                     syncedEventCount = it.syncedEventCount + 1,
+                    lastSyncedTime = syncedHm,
                     shiftLogEntries = it.shiftLogEntries + logEntry
                 )
             }
@@ -715,10 +749,13 @@ class CadViewModel(
         val inc = incidents.value.firstOrNull { it.sequenceNumber == seq }
         cadBus.assignIncidentAsActive(seq)
         val ts = currentShiftTimeLabel()
+        val nowEpoch = currentEpochMillis()
+        val syncedHm = currentHourMinute()
         _uiState.update {
             val logEntry = ShiftLogEntry(
                 id = "SL-DISP-${it.elapsedTickerSeconds}-${it.shiftLogEntries.size}",
                 timestamp = ts,
+                epochMillis = nowEpoch,
                 title = "Dispatched #$seq",
                 subtitle = inc?.let { i -> "P${i.priority} • ${i.responseType} • ${i.address}" } ?: "Assigned active incident",
                 kind = ShiftLogKind.DISPATCH
@@ -727,6 +764,7 @@ class CadViewModel(
                 selectedIncidentSeq = seq,
                 unitStatus = ResourceStatus.DISPATCHED,
                 syncedEventCount = it.syncedEventCount + 1,
+                lastSyncedTime = syncedHm,
                 shiftCallsHandled = it.shiftCallsHandled + 1,
                 shiftLogEntries = it.shiftLogEntries + logEntry,
                 toastMessage = "Assigned $seq"
@@ -737,10 +775,12 @@ class CadViewModel(
     fun addNote(seq: String, text: String, attachmentName: String? = null) {
         val state = _uiState.value
         val ts = currentShiftTimeLabel()
+        val nowEpoch = currentEpochMillis()
         val isOffline = state.simulateDeadZone || !isConnected.value
         val logEntry = ShiftLogEntry(
             id = "SL-NOTE-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
             timestamp = ts,
+            epochMillis = nowEpoch,
             title = "Field Note • #$seq",
             subtitle = text,
             kind = ShiftLogKind.NOTE,
@@ -751,7 +791,8 @@ class CadViewModel(
                 id = "Q-NOTE-${state.elapsedTickerSeconds}-${state.offlineQueue.size}",
                 type = OfflineSyncActionType.FIELD_NOTE,
                 timestamp = ts,
-                summary = "Field note #$seq",
+                epochMillis = nowEpoch,
+                summary = "Note #$seq: ${text.take(36)}",
                 incidentSeq = seq,
                 noteText = text,
                 attachmentName = attachmentName
@@ -767,9 +808,11 @@ class CadViewModel(
         } else {
             val author = "${state.resourceId} Field Note"
             cadBus.addIncidentNote(seq, author, text, attachmentName, entryKind = "FIELD_NOTE")
+            val syncedHm = currentHourMinute()
             _uiState.update {
                 it.copy(
                     syncedEventCount = it.syncedEventCount + 1,
+                    lastSyncedTime = syncedHm,
                     shiftLogEntries = it.shiftLogEntries + logEntry
                 )
             }
