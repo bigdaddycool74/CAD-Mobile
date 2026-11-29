@@ -464,6 +464,30 @@ fun ResponsesListScreen(
 }
 
 @Composable
+fun SelfInitiateOnViewScreen(
+    fallbackLat: Double,
+    fallbackLng: Double,
+    onBack: () -> Unit,
+    onCreate: (address: String, callType: String, observation: String, lat: Double?, lng: Double?) -> Unit
+) {
+    val palette = LocalCadPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .verticalScroll(rememberScrollState())
+            .padding(top = 12.dp)
+    ) {
+        SelfInitiateOnViewSheet(
+            fallbackLat = fallbackLat,
+            fallbackLng = fallbackLng,
+            onDismiss = onBack,
+            onCreate = onCreate
+        )
+    }
+}
+
+@Composable
 private fun SelfInitiateOnViewSheet(
     fallbackLat: Double,
     fallbackLng: Double,
@@ -968,13 +992,22 @@ private fun DetailsTab(
 ) {
     val palette = LocalCadPalette.current
     var priorHistoryExpanded by remember(incident.sequenceNumber) { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    LaunchedEffect(incident.sequenceNumber, incident.notes.size) {
+        if (incident.notes.isNotEmpty()) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         // Prominent Incident Address & Units Card (matching Incident Detail mockup)
         Surface(
             color = palette.surface,
@@ -1148,10 +1181,7 @@ private fun DetailsTab(
         }
 
         // Unified Live CAD Narrative & Field Notes Timeline right on Incident Detail
-        CadNarrativeTimelineCard(
-            incident = incident,
-            onAddNote = onAddNote
-        )
+        CadNarrativeTimelineCard(incident = incident)
 
         // Additional Incident Metadata Cards
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1163,23 +1193,23 @@ private fun DetailsTab(
             DetailFieldCard(strings.dispatchGroup, incident.dispatchGroup, Modifier.weight(1f))
         }
         DetailFieldCard(strings.agency, incident.agency)
+        Spacer(Modifier.height(4.dp))
+        }
+
+        // Pinned Field Note Input Bar (always visible above keyboard)
+        Spacer(Modifier.height(8.dp))
+        FieldNoteComposerBar(
+            sequenceNumber = incident.sequenceNumber,
+            onAddNote = onAddNote
+        )
     }
 }
 
 @Composable
 private fun CadNarrativeTimelineCard(
-    incident: ResponseIncident,
-    onAddNote: (String, String, String?) -> Unit
+    incident: ResponseIncident
 ) {
     val palette = LocalCadPalette.current
-    var noteDraft by remember(incident.sequenceNumber) { mutableStateOf("") }
-    var isDictating by remember(incident.sequenceNumber) { mutableStateOf(false) }
-
-    DisposableEffect(incident.sequenceNumber) {
-        onDispose {
-            if (isDictating) PlatformChatAudio.stopDictation()
-        }
-    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -1274,103 +1304,126 @@ private fun CadNarrativeTimelineCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
 
-                HorizontalDivider(color = palette.surfaceBorder.copy(alpha = 0.65f))
+@Composable
+private fun FieldNoteComposerBar(
+    sequenceNumber: String,
+    onAddNote: (String, String, String?) -> Unit
+) {
+    val palette = LocalCadPalette.current
+    var noteDraft by remember(sequenceNumber) { mutableStateOf("") }
+    var isDictating by remember(sequenceNumber) { mutableStateOf(false) }
 
-                // Compact Dark Input Bar ("Add field note or dictate...") + Mic + Send
+    DisposableEffect(sequenceNumber) {
+        onDispose {
+            if (isDictating) PlatformChatAudio.stopDictation()
+        }
+    }
+
+    Surface(
+        color = palette.surface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, if (isDictating) Color(0xFF38BDF8) else palette.surfaceBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                color = palette.background,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, if (isDictating) Color(0xFF38BDF8) else palette.surfaceBorder),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        color = palette.background,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, if (isDictating) Color(0xFF38BDF8) else palette.surfaceBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                if (noteDraft.isEmpty()) {
-                                    Text(
-                                        text = if (isDictating) "Listening..." else "Add field note or dictate...",
-                                        color = if (isDictating) Color(0xFF38BDF8) else palette.textSecondary,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = noteDraft,
-                                    onValueChange = { noteDraft = it },
-                                    singleLine = true,
-                                    textStyle = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
-                                    cursorBrush = SolidColor(palette.primaryAccent),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = "Dictate field note",
-                                tint = if (isDictating) Color(0xFF38BDF8) else palette.textSecondary,
-                                modifier = Modifier
-                                    .size(19.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        if (isDictating) {
-                                            PlatformChatAudio.stopDictation()
-                                            isDictating = false
-                                        } else {
-                                            isDictating = true
-                                            PlatformChatAudio.startDictation(
-                                                onPartialResult = { partial ->
-                                                    if (partial.isNotBlank()) noteDraft = partial
-                                                },
-                                                onFinalResult = { finalText ->
-                                                    if (finalText.isNotBlank()) noteDraft = finalText
-                                                    isDictating = false
-                                                },
-                                                onError = { isDictating = false }
-                                            )
-                                        }
-                                    }
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (noteDraft.isEmpty()) {
+                            Text(
+                                text = if (isDictating) "Listening..." else "Add field note or dictate...",
+                                color = if (isDictating) Color(0xFF38BDF8) else palette.textSecondary,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                        BasicTextField(
+                            value = noteDraft,
+                            onValueChange = { noteDraft = it },
+                            singleLine = false,
+                            maxLines = 3,
+                            textStyle = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
+                            cursorBrush = SolidColor(palette.primaryAccent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-
-                    Surface(
-                        color = if (noteDraft.isNotBlank()) Color(0xFF0EA5E9) else palette.background,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, if (noteDraft.isNotBlank()) Color(0xFF38BDF8) else palette.surfaceBorder),
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = "Dictate field note",
+                        tint = if (isDictating) Color(0xFF38BDF8) else palette.textSecondary,
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(enabled = noteDraft.isNotBlank()) {
+                            .size(19.dp)
+                            .clip(CircleShape)
+                            .clickable {
                                 if (isDictating) {
                                     PlatformChatAudio.stopDictation()
                                     isDictating = false
+                                } else {
+                                    isDictating = true
+                                    PlatformChatAudio.startDictation(
+                                        onPartialResult = { partial ->
+                                            if (partial.isNotBlank()) noteDraft = partial
+                                        },
+                                        onFinalResult = { finalText ->
+                                            if (finalText.isNotBlank()) noteDraft = finalText
+                                            isDictating = false
+                                        },
+                                        onError = { isDictating = false }
+                                    )
                                 }
-                                onAddNote(incident.sequenceNumber, noteDraft, null)
-                                noteDraft = ""
                             }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "Send field note",
-                                tint = if (noteDraft.isNotBlank()) Color.White else palette.textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                    )
+                }
+            }
+
+            Surface(
+                color = if (noteDraft.isNotBlank()) Color(0xFF0EA5E9) else palette.background,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (noteDraft.isNotBlank()) Color(0xFF38BDF8) else palette.surfaceBorder),
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = noteDraft.isNotBlank()) {
+                        if (isDictating) {
+                            PlatformChatAudio.stopDictation()
+                            isDictating = false
                         }
+                        onAddNote(sequenceNumber, noteDraft, null)
+                        noteDraft = ""
                     }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Send field note",
+                        tint = if (noteDraft.isNotBlank()) Color.White else palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -1400,14 +1453,27 @@ private fun NotesTab(
     incident: ResponseIncident,
     onAddNote: (String, String, String?) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        CadNarrativeTimelineCard(
-            incident = incident,
+    val scrollState = rememberScrollState()
+    LaunchedEffect(incident.sequenceNumber, incident.notes.size) {
+        if (incident.notes.isNotEmpty()) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CadNarrativeTimelineCard(incident = incident)
+            Spacer(Modifier.height(4.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        FieldNoteComposerBar(
+            sequenceNumber = incident.sequenceNumber,
             onAddNote = onAddNote
         )
     }

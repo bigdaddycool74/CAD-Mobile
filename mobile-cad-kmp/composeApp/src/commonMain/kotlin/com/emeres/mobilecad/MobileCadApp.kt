@@ -86,6 +86,7 @@ import com.emeres.mobilecad.ui.MyDetailsAndProximityScreen
 import com.emeres.mobilecad.ui.QueriesMsiScreen
 import com.emeres.mobilecad.ui.ResponseDetailsScreen
 import com.emeres.mobilecad.ui.ResponsesListScreen
+import com.emeres.mobilecad.ui.SelfInitiateOnViewScreen
 import com.emeres.mobilecad.ui.ServerConfigDialog
 import com.emeres.mobilecad.ui.SettingsScreen
 import com.emeres.mobilecad.ui.SiaCreateResponseScreen
@@ -345,10 +346,11 @@ fun MobileCadApp() {
                                 units = units
                             )
 
-                            CadScreen.SIA -> SiaCreateResponseScreen(
-                                strings = strings,
-                                onValidateAddress = viewModel.gis::validateAddress,
-                                onCreate = viewModel::createSia
+                            CadScreen.SIA -> SelfInitiateOnViewScreen(
+                                fallbackLat = unitLat,
+                                fallbackLng = unitLng,
+                                onBack = { viewModel.navigate(CadScreen.RESPONSES) },
+                                onCreate = viewModel::createOnViewCall
                             )
 
                             CadScreen.QUERIES -> QueriesMsiScreen(
