@@ -34,6 +34,7 @@ interface CadBusRepository {
     fun toggleTask(sequenceNumber: String, taskId: String)
     fun finalizeIncident(sequenceNumber: String, codes: List<String>)
     fun createSiaIncident(address: String, type: String, priority: Int, unitId: String): ResponseIncident
+    fun updateIncidentCoordinates(sequenceNumber: String, lat: Double, lng: Double)
     fun sendChatMessage(threadId: String, sender: String, body: String)
     fun executeMsiQuery(category: String, query: String): List<MsiQueryResult>
 }
@@ -242,6 +243,14 @@ class MockCadBusRepository : CadBusRepository {
             listOf(created) + list.map { if (it.isAssignedToMe) it.copy(isActive = false) else it }
         }
         return created
+    }
+
+    override fun updateIncidentCoordinates(sequenceNumber: String, lat: Double, lng: Double) {
+        _incidents.update { list ->
+            list.map { inc ->
+                if (inc.sequenceNumber == sequenceNumber) inc.copy(lat = lat, lng = lng) else inc
+            }
+        }
     }
 
     override fun sendChatMessage(threadId: String, sender: String, body: String) {

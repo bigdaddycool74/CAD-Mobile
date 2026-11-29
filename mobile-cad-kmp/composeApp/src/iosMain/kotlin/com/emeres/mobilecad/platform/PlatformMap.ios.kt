@@ -83,6 +83,7 @@ actual fun PlatformMapView(
     val unitAnnotation = remember { MKPointAnnotation() }
     var lastRenderedIncidents by remember { mutableStateOf<List<ResponseIncident>>(emptyList()) }
     var lastRenderedUnitKey by remember { mutableStateOf("") }
+    var lastAppliedBearing by remember { mutableStateOf(-999f) }
 
     fun buildUnitAnnotationView(annotation: MKAnnotationProtocol): MKAnnotationView {
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = "UnitMarker3D").apply {
@@ -461,10 +462,15 @@ actual fun PlatformMapView(
             }
             val unitView = mapView.viewForAnnotation(unitAnnotation)
             val vehicleImg = unitView?.viewWithTag(1001L)
-            if (vehicleImg != null) {
+            if (vehicleImg != null && kotlin.math.abs(unitBearingDegrees - lastAppliedBearing) >= 1.0f) {
+                lastAppliedBearing = unitBearingDegrees
                 val radians = unitBearingDegrees.toDouble() * PI / 180.0
-                UIView.animateWithDuration(0.35) {
+                if (chaseCameraActive) {
                     vehicleImg.setTransform(CGAffineTransformMakeRotation(radians))
+                } else {
+                    UIView.animateWithDuration(0.20) {
+                        vehicleImg.setTransform(CGAffineTransformMakeRotation(radians))
+                    }
                 }
             }
 

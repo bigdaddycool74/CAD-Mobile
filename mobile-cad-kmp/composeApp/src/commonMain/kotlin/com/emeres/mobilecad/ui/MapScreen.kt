@@ -205,6 +205,7 @@ fun MapScreen(
     var simLng by remember { mutableStateOf<Double?>(null) }
     var unitBearingDegrees by remember { mutableStateOf(0f) }
     var simProgress by remember { mutableStateOf(0f) }
+    var simStepRemainingMeters by remember { mutableStateOf<Double?>(null) }
     var arrivedAtIncident by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(bestRouteActive) {
@@ -221,6 +222,7 @@ fun MapScreen(
         simLat = null
         simLng = null
         simProgress = 0f
+        simStepRemainingMeters = null
         arrivedAtIncident = false
         if (!bestRouteActive) {
             totalDistanceMeters = 0.0
@@ -236,14 +238,13 @@ fun MapScreen(
         }
     }
 
-    // High-precision 10fps (100ms) polyline interpolation for Simulate Drive
+    // Smooth 30fps (33ms) polyline interpolation with exact cumulative MKRouteStep distance tracking
     androidx.compose.runtime.LaunchedEffect(simulateDriveActive, bestRouteActive, actualRoutePolyline, routeWaypoints) {
         if (!simulateDriveActive || !bestRouteActive) return@LaunchedEffect
         val sourcePts = if (actualRoutePolyline.size >= 2) actualRoutePolyline else routeWaypoints
         if (sourcePts.size < 2) return@LaunchedEffect
 
         arrivedAtIncident = false
-        // Build cumulative distances along the exact street-by-street MKDirections polyline
         val cumDist = DoubleArray(sourcePts.size)
         for (i in 1 until sourcePts.size) {
             val seg = haversineMeters(
@@ -256,10 +257,9 @@ fun MapScreen(
         var traveled = (simProgress.toDouble() * totalLen).coerceIn(0.0, totalLen)
 
         while (simulateDriveActive && traveled < totalLen) {
-            val stepMeters = 1.4 * simSpeedMultiplier // 14 m/s (~50 km/h) * multiplier per 100ms
+            val stepMeters = 0.46 * simSpeedMultiplier // ~14 m/s (~50 km/h) * multiplier per 33ms tick
             traveled = min(totalLen, traveled + stepMeters)
 
-            // Find segment containing traveled distance
             var segIdx = 0
             while (segIdx < cumDist.size - 2 && cumDist[segIdx + 1] < traveled) {
                 segIdx++
@@ -281,18 +281,35 @@ fun MapScreen(
 
             val progress = (traveled / totalLen).toFloat().coerceIn(0f, 1f)
             simProgress = progress
-            if (routeSteps.isNotEmpty()) {
-                val targetIdx = (progress * routeSteps.size).toInt().coerceIn(0, routeSteps.lastIndex)
-                if (targetIdx > currentStepIndex) {
-                    currentStepIndex = targetIdx
+
+            // Match exact cumulative MKRouteStep distance so maneuvers advance right at each intersection
+            val steps = routeSteps
+            if (steps.isNotEmpty()) {
+                val rawSum = steps.sumOf { it.distanceMeters }.coerceAtLeast(1.0)
+                val scale = totalLen / rawSum
+                var acc = 0.0
+                var matchedIdx = steps.lastIndex
+                var remaining = 0.0
+                for (sIdx in steps.indices) {
+                    acc += steps[sIdx].distanceMeters * scale
+                    if (traveled < acc || sIdx == steps.lastIndex) {
+                        matchedIdx = sIdx
+                        remaining = (acc - traveled).coerceAtLeast(0.0)
+                        break
+                    }
                 }
+                if (matchedIdx != currentStepIndex) {
+                    currentStepIndex = matchedIdx
+                }
+                simStepRemainingMeters = remaining
             }
-            kotlinx.coroutines.delay(100L)
+            kotlinx.coroutines.delay(33L)
         }
         if (simulateDriveActive && traveled >= totalLen) {
             arrivedAtIncident = true
             simulateDriveActive = false
             simProgress = 1f
+            simStepRemainingMeters = 0.0
         }
     }
 
@@ -417,11 +434,9 @@ fun MapScreen(
             } else {
                 val baseStep = routeSteps.getOrNull(currentStepIndex)
                     ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
-                if (simProgress > 0f && routeSteps.isNotEmpty()) {
-                    val stepSpan = 1f / routeSteps.size.toFloat()
-                    val stepStart = currentStepIndex * stepSpan
-                    val localProgress = ((simProgress - stepStart) / stepSpan).coerceIn(0f, 0.95f)
-                    baseStep.copy(distanceMeters = (baseStep.distanceMeters * (1f - localProgress)).coerceAtLeast(10.0))
+                val exactRem = simStepRemainingMeters
+                if (exactRem != null && routeSteps.isNotEmpty()) {
+                    baseStep.copy(distanceMeters = exactRem)
                 } else {
                     baseStep
                 }

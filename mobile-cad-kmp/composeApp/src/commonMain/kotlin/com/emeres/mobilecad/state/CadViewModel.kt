@@ -497,6 +497,11 @@ class CadViewModel(
 
     fun createSia(address: String, type: String, priority: Int) {
         val created = cadBus.createSiaIncident(address, type, priority, _uiState.value.resourceId)
+        PlatformLocationService.geocodeAddress(address) { coords ->
+            if (coords != null) {
+                cadBus.updateIncidentCoordinates(created.sequenceNumber, coords.first, coords.second)
+            }
+        }
         _uiState.update {
             it.copy(
                 selectedIncidentSeq = created.sequenceNumber,

@@ -34,19 +34,30 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-konan-
 
-      - name: Resolve Version & Auto-Increment Build Number
+      - name: Resolve 3-Segment SemVer & Auto-Increment Build Number
         run: |
           source mobile-cad-kmp/version.properties
-          APP_VERSION="${VERSION_NAME:-${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}}"
           CI_BUILD="${{ github.run_number }}"
-          if [ "$CI_BUILD" -gt "${BUILD_NUMBER:-15}" ]; then
-            APP_BUILD="$CI_BUILD"
-          else
-            APP_BUILD="${BUILD_NUMBER:-15}"
+          # Map run_number >= 22 starting at 0.0.3, rolling patch 9 -> minor + 1 (e.g., 0.0.9 -> 0.1.0)
+          BASE_RUN=22
+          OFFSET=$(( CI_BUILD - BASE_RUN ))
+          if [ "$OFFSET" -lt 0 ]; then
+            OFFSET=0
           fi
+          TOTAL_PATCH=$(( VERSION_MAJOR * 100 + VERSION_MINOR * 10 + VERSION_PATCH + OFFSET ))
+          CALC_MAJOR=$(( TOTAL_PATCH / 100 ))
+          CALC_MINOR=$(( (TOTAL_PATCH / 10) % 10 ))
+          CALC_PATCH=$(( TOTAL_PATCH % 10 ))
+          APP_VERSION="${CALC_MAJOR}.${CALC_MINOR}.${CALC_PATCH}"
+          APP_BUILD="${CI_BUILD}"
           echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
           echo "APP_BUILD=$APP_BUILD" >> $GITHUB_ENV
-          sed -i '' "s/^BUILD_NUMBER=.*/BUILD_NUMBER=${APP_BUILD}/" mobile-cad-kmp/version.properties
+          cat > mobile-cad-kmp/version.properties << EOF
+          VERSION_MAJOR=${CALC_MAJOR}
+          VERSION_MINOR=${CALC_MINOR}
+          VERSION_PATCH=${CALC_PATCH}
+          BUILD_NUMBER=${APP_BUILD}
+          EOF
           sed -i '' "s/CFBundleShortVersionString: \".*\"/CFBundleShortVersionString: \"${APP_VERSION}\"/" mobile-cad-kmp/iosApp/project.yml
           sed -i '' "s/CFBundleVersion: \".*\"/CFBundleVersion: \"${APP_BUILD}\"/" mobile-cad-kmp/iosApp/project.yml
           sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"${APP_VERSION}\"/" mobile-cad-kmp/iosApp/project.yml
@@ -85,7 +96,7 @@ jobs:
 
       - name: Package Unsigned IPA
         run: |
-          IPA_NAME="MobileCAD-${APP_VERSION}.${APP_BUILD}.ipa"
+          IPA_NAME="MobileCAD-${APP_VERSION}.ipa"
           echo "IPA_NAME=$IPA_NAME" >> $GITHUB_ENV
           rm -rf Payload MobileCAD*.ipa
           mkdir -p Payload
@@ -95,7 +106,7 @@ jobs:
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MobileCAD-${{ env.APP_VERSION }}.${{ env.APP_BUILD }}-ipa
+          name: MobileCAD-${{ env.APP_VERSION }}-ipa
           path: ${{ env.IPA_NAME }}
 
       - name: Stage FlareStore Repo & IPA for Oracle VPS
@@ -118,8 +129,7 @@ jobs:
           SHORT_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
           BUILD_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")
           IPA_SIZE=$(stat -f%z "${IPA_NAME}")
-          FULL_VER="${SHORT_VER}.${BUILD_VER}"
-          STAGED_IPA="MobileCAD-${FULL_VER}.ipa"
+          STAGED_IPA="MobileCAD-${SHORT_VER}.ipa"
           ISO_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
           cp "${IPA_NAME}" "vps-deploy/ipas/${STAGED_IPA}"
@@ -127,9 +137,9 @@ jobs:
             cp "mobile-cad-kmp/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png" "vps-deploy/icon.png"
           fi
 
-          python3 - "$BUNDLE_ID" "$SHORT_VER" "$BUILD_VER" "$FULL_VER" "$STAGED_IPA" "$IPA_SIZE" "$ISO_DATE" "$CLEAN_SECRET_PATH" << 'EOF'
+          python3 - "$BUNDLE_ID" "$SHORT_VER" "$BUILD_VER" "$STAGED_IPA" "$IPA_SIZE" "$ISO_DATE" "$CLEAN_SECRET_PATH" << 'EOF'
           import json, sys
-          bundle_id, short_ver, build_ver, full_ver, staged_ipa, ipa_size, iso_date, secret_path = sys.argv[1:9]
+          bundle_id, short_ver, build_ver, staged_ipa, ipa_size, iso_date, secret_path = sys.argv[1:8]
           base_url = f"https://repo.bigdaddycool74.duckdns.org/{secret_path}"
           download_url = f"{base_url}/ipas/{staged_ipa}"
           icon_url = f"{base_url}/icon.png"
@@ -147,7 +157,7 @@ jobs:
                       "iconURL": icon_url,
                       "version": short_ver,
                       "versionDate": iso_date,
-                      "versionDescription": f"Build {full_ver}",
+                      "versionDescription": f"Build {short_ver} ({build_ver})",
                       "downloadURL": download_url,
                       "size": size_int,
                       "versions": [
@@ -155,7 +165,7 @@ jobs:
                               "version": short_ver,
                               "buildVersion": build_ver,
                               "date": iso_date,
-                              "localizedDescription": f"Build {full_ver}",
+                              "localizedDescription": f"Build {short_ver} ({build_ver})",
                               "downloadURL": download_url,
                               "size": size_int
                           }

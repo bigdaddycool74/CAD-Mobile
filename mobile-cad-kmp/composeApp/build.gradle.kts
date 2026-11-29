@@ -29,16 +29,24 @@ val generatedVersionDir = layout.buildDirectory.dir("generated/version/kotlin")
 val incrementPatchVersion by tasks.registering {
     doLast {
         val props = readVersionProps()
-        val major = props.getProperty("VERSION_MAJOR", "0").toInt()
-        val minor = props.getProperty("VERSION_MINOR", "0").toInt()
-        val patch = props.getProperty("VERSION_PATCH", "2").toInt() + 1
-        val buildNum = props.getProperty("BUILD_NUMBER", "2").toInt() + 1
+        var major = props.getProperty("VERSION_MAJOR", "0").toInt()
+        var minor = props.getProperty("VERSION_MINOR", "0").toInt()
+        var patch = props.getProperty("VERSION_PATCH", "3").toInt() + 1
+        if (patch >= 10) {
+            patch = 0
+            minor += 1
+        }
+        if (minor >= 10) {
+            minor = 0
+            major += 1
+        }
+        val buildNum = props.getProperty("BUILD_NUMBER", "1").toInt() + 1
         props["VERSION_MAJOR"] = major.toString()
         props["VERSION_MINOR"] = minor.toString()
         props["VERSION_PATCH"] = patch.toString()
         props["BUILD_NUMBER"] = buildNum.toString()
-        versionPropsFile.outputStream().use { props.store(it, "Auto-incremented patch and build number") }
-        println("Mobile CAD Build Version incremented to $major.$minor.$patch ($buildNum)")
+        versionPropsFile.outputStream().use { props.store(it, "Auto-incremented 3-segment semver") }
+        println("Mobile CAD Version incremented to $major.$minor.$patch ($buildNum)")
     }
 }
 
@@ -49,9 +57,9 @@ val generateBuildVersion by tasks.registering {
         val props = readVersionProps()
         val major = props.getProperty("VERSION_MAJOR", "0")
         val minor = props.getProperty("VERSION_MINOR", "0")
-        val patch = props.getProperty("VERSION_PATCH", "2")
-        val buildNum = props.getProperty("BUILD_NUMBER", "2")
-        val versionStr = props.getProperty("VERSION_NAME", "$major.$minor.$patch")
+        val patch = props.getProperty("VERSION_PATCH", "3")
+        val buildNum = props.getProperty("BUILD_NUMBER", "1")
+        val versionStr = "$major.$minor.$patch"
         val outFile = generatedVersionDir.get().file("com/emeres/mobilecad/BuildVersion.kt").asFile
         outFile.parentFile.mkdirs()
         outFile.writeText(
@@ -61,7 +69,7 @@ val generateBuildVersion by tasks.registering {
             object BuildVersion {
                 const val VERSION: String = "$versionStr"
                 const val BUILD_NUMBER: String = "$buildNum"
-                const val FULL_VERSION: String = "$versionStr.$buildNum"
+                const val FULL_VERSION: String = "$versionStr"
             }
             """.trimIndent() + "\n"
         )
