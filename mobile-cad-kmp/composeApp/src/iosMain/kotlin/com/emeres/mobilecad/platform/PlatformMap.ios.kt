@@ -28,6 +28,7 @@ import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreLocation.CLLocationCoordinate2D
 import platform.CoreLocation.CLLocationCoordinate2DMake
+import platform.Foundation.NSMakeRange
 import platform.Foundation.NSURL
 import platform.MapKit.*
 import platform.QuartzCore.CAGradientLayer
@@ -214,17 +215,21 @@ actual fun PlatformMapView(
 
     fun extractPolylinePoints(poly: MKPolyline?): List<Pair<Double, Double>> {
         if (poly == null) return emptyList()
-        val count = poly.pointCount.toInt()
-        if (count <= 0) return emptyList()
-        val pts = poly.points() ?: return emptyList()
-        val result = ArrayList<Pair<Double, Double>>(count)
-        for (i in 0 until count) {
-            val coord = MKCoordinateForMapPoint(pts[i].readValue())
-            coord.useContents {
-                result.add(latitude to longitude)
+        return try {
+            val count = poly.pointCount.toInt()
+            if (count <= 0) return emptyList()
+            val result = ArrayList<Pair<Double, Double>>(count)
+            memScoped {
+                val coords = allocArray<CLLocationCoordinate2D>(count)
+                poly.getCoordinates(coords, range = NSMakeRange(0u, count.toULong()))
+                for (i in 0 until count) {
+                    result.add(coords[i].latitude to coords[i].longitude)
+                }
             }
+            result
+        } catch (_: Throwable) {
+            emptyList()
         }
-        return result
     }
 
     fun applyFallbackRoute(
