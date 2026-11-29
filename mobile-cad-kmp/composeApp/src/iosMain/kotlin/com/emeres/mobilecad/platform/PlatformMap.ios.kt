@@ -101,6 +101,7 @@ actual fun PlatformMapView(
     val currentOnRouteCalculated by rememberUpdatedState(onRouteCalculated)
 
     val unitAnnotation = remember { MKPointAnnotation() }
+    val incidentAnnotations = remember { mutableListOf<MKPointAnnotation>() }
     val sosAnnotations = remember { mutableMapOf<String, MKPointAnnotation>() }
     var lastRenderedIncidents by remember { mutableStateOf<List<ResponseIncident>>(emptyList()) }
     var lastRenderedSosAlerts by remember { mutableStateOf<List<SosAlert>>(emptyList()) }
@@ -458,8 +459,7 @@ actual fun PlatformMapView(
         try {
             activeDirections?.cancel()
             activeDirections = null
-            val routePolylines = mv.overlays.filterIsInstance<MKPolyline>()
-            if (routePolylines.isNotEmpty()) mv.removeOverlays(routePolylines)
+            activePolyline?.let { mv.removeOverlay(it) }
             activePolyline = null
         } catch (_: Throwable) {
             activePolyline = null
@@ -486,8 +486,7 @@ actual fun PlatformMapView(
                         if (route != null) {
                             val poly = route.polyline
                             try {
-                                val oldPolylines = mv.overlays.filterIsInstance<MKPolyline>()
-                                if (oldPolylines.isNotEmpty()) mv.removeOverlays(oldPolylines)
+                                activePolyline?.let { mv.removeOverlay(it) }
                                 activePolyline = poly
                                 mv.delegate = delegate
                                 mv.addOverlay(poly)
@@ -684,8 +683,11 @@ actual fun PlatformMapView(
                 mapView.removeAnnotation(unitAnnotation)
                 mapView.addAnnotation(unitAnnotation)
                 lastRenderedUnitKey = unitKey
-            } else if (mapView.annotations.none { it === unitAnnotation }) {
-                mapView.addAnnotation(unitAnnotation)
+            } else {
+                val currentAnns = (mapView.annotations as? List<*>).orEmpty()
+                if (currentAnns.none { it === unitAnnotation }) {
+                    mapView.addAnnotation(unitAnnotation)
+                }
             }
             val unitView = mapView.viewForAnnotation(unitAnnotation)
             val vehicleImg = unitView?.viewWithTag(1001L)
@@ -703,22 +705,17 @@ actual fun PlatformMapView(
 
             // Refresh incident pins only when incident list changes (preserve unit, SOS, fleet & tactical annotations)
             if (lastRenderedIncidents != incidents) {
-                val oldIncidents = mapView.annotations
-                    .filterIsInstance<MKPointAnnotation>()
-                    .filter { ann ->
-                        val t = ann.title ?: ""
-                        ann !== unitAnnotation &&
-                            !t.startsWith("SOS_BEACON:") &&
-                            !t.startsWith("FLEET_UNIT:") &&
-                            !t.startsWith("TACTICAL_POI:")
-                    }
-                mapView.removeAnnotations(oldIncidents)
+                if (incidentAnnotations.isNotEmpty()) {
+                    mapView.removeAnnotations(incidentAnnotations.toList())
+                    incidentAnnotations.clear()
+                }
                 incidents.forEach { inc ->
                     val pin = MKPointAnnotation().apply {
                         setCoordinate(CLLocationCoordinate2DMake(inc.lat, inc.lng))
                         setTitle("P${inc.priority} • ${inc.sequenceNumber}")
                         setSubtitle("${inc.responseType} — ${inc.address}")
                     }
+                    incidentAnnotations.add(pin)
                     mapView.addAnnotation(pin)
                 }
                 lastRenderedIncidents = incidents
