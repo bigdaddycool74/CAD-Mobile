@@ -15,6 +15,10 @@ actual object PlatformLocationService {
         onResult(resolveSimulatorAddress(address))
     }
 
+    actual fun reverseGeocode(lat: Double, lng: Double, onResult: (String?) -> Unit) {
+        onResult("1420 Boul. de la Concorde E, Laval, QC")
+    }
+
     actual fun searchAddressSuggestions(query: String, onResults: (List<AddressSuggestion>) -> Unit) {
         val q = query.trim().lowercase()
         if (q.length < 2) {

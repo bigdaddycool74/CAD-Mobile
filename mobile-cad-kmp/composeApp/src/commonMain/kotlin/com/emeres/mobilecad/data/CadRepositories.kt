@@ -8,6 +8,9 @@ import com.emeres.mobilecad.model.ChatThread
 import com.emeres.mobilecad.model.DeliveryReceiptStatus
 import com.emeres.mobilecad.model.UnitReadReceipt
 import com.emeres.mobilecad.model.MsiQueryResult
+import com.emeres.mobilecad.model.PremiseCaution
+import com.emeres.mobilecad.model.PremiseCautionSeverity
+import com.emeres.mobilecad.model.PriorCallHistoryEntry
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.ResponseNote
@@ -32,7 +35,13 @@ interface CadBusRepository {
     fun disconnect()
     fun updateUnitStatus(unitId: String, status: ResourceStatus)
     fun assignIncidentAsActive(sequenceNumber: String)
-    fun addIncidentNote(sequenceNumber: String, author: String, text: String, attachmentName: String? = null)
+    fun addIncidentNote(
+        sequenceNumber: String,
+        author: String,
+        text: String,
+        attachmentName: String? = null,
+        entryKind: String = "FIELD_NOTE"
+    )
     fun toggleTask(sequenceNumber: String, taskId: String)
     fun finalizeIncident(sequenceNumber: String, codes: List<String>)
     fun createSiaIncident(address: String, type: String, priority: Int, unitId: String): ResponseIncident
@@ -173,21 +182,23 @@ class MockCadBusRepository : CadBusRepository {
         sequenceNumber: String,
         author: String,
         text: String,
-        attachmentName: String?
+        attachmentName: String?,
+        entryKind: String
     ) {
         if (text.isBlank() && attachmentName == null) return
         val newNote = ResponseNote(
             id = "N-${(1000..9999).random()}",
-            timestamp = "Just now",
+            timestamp = "Now",
             author = author,
             workstation = "MOBILE-CAD",
             text = text.trim(),
-            attachmentName = attachmentName
+            attachmentName = attachmentName,
+            entryKind = entryKind
         )
         _incidents.update { list ->
             list.map { inc ->
                 if (inc.sequenceNumber == sequenceNumber) {
-                    inc.copy(notes = listOf(newNote) + inc.notes)
+                    inc.copy(notes = inc.notes + newNote)
                 } else inc
             }
         }
@@ -514,9 +525,10 @@ class MockCadBusRepository : CadBusRepository {
             lng = -73.5842,
             dispatchedResources = listOf("(A)AMB1", "(S)AMB7", "(A)POL12"),
             notes = listOf(
-                ResponseNote("N1", "11:05:12", "CTI1 (JS)", "CADL1", "Caller reports 2-vehicle collision, 1 conscious patient with neck pain."),
-                ResponseNote("N2", "11:05:45", "System", "CADL1", "RESOURCE AMB1 HAS ACKNOWLEDGED DISPATCH"),
-                ResponseNote("N3", "11:06:10", "AMB1", "MOBILE1", "Approaching Laurier E, heavy traffic near Christophe-Colomb.", "scene_front.jpg")
+                ResponseNote("N1", "11:02", "CTI1 Dispatch", "CADL1", "911 caller reports 2-vehicle collision, airbags deployed, 1 conscious patient with neck pain.", entryKind = "DISPATCH"),
+                ResponseNote("N2", "11:04", "AMB1 Status", "MOBILE1", "Unit En Route (ETA 4 min)", entryKind = "STATUS"),
+                ResponseNote("N3", "11:05", "CTI1 Dispatch", "CADL1", "PD unit CAR10 dispatched for traffic control.", entryKind = "DISPATCH"),
+                ResponseNote("N4", "11:06", "AMB1 Field Note", "MOBILE1", "Approaching Laurier E intersection, heavy smoke visible.", "scene_front.jpg", entryKind = "FIELD_NOTE")
             ),
             tasks = listOf(
                 ResponseTask("T1", "Secure scene & assess C-spine", true),
@@ -538,6 +550,15 @@ class MockCadBusRepository : CadBusRepository {
                 "Patient Refused Transport",
                 "Call Cancelled Before Arrival",
                 "Patient Not Located"
+            ),
+            premiseCautions = listOf(
+                PremiseCaution("WEAPONS / PRIOR VIOLENCE", PremiseCautionSeverity.HIGH_RISK),
+                PremiseCaution("KNOX BOX #4812 • OXYGEN ON SITE", PremiseCautionSeverity.OPERATIONAL)
+            ),
+            priorHistory = listOf(
+                PriorCallHistoryEntry("2026-04-18", "Disturbance / Weapons", "SPVM Secured Scene — Arrest"),
+                PriorCallHistoryEntry("2026-02-09", "Respiratory Distress", "Transported to Hôpital Notre-Dame"),
+                PriorCallHistoryEntry("2025-11-22", "Fire Alarm Activation", "False Alarm — Cooking Smoke")
             )
         ),
         ResponseIncident(
@@ -559,7 +580,7 @@ class MockCadBusRepository : CadBusRepository {
             lng = -73.6593,
             dispatchedResources = listOf("(S)AMB1"),
             notes = listOf(
-                ResponseNote("N4", "11:29:30", "CTI1", "CADL1", "62yo male experiencing chest tightness, lobby entrance.")
+                ResponseNote("N4B", "11:29", "CTI1 Dispatch", "CADL1", "62yo male experiencing chest tightness, lobby entrance.", entryKind = "DISPATCH")
             ),
             tasks = listOf(
                 ResponseTask("T4", "12-lead ECG on arrival", false)
@@ -575,6 +596,14 @@ class MockCadBusRepository : CadBusRepository {
                 "Transported to Hospital",
                 "Patient Refused Care",
                 "Refused Transport"
+            ),
+            premiseCautions = listOf(
+                PremiseCaution("AGGRESSIVE DOG", PremiseCautionSeverity.HIGH_RISK),
+                PremiseCaution("STAIRWELL CODE 4410", PremiseCautionSeverity.OPERATIONAL)
+            ),
+            priorHistory = listOf(
+                PriorCallHistoryEntry("2026-03-14", "Cardiac Chest Pain", "Transported — JGH Cardiology"),
+                PriorCallHistoryEntry("2026-01-03", "Lift Assist", "No Transport — Refused Care")
             )
         ),
         ResponseIncident(

@@ -92,13 +92,33 @@ enum class ResponseFilter {
 }
 
 @Serializable
+enum class PremiseCautionSeverity {
+    HIGH_RISK,
+    OPERATIONAL
+}
+
+@Serializable
+data class PremiseCaution(
+    val label: String,
+    val severity: PremiseCautionSeverity = PremiseCautionSeverity.HIGH_RISK
+)
+
+@Serializable
+data class PriorCallHistoryEntry(
+    val date: String,
+    val callType: String,
+    val disposition: String
+)
+
+@Serializable
 data class ResponseNote(
     val id: String,
     val timestamp: String,
     val author: String,
     val workstation: String,
     val text: String,
-    val attachmentName: String? = null
+    val attachmentName: String? = null,
+    val entryKind: String = "FIELD_NOTE" // "DISPATCH", "STATUS", "FIELD_NOTE"
 )
 
 @Serializable
@@ -159,7 +179,9 @@ data class ResponseIncident(
     val persons: List<AffectedPerson>,
     val vehicles: List<AffectedVehicle>,
     val callers: List<CallerInfo>,
-    val availableFinalizationCodes: List<String>
+    val availableFinalizationCodes: List<String>,
+    val premiseCautions: List<PremiseCaution> = emptyList(),
+    val priorHistory: List<PriorCallHistoryEntry> = emptyList()
 )
 
 @Serializable

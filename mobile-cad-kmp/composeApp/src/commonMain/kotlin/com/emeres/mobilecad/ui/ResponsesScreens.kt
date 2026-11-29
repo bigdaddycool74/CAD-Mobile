@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -31,45 +33,69 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.model.PremiseCautionSeverity
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.ResponseDetailTab
 import com.emeres.mobilecad.model.ResponseFilter
 import com.emeres.mobilecad.model.ResponseIncident
+import com.emeres.mobilecad.model.ResponseNote
+import com.emeres.mobilecad.platform.PlatformChatAudio
+import com.emeres.mobilecad.platform.PlatformLocationService
 import com.emeres.mobilecad.theme.LocalCadPalette
 
 private fun formatElapsed(totalSeconds: Int): String {
@@ -90,19 +116,23 @@ private fun nextStatusFor(current: ResourceStatus): ResourceStatus = when (curre
     ResourceStatus.OUT_OF_SERVICE -> ResourceStatus.AVAILABLE
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ResponsesListScreen(
     strings: CadStrings,
     incidents: List<ResponseIncident>,
     selectedFilter: ResponseFilter,
     elapsedTickerSeconds: Int,
+    unitLat: Double = 45.5580,
+    unitLng: Double = -73.6880,
     onSelectFilter: (ResponseFilter) -> Unit,
     onSelectIncident: (String) -> Unit,
     onAssignIncident: (String) -> Unit,
-    onNavigateMap: (ResponseIncident) -> Unit
+    onNavigateMap: (ResponseIncident) -> Unit,
+    onCreateOnViewCall: (address: String, callType: String, observation: String, lat: Double?, lng: Double?) -> Unit = { _, _, _, _, _ -> }
 ) {
     val palette = LocalCadPalette.current
+    var showOnViewSheet by remember { mutableStateOf(false) }
     val filtered = remember(incidents, selectedFilter) {
         when (selectedFilter) {
             ResponseFilter.MY_RESPONSES -> incidents.filter { it.isAssignedToMe }
@@ -117,25 +147,97 @@ fun ResponsesListScreen(
             .background(palette.background)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        // Filter Chips + Prominent "+ Self-Initiate" On-View Button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            FilterChip(
-                selected = selectedFilter == ResponseFilter.MY_RESPONSES,
-                onClick = { onSelectFilter(ResponseFilter.MY_RESPONSES) },
-                label = { Text("${strings.filterMyResponses} (${incidents.count { it.isAssignedToMe }})") }
-            )
-            FilterChip(
-                selected = selectedFilter == ResponseFilter.WAITING,
-                onClick = { onSelectFilter(ResponseFilter.WAITING) },
-                label = { Text(strings.filterWaiting) }
-            )
-            FilterChip(
-                selected = selectedFilter == ResponseFilter.ALL,
-                onClick = { onSelectFilter(ResponseFilter.ALL) },
-                label = { Text("${strings.filterAll} (${incidents.size})") }
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    color = if (selectedFilter == ResponseFilter.MY_RESPONSES) palette.primaryAccent.copy(alpha = 0.22f) else palette.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, if (selectedFilter == ResponseFilter.MY_RESPONSES) palette.primaryAccent else palette.surfaceBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelectFilter(ResponseFilter.MY_RESPONSES) }
+                ) {
+                    Text(
+                        text = "My (${incidents.count { it.isAssignedToMe }})",
+                        color = if (selectedFilter == ResponseFilter.MY_RESPONSES) Color.White else palette.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+                Surface(
+                    color = if (selectedFilter == ResponseFilter.WAITING) palette.primaryAccent.copy(alpha = 0.22f) else palette.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, if (selectedFilter == ResponseFilter.WAITING) palette.primaryAccent else palette.surfaceBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelectFilter(ResponseFilter.WAITING) }
+                ) {
+                    Text(
+                        text = strings.filterWaiting,
+                        color = if (selectedFilter == ResponseFilter.WAITING) Color.White else palette.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+                Surface(
+                    color = if (selectedFilter == ResponseFilter.ALL) palette.primaryAccent.copy(alpha = 0.22f) else palette.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, if (selectedFilter == ResponseFilter.ALL) palette.primaryAccent else palette.surfaceBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelectFilter(ResponseFilter.ALL) }
+                ) {
+                    Text(
+                        text = "All (${incidents.size})",
+                        color = if (selectedFilter == ResponseFilter.ALL) Color.White else palette.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(6.dp))
+
+            // Prominent + Self-Initiate (On-View) Action Pill
+            Surface(
+                color = Color(0xFF2563EB),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { showOnViewSheet = true }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Self-Initiate Call",
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "Self-Initiate",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(8.dp))
@@ -235,6 +337,35 @@ fun ResponsesListScreen(
                                             )
                                         }
                                     }
+                                    if (inc.premiseCautions.isNotEmpty()) {
+                                        Spacer(Modifier.width(5.dp))
+                                        val hasHighRisk = inc.premiseCautions.any { it.severity == PremiseCautionSeverity.HIGH_RISK }
+                                        val cautionColor = if (hasHighRisk) Color(0xFFEF4444) else Color(0xFFF59E0B)
+                                        Surface(
+                                            color = cautionColor.copy(alpha = 0.20f),
+                                            shape = RoundedCornerShape(5.dp),
+                                            border = BorderStroke(1.dp, cautionColor.copy(alpha = 0.75f))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Warning,
+                                                    contentDescription = "Premise cautions",
+                                                    tint = cautionColor,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Text(
+                                                    text = "${inc.premiseCautions.size}",
+                                                    color = cautionColor,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -309,6 +440,331 @@ fun ResponsesListScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showOnViewSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showOnViewSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFF0E1525)
+        ) {
+            SelfInitiateOnViewSheet(
+                fallbackLat = unitLat,
+                fallbackLng = unitLng,
+                onDismiss = { showOnViewSheet = false },
+                onCreate = { addr, callType, obs, lat, lng ->
+                    showOnViewSheet = false
+                    onCreateOnViewCall(addr, callType, obs, lat, lng)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelfInitiateOnViewSheet(
+    fallbackLat: Double,
+    fallbackLng: Double,
+    onDismiss: () -> Unit,
+    onCreate: (address: String, callType: String, observation: String, lat: Double?, lng: Double?) -> Unit
+) {
+    val palette = LocalCadPalette.current
+    var resolvedAddress by remember { mutableStateOf("Locating civic address...") }
+    var isEditingAddress by remember { mutableStateOf(false) }
+    var accuracyMeters by remember { mutableFloatStateOf(4f) }
+    var lockedLat by remember { mutableStateOf<Double?>(fallbackLat) }
+    var lockedLng by remember { mutableStateOf<Double?>(fallbackLng) }
+    var gpsLocked by remember { mutableStateOf(false) }
+    var selectedType by remember { mutableStateOf("Traffic Stop") }
+    var observation by remember { mutableStateOf("") }
+
+    fun refreshGpsAddress() {
+        gpsLocked = false
+        resolvedAddress = "Locating civic address..."
+        PlatformLocationService.requestSingleDeviceLocation { reading ->
+            val lat = reading?.lat ?: fallbackLat
+            val lng = reading?.lng ?: fallbackLng
+            lockedLat = lat
+            lockedLng = lng
+            accuracyMeters = (reading?.accuracyMeters ?: 4f).coerceIn(1f, 99f)
+            PlatformLocationService.reverseGeocode(lat, lng) { civic ->
+                resolvedAddress = civic?.takeIf { it.isNotBlank() } ?: "1420 Boul. de la Concorde E, Laval, QC"
+                gpsLocked = true
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshGpsAddress()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Header Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Self-Initiate Call (On-View)",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp
+            )
+            Surface(
+                color = Color(0xFF1E293B),
+                shape = CircleShape,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDismiss)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
+        // Green-Tinted Reverse-Geocoded GPS Address Card
+        Surface(
+            color = Color(0xFF0E231D),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF22C55E).copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Place,
+                            contentDescription = "GPS",
+                            tint = Color(0xFF4ADE80),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { isEditingAddress = !isEditingAddress }
+                    ) {
+                        Text(
+                            text = resolvedAddress,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (gpsLocked) "GPS Locked • ±${accuracyMeters.toInt()}m • Tap to edit" else "Acquiring GPS civic address...",
+                            color = Color(0xFF86EFAC),
+                            fontSize = 11.sp
+                        )
+                    }
+                    Surface(
+                        color = Color(0xFF1E293B),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { refreshGpsAddress() }
+                    ) {
+                        Text(
+                            text = "Refresh GPS",
+                            color = Color(0xFF60A5FA),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+                if (isEditingAddress) {
+                    OutlinedTextField(
+                        value = resolvedAddress,
+                        onValueChange = {
+                            resolvedAddress = it
+                            lockedLat = null
+                            lockedLng = null
+                        },
+                        placeholder = { Text("Enter civic address...", fontSize = 13.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        // CALL TYPE 2x2 Grid
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "CALL TYPE",
+                color = Color(0xFF94A3B8),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OnViewCallTypeTile(
+                    label = "Traffic Stop",
+                    icon = Icons.Rounded.Shield,
+                    iconTint = Color(0xFF93C5FD),
+                    selected = selectedType == "Traffic Stop",
+                    modifier = Modifier.weight(1f),
+                    onClick = { selectedType = "Traffic Stop" }
+                )
+                OnViewCallTypeTile(
+                    label = "Medical Assist",
+                    icon = Icons.Rounded.Favorite,
+                    iconTint = Color(0xFFEF4444),
+                    selected = selectedType == "Medical Assist",
+                    modifier = Modifier.weight(1f),
+                    onClick = { selectedType = "Medical Assist" }
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OnViewCallTypeTile(
+                    label = "Suspicious Vehicle",
+                    icon = Icons.Rounded.DirectionsCar,
+                    iconTint = Color(0xFFCBD5E1),
+                    selected = selectedType == "Suspicious Vehicle",
+                    modifier = Modifier.weight(1f),
+                    onClick = { selectedType = "Suspicious Vehicle" }
+                )
+                OnViewCallTypeTile(
+                    label = "Road Hazard",
+                    icon = Icons.Rounded.Warning,
+                    iconTint = Color(0xFFF59E0B),
+                    selected = selectedType == "Road Hazard",
+                    modifier = Modifier.weight(1f),
+                    onClick = { selectedType = "Road Hazard" }
+                )
+            }
+        }
+
+        // INITIAL OBSERVATION
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "INITIAL OBSERVATION",
+                color = Color(0xFF94A3B8),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp
+            )
+            OutlinedTextField(
+                value = observation,
+                onValueChange = { observation = it },
+                placeholder = { Text("Plate / Initial Observation...", fontSize = 13.sp) },
+                minLines = 2,
+                maxLines = 4,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Primary CTA Button
+        Button(
+            onClick = {
+                val finalAddr = if (resolvedAddress.startsWith("Locating")) {
+                    "1420 Boul. de la Concorde E, Laval, QC"
+                } else {
+                    resolvedAddress
+                }
+                onCreate(finalAddr, selectedType, observation, lockedLat, lockedLng)
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Warning,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Create Call & Set ON SCENE",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnViewCallTypeTile(
+    label: String,
+    icon: ImageVector,
+    iconTint: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (selected) Color(0xFF2563EB) else Color(0xFF161F30),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, if (selected) Color(0xFF60A5FA) else Color(0xFF2B384F)),
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) Color.White else iconTint,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = label,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Selected",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }
@@ -494,7 +950,7 @@ fun ResponseDetailsScreen(
         // Tab Content (instantaneous in-memory switch)
         Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
             when (selectedTab) {
-                ResponseDetailTab.DETAILS -> DetailsTab(strings, incident)
+                ResponseDetailTab.DETAILS -> DetailsTab(strings, incident, onAddNote)
                 ResponseDetailTab.NOTES -> NotesTab(strings, incident, onAddNote)
                 ResponseDetailTab.UNITS_TASKS -> UnitsTasksTab(strings, incident, onToggleTask)
                 ResponseDetailTab.INVOLVED -> InvolvedTab(strings, incident)
@@ -505,25 +961,419 @@ fun ResponseDetailsScreen(
 }
 
 @Composable
-private fun DetailsTab(strings: CadStrings, incident: ResponseIncident) {
+private fun DetailsTab(
+    strings: CadStrings,
+    incident: ResponseIncident,
+    onAddNote: (String, String, String?) -> Unit
+) {
+    val palette = LocalCadPalette.current
+    var priorHistoryExpanded by remember(incident.sequenceNumber) { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        DetailFieldCard(strings.address, "${incident.address}\n(${incident.crossStreet})")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DetailFieldCard(strings.priority, "P${incident.priority}", Modifier.weight(1f))
-            DetailFieldCard(strings.alarmLevel, "${incident.alarmLevel}", Modifier.weight(1f))
+        // Prominent Incident Address & Units Card (matching Incident Detail mockup)
+        Surface(
+            color = palette.surface,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, palette.surfaceBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "P${incident.priority}",
+                        color = when (incident.priority) {
+                            1 -> Color(0xFF2DD4BF)
+                            2 -> Color(0xFFF59E0B)
+                            else -> Color(0xFF38BDF8)
+                        },
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 17.sp
+                    )
+                    Text(
+                        text = "•  ${incident.responseType}",
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Place,
+                        contentDescription = null,
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = incident.address,
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+                Text(
+                    text = "${incident.crossStreet}  •  Units: ${incident.dispatchedResources.joinToString(", ")}",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp
+                )
+            }
         }
-        DetailFieldCard(strings.status, incident.status)
-        DetailFieldCard(strings.dispatchedResources, incident.dispatchedResources.joinToString("  •  "))
+
+        // Premise Caution & Hazard Badges (High-Risk Crimson + Operational Amber)
+        if (incident.premiseCautions.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                incident.premiseCautions.forEach { caution ->
+                    val isHighRisk = caution.severity == PremiseCautionSeverity.HIGH_RISK
+                    val bg = if (isHighRisk) Color(0xFF7F1D1D) else Color(0xFF6B3E09)
+                    val border = if (isHighRisk) Color(0xFFEF4444) else Color(0xFFF59E0B)
+                    val iconTint = if (isHighRisk) Color.White else Color(0xFFFCD34D)
+                    val textColor = if (isHighRisk) Color.White else Color(0xFFFDE68A)
+                    Surface(
+                        color = bg,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Warning,
+                                contentDescription = "Caution",
+                                tint = iconTint,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = caution.label,
+                                color = textColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.4.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Expandable Prior History (X Calls) Pill
+        if (incident.priorHistory.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    color = palette.surface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { priorHistoryExpanded = !priorHistoryExpanded }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Prior History (${incident.priorHistory.size} Calls)",
+                            color = palette.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Icon(
+                            imageVector = if (priorHistoryExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                if (priorHistoryExpanded) {
+                    Surface(
+                        color = palette.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            incident.priorHistory.forEachIndexed { idx, entry ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = entry.callType,
+                                            color = palette.textPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = entry.date,
+                                            color = palette.primaryAccent,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Text(
+                                        text = entry.disposition,
+                                        color = palette.textSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                if (idx < incident.priorHistory.lastIndex) {
+                                    HorizontalDivider(color = palette.surfaceBorder.copy(alpha = 0.6f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Unified Live CAD Narrative & Field Notes Timeline right on Incident Detail
+        CadNarrativeTimelineCard(
+            incident = incident,
+            onAddNote = onAddNote
+        )
+
+        // Additional Incident Metadata Cards
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DetailFieldCard(strings.status, incident.status, Modifier.weight(1.3f))
+            DetailFieldCard(strings.alarmLevel, "Alarm ${incident.alarmLevel}", Modifier.weight(0.7f))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DetailFieldCard(strings.origin, incident.origin, Modifier.weight(1f))
             DetailFieldCard(strings.dispatchGroup, incident.dispatchGroup, Modifier.weight(1f))
         }
         DetailFieldCard(strings.agency, incident.agency)
+    }
+}
+
+@Composable
+private fun CadNarrativeTimelineCard(
+    incident: ResponseIncident,
+    onAddNote: (String, String, String?) -> Unit
+) {
+    val palette = LocalCadPalette.current
+    var noteDraft by remember(incident.sequenceNumber) { mutableStateOf("") }
+    var isDictating by remember(incident.sequenceNumber) { mutableStateOf(false) }
+
+    DisposableEffect(incident.sequenceNumber) {
+        onDispose {
+            if (isDictating) PlatformChatAudio.stopDictation()
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "CAD NARRATIVE & TIMELINE",
+            color = palette.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp
+        )
+
+        Surface(
+            color = palette.surface,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, palette.surfaceBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                incident.notes.forEachIndexed { idx, note ->
+                    val badgeColor = when (note.entryKind) {
+                        "STATUS" -> Color(0xFF4ADE80)
+                        "FIELD_NOTE" -> Color(0xFF38BDF8)
+                        else -> Color(0xFFCBD5E1)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Left vertical timeline rail
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.width(12.dp).fillMaxHeight()
+                        ) {
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(badgeColor.copy(alpha = 0.85f))
+                            )
+                            if (idx < incident.notes.lastIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.5.dp)
+                                        .weight(1f)
+                                        .background(palette.surfaceBorder)
+                                )
+                            }
+                        }
+
+                        // Timestamp + Source Badge + Message Body
+                        Column(modifier = Modifier.weight(1f).padding(bottom = 4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = note.timestamp,
+                                    color = palette.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "[${note.author}]",
+                                    color = badgeColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = note.text,
+                                color = palette.textPrimary,
+                                fontSize = 13.sp
+                            )
+                            if (note.attachmentName != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Surface(
+                                    color = palette.background,
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(1.dp, palette.surfaceBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = palette.secondaryAccent, modifier = Modifier.size(13.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(note.attachmentName, color = palette.secondaryAccent, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = palette.surfaceBorder.copy(alpha = 0.65f))
+
+                // Compact Dark Input Bar ("Add field note or dictate...") + Mic + Send
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = palette.background,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (isDictating) Color(0xFF38BDF8) else palette.surfaceBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (noteDraft.isEmpty()) {
+                                    Text(
+                                        text = if (isDictating) "Listening..." else "Add field note or dictate...",
+                                        color = if (isDictating) Color(0xFF38BDF8) else palette.textSecondary,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = noteDraft,
+                                    onValueChange = { noteDraft = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
+                                    cursorBrush = SolidColor(palette.primaryAccent),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = "Dictate field note",
+                                tint = if (isDictating) Color(0xFF38BDF8) else palette.textSecondary,
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (isDictating) {
+                                            PlatformChatAudio.stopDictation()
+                                            isDictating = false
+                                        } else {
+                                            isDictating = true
+                                            PlatformChatAudio.startDictation(
+                                                onPartialResult = { partial ->
+                                                    if (partial.isNotBlank()) noteDraft = partial
+                                                },
+                                                onFinalResult = { finalText ->
+                                                    if (finalText.isNotBlank()) noteDraft = finalText
+                                                    isDictating = false
+                                                },
+                                                onError = { isDictating = false }
+                                            )
+                                        }
+                                    }
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = if (noteDraft.isNotBlank()) Color(0xFF0EA5E9) else palette.background,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, if (noteDraft.isNotBlank()) Color(0xFF38BDF8) else palette.surfaceBorder),
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = noteDraft.isNotBlank()) {
+                                if (isDictating) {
+                                    PlatformChatAudio.stopDictation()
+                                    isDictating = false
+                                }
+                                onAddNote(incident.sequenceNumber, noteDraft, null)
+                                noteDraft = ""
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                contentDescription = "Send field note",
+                                tint = if (noteDraft.isNotBlank()) Color.White else palette.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -550,117 +1400,16 @@ private fun NotesTab(
     incident: ResponseIncident,
     onAddNote: (String, String, String?) -> Unit
 ) {
-    val palette = LocalCadPalette.current
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    var noteDraft by remember(incident.sequenceNumber) { mutableStateOf("") }
-
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = palette.surface),
-            border = BorderStroke(1.dp, palette.surfaceBorder),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = noteDraft,
-                        onValueChange = { noteDraft = it },
-                        placeholder = { Text(strings.addNoteHint, fontSize = 13.sp) },
-                        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
-                            }
-                        ),
-                        modifier = Modifier.weight(1f),
-                        maxLines = 3
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (noteDraft.isNotBlank()) {
-                                onAddNote(incident.sequenceNumber, noteDraft, null)
-                                noteDraft = ""
-                            }
-                            focusManager.clearFocus()
-                            keyboardController?.hide()
-                        },
-                        modifier = Modifier.height(50.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = strings.send)
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        onAddNote(incident.sequenceNumber, "Photo captured on scene", "photo_${incident.notes.size + 1}.jpg")
-                    }) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.attachPhoto, fontSize = 12.sp)
-                    }
-                    OutlinedButton(onClick = {
-                        onAddNote(incident.sequenceNumber, "Voice memo recorded", "voice_${incident.notes.size + 1}.m4a")
-                    }) {
-                        Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.attachVoice, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(incident.notes, key = { it.id }) { note ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = palette.surface),
-                    border = BorderStroke(1.dp, palette.surfaceBorder),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(11.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "${note.author} • ${note.workstation}",
-                                color = palette.primaryAccent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            Text(note.timestamp, color = palette.textSecondary, fontSize = 11.sp)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(note.text, color = palette.textPrimary, fontSize = 13.sp)
-                        if (note.attachmentName != null) {
-                            Spacer(Modifier.height(6.dp))
-                            Surface(
-                                color = palette.surfaceElevated,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = palette.secondaryAccent, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(note.attachmentName, color = palette.secondaryAccent, fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        CadNarrativeTimelineCard(
+            incident = incident,
+            onAddNote = onAddNote
+        )
     }
 }
 

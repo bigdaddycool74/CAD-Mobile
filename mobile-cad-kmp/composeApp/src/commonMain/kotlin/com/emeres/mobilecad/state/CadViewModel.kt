@@ -377,8 +377,28 @@ class CadViewModel(
     }
 
     fun changeResourceStatus(status: ResourceStatus) {
-        cadBus.updateUnitStatus(_uiState.value.resourceId, status)
+        val unitId = _uiState.value.resourceId
+        cadBus.updateUnitStatus(unitId, status)
         _uiState.update { it.copy(unitStatus = status) }
+        val activeSeq = _uiState.value.selectedIncidentSeq ?: incidents.value.firstOrNull { it.isActive }?.sequenceNumber
+        if (activeSeq != null) {
+            val statusText = when (status) {
+                ResourceStatus.EN_ROUTE -> "Unit En Route"
+                ResourceStatus.ON_SCENE -> "Unit On Scene"
+                ResourceStatus.TRANSPORTING -> "Unit Transporting to Hospital"
+                ResourceStatus.AT_HOSPITAL -> "Unit At Hospital"
+                ResourceStatus.AVAILABLE -> "Unit Clear / Available"
+                ResourceStatus.DISPATCHED -> "Unit Dispatched"
+                ResourceStatus.OUT_OF_SERVICE -> "Unit Out of Service"
+            }
+            cadBus.addIncidentNote(
+                sequenceNumber = activeSeq,
+                author = "$unitId Status",
+                text = statusText,
+                attachmentName = null,
+                entryKind = "STATUS"
+            )
+        }
     }
 
     fun assignStackedIncident(seq: String) {
@@ -393,8 +413,58 @@ class CadViewModel(
     }
 
     fun addNote(seq: String, text: String, attachmentName: String? = null) {
-        val author = "${_uiState.value.resourceId}[${_uiState.value.username}]"
-        cadBus.addIncidentNote(seq, author, text, attachmentName)
+        val author = "${_uiState.value.resourceId} Field Note"
+        cadBus.addIncidentNote(seq, author, text, attachmentName, entryKind = "FIELD_NOTE")
+    }
+
+    fun createOnViewCall(
+        address: String,
+        callType: String,
+        observation: String,
+        lat: Double?,
+        lng: Double?
+    ) {
+        val cleanAddr = address.trim().ifEmpty { "Current GPS Location" }
+        val unitId = _uiState.value.resourceId
+        val priority = when (callType) {
+            "Medical Assist" -> 1
+            "Traffic Stop", "Suspicious Vehicle" -> 2
+            else -> 3
+        }
+        val created = cadBus.createSiaIncident(cleanAddr, callType, priority, unitId)
+        val targetLat = lat ?: avl.currentLat.value
+        val targetLng = lng ?: avl.currentLng.value
+        cadBus.updateIncidentCoordinates(created.sequenceNumber, targetLat, targetLng)
+        cadBus.addIncidentNote(
+            sequenceNumber = created.sequenceNumber,
+            author = "$unitId Status",
+            text = "Self-initiated On-View call • Unit set ON SCENE",
+            entryKind = "STATUS"
+        )
+        if (observation.isNotBlank()) {
+            cadBus.addIncidentNote(
+                sequenceNumber = created.sequenceNumber,
+                author = "$unitId Field Note",
+                text = observation.trim(),
+                entryKind = "FIELD_NOTE"
+            )
+        }
+        cadBus.updateUnitStatus(unitId, ResourceStatus.ON_SCENE)
+        selectIncident(created.sequenceNumber, openDetails = true, returnTo = CadScreen.RESPONSES)
+        _uiState.update {
+            it.copy(
+                unitStatus = ResourceStatus.ON_SCENE,
+                selectedDetailTab = ResponseDetailTab.DETAILS,
+                toastMessage = "On-View Call #${created.sequenceNumber} • ON SCENE"
+            )
+        }
+        if (lat == null || lng == null) {
+            PlatformLocationService.geocodeAddress(cleanAddr) { coords ->
+                if (coords != null) {
+                    cadBus.updateIncidentCoordinates(created.sequenceNumber, coords.first, coords.second)
+                }
+            }
+        }
     }
 
     fun toggleTask(seq: String, taskId: String) {

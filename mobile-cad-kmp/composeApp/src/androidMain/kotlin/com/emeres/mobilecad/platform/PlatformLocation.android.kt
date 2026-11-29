@@ -10,6 +10,10 @@ actual object PlatformLocationService {
         onResult(45.5285 to -73.5842)
     }
 
+    actual fun reverseGeocode(lat: Double, lng: Double, onResult: (String?) -> Unit) {
+        onResult("1420 Boul. de la Concorde E, Laval, QC")
+    }
+
     actual fun searchAddressSuggestions(query: String, onResults: (List<AddressSuggestion>) -> Unit) {
         onResults(emptyList())
     }

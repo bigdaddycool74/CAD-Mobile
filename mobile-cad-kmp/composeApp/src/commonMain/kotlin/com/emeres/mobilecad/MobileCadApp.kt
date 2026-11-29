@@ -270,10 +270,13 @@ fun MobileCadApp() {
                                 incidents = incidents,
                                 selectedFilter = state.selectedFilter,
                                 elapsedTickerSeconds = state.elapsedTickerSeconds,
+                                unitLat = unitLat,
+                                unitLng = unitLng,
                                 onSelectFilter = viewModel::selectFilter,
                                 onSelectIncident = { seq -> viewModel.selectIncident(seq, openDetails = true, returnTo = CadScreen.RESPONSES) },
                                 onAssignIncident = viewModel::assignStackedIncident,
-                                onNavigateMap = viewModel::startBestRouteFor
+                                onNavigateMap = viewModel::startBestRouteFor,
+                                onCreateOnViewCall = viewModel::createOnViewCall
                             )
 
                             CadScreen.RESPONSE_DETAILS -> ResponseDetailsScreen(

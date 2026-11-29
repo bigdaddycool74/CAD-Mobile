@@ -20,6 +20,7 @@ expect object PlatformLocationService {
     fun stopLiveUpdates()
     fun requestSingleDeviceLocation(onResult: (DeviceLocationReading?) -> Unit)
     fun geocodeAddress(address: String, onResult: (Pair<Double, Double>?) -> Unit)
+    fun reverseGeocode(lat: Double, lng: Double, onResult: (String?) -> Unit)
     fun searchAddressSuggestions(query: String, onResults: (List<AddressSuggestion>) -> Unit)
     fun setKeepScreenAwake(enabled: Boolean)
 }

@@ -140,6 +140,27 @@ actual object PlatformLocationService {
         }
     }
 
+    actual fun reverseGeocode(lat: Double, lng: Double, onResult: (String?) -> Unit) {
+        val location = CLLocation(latitude = lat, longitude = lng)
+        CLGeocoder().reverseGeocodeLocation(location) { placemarks, _ ->
+            dispatch_async(dispatch_get_main_queue()) {
+                val pm = placemarks?.firstOrNull() as? CLPlacemark
+                if (pm == null) {
+                    onResult(null)
+                    return@dispatch_async
+                }
+                val street = listOfNotNull(
+                    pm.subThoroughfare?.takeIf { it.isNotBlank() },
+                    pm.thoroughfare?.takeIf { it.isNotBlank() }
+                ).joinToString(" ").ifBlank { pm.name?.takeIf { it.isNotBlank() } }
+                val city = pm.locality?.takeIf { it.isNotBlank() }
+                val province = pm.administrativeArea?.takeIf { it.isNotBlank() }
+                val formatted = listOfNotNull(street, city, province).joinToString(", ")
+                onResult(formatted.ifBlank { null })
+            }
+        }
+    }
+
     actual fun searchAddressSuggestions(query: String, onResults: (List<AddressSuggestion>) -> Unit) {
         val trimmed = query.trim()
         if (trimmed.length < 2) {
