@@ -34,8 +34,15 @@
     <string>Mobile CAD uses the camera to capture and share tactical scene photos in dispatch chat.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Mobile CAD accesses your photo library so you can attach scene photos to dispatch chat.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Mobile CAD uses Face ID to quickly and securely unlock your cached responder shift session.</string>
     <key>UILaunchScreen</key>
-    <dict/>
+    <dict>
+        <key>UIColorName</key>
+        <string>LaunchBackground</string>
+        <key>UIImageName</key>
+        <string>emeres_logo_dark</string>
+    </dict>
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>

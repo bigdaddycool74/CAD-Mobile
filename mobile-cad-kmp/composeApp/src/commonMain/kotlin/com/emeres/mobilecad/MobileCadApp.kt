@@ -1,6 +1,10 @@
 package com.emeres.mobilecad
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -72,9 +76,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
@@ -109,6 +115,9 @@ import com.emeres.mobilecad.ui.SiaCreateResponseScreen
 import com.emeres.mobilecad.ui.SosAlertDialog
 import com.emeres.mobilecad.ui.TopResponderBar
 import com.emeres.mobilecad.ui.UnitsScreen
+import mobilecad_kmp.composeapp.generated.resources.Res
+import mobilecad_kmp.composeapp.generated.resources.emeres_logo_dark
+import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun App() = MobileCadApp()
@@ -132,6 +141,12 @@ fun MobileCadApp() {
     val activeIncident = incidents.firstOrNull { it.isActive }
     val selectedIncident = incidents.firstOrNull { it.sequenceNumber == state.selectedIncidentSeq } ?: activeIncident
     var showMoreSheet by remember { mutableStateOf(false) }
+    var showColdSplash by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(900L)
+        showColdSplash = false
+    }
 
     val systemDark = isSystemInDarkTheme()
     val effectiveNightMode = when (state.themePreference) {
@@ -162,6 +177,8 @@ fun MobileCadApp() {
                     language = state.language,
                     nightMode = effectiveNightMode,
                     serverConfig = state.serverConfig,
+                    cachedSession = state.cachedBiometricSession,
+                    biometricAvailable = state.biometricAvailable,
                     onToggleLanguage = viewModel::toggleLanguage,
                     onToggleNightMode = {
                         viewModel.setThemePreference(
@@ -169,6 +186,8 @@ fun MobileCadApp() {
                         )
                     },
                     onOpenSettings = { viewModel.openLoginSettingsModal(true) },
+                    onOpenServerConfig = { viewModel.openServerSettings(true) },
+                    onFaceIdLogin = viewModel::signInWithFaceId,
                     onLogin = viewModel::login
                 )
             } else {
@@ -649,6 +668,51 @@ fun MobileCadApp() {
                                 .clickable { viewModel.clearToast() }
                         )
                     }
+                }
+            }
+
+            // Branded Emeres Cold-Launch Splash Overlay (~0.9s crossfade into Sign-In)
+            AnimatedVisibility(
+                visible = showColdSplash,
+                exit = fadeOut(animationSpec = tween(durationMillis = 360))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0B0F19))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(300.dp)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFF0EA5E9).copy(alpha = 0.22f),
+                                        Color(0xFF1D4ED8).copy(alpha = 0.08f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                    Image(
+                        painter = painterResource(Res.drawable.emeres_logo_dark),
+                        contentDescription = "Emeres",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .height(38.dp)
+                            .widthIn(max = 240.dp)
+                    )
+                    Text(
+                        text = "Public Safety & Emergency Response",
+                        color = Color(0xFF64748B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 36.dp)
+                    )
                 }
             }
         }

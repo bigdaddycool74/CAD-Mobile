@@ -4,7 +4,23 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class PlatformLine(val displayName: String) {
+    STRATA("Strata"),
+    CIRRUS("Cirrus")
+}
+
+@Serializable
+data class CachedBiometricSession(
+    val username: String,
+    val password: String,
+    val role: String,
+    val resourceId: String,
+    val vehicleId: String
+)
+
+@Serializable
 data class ServerConfig(
+    val platformLine: PlatformLine = PlatformLine.STRATA,
     val rabbitHost: String = "10.250.2.33",
     val rabbitPort: Int = 5671,
     val exchange: String = "MOBILESERVER",

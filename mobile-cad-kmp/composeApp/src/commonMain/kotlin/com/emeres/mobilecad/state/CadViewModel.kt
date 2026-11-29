@@ -8,6 +8,7 @@ import com.emeres.mobilecad.data.MockCadBusRepository
 import com.emeres.mobilecad.data.MockGisRepository
 import com.emeres.mobilecad.data.defaultSosAlert
 import com.emeres.mobilecad.i18n.AppLanguage
+import com.emeres.mobilecad.model.CachedBiometricSession
 import com.emeres.mobilecad.model.CadScreen
 import com.emeres.mobilecad.model.DeliveryReceiptStatus
 import com.emeres.mobilecad.model.DroppedMapPin
@@ -18,6 +19,7 @@ import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.MsiQueryResult
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.OfflineSyncActionType
+import com.emeres.mobilecad.model.PlatformLine
 import com.emeres.mobilecad.model.QueuedCadEvent
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.ResponseDetailTab
@@ -32,6 +34,7 @@ import com.emeres.mobilecad.model.ThemePreference
 import com.emeres.mobilecad.model.UnitReadReceipt
 import com.emeres.mobilecad.model.VoiceGuidanceMode
 import com.emeres.mobilecad.platform.AppStorage
+import com.emeres.mobilecad.platform.PlatformBiometricAuth
 import com.emeres.mobilecad.platform.PlatformChatAudio
 import com.emeres.mobilecad.platform.PlatformLocationService
 import com.emeres.mobilecad.platform.PlatformVoiceGuidance
@@ -72,6 +75,8 @@ data class CadUiState(
     val unitHeadingDegrees: Float = 0f,
     val liveAccuracyMeters: Float? = null,
     val serverConfig: ServerConfig = ServerConfig(),
+    val cachedBiometricSession: CachedBiometricSession? = null,
+    val biometricAvailable: Boolean = PlatformBiometricAuth.isBiometricAvailable(),
     val showServerSettings: Boolean = false,
     val showLoginSettingsModal: Boolean = false,
     val showConfirmSendSos: Boolean = false,
@@ -171,6 +176,9 @@ class CadViewModel(
         val savedServer = AppStorage.getString("pref_server_config")?.let {
             runCatching { json.decodeFromString<ServerConfig>(it) }.getOrNull()
         } ?: ServerConfig()
+        val savedSession = AppStorage.getString("cached_biometric_session")?.let {
+            runCatching { json.decodeFromString<CachedBiometricSession>(it) }.getOrNull()
+        }
         val landing = if (savedHomeMode == HomeMode.MAP_CENTRIC) CadScreen.MAP else CadScreen.RESPONSES
         return CadUiState(
             themePreference = savedTheme,
@@ -183,7 +191,9 @@ class CadViewModel(
             simulatedAddress = savedSimulatedAddress,
             voiceGuidanceMode = savedVoiceMode,
             currentScreen = landing,
-            serverConfig = savedServer
+            serverConfig = savedServer,
+            cachedBiometricSession = savedSession,
+            biometricAvailable = PlatformBiometricAuth.isBiometricAvailable()
         )
     }
 
@@ -476,6 +486,29 @@ class CadViewModel(
         }
     }
 
+    fun signInWithFaceId() {
+        val session = _uiState.value.cachedBiometricSession
+        if (session == null) {
+            _uiState.update { it.copy(toastMessage = "Sign in with password once to enable Face ID") }
+            return
+        }
+        PlatformBiometricAuth.authenticate(
+            reason = "Unlock ${session.resourceId} (${session.username}) responder shift"
+        ) { success, errorMsg ->
+            if (success) {
+                login(
+                    username = session.username,
+                    password = session.password,
+                    role = session.role,
+                    resourceId = session.resourceId,
+                    vehicleId = session.vehicleId
+                )
+            } else if (!errorMsg.isNullOrBlank()) {
+                _uiState.update { it.copy(toastMessage = errorMsg) }
+            }
+        }
+    }
+
     fun login(username: String, password: String, role: String, resourceId: String, vehicleId: String) {
         if (username.isBlank() || resourceId.isBlank()) {
             _uiState.update { it.copy(toastMessage = "Username & Resource ID required") }
@@ -483,23 +516,35 @@ class CadViewModel(
         }
         val cleanUnit = resourceId.trim().uppercase()
         val cleanUser = username.trim()
-        cadBus.connectAndHandshake(_uiState.value.serverConfig, cleanUnit, cleanUser, role)
+        val cleanRole = role.ifBlank { "Mobile CCS" }
+        val cleanVehicle = vehicleId.trim()
+        val newSession = CachedBiometricSession(
+            username = cleanUser,
+            password = password,
+            role = cleanRole,
+            resourceId = cleanUnit,
+            vehicleId = cleanVehicle
+        )
+        runCatching { AppStorage.putString("cached_biometric_session", json.encodeToString(newSession)) }
+        cadBus.connectAndHandshake(_uiState.value.serverConfig, cleanUnit, cleanUser, cleanRole)
         val loginTs = currentShiftTimeLabel()
         _uiState.update {
             val landing = if (it.homeMode == HomeMode.MAP_CENTRIC) CadScreen.MAP else CadScreen.RESPONSES
             val updatedLog = defaultShiftLogEntries(cleanUnit) + ShiftLogEntry(
                 id = "SL-LOGIN-${it.elapsedTickerSeconds}",
                 timestamp = loginTs,
+                epochMillis = currentEpochMillis(),
                 title = "Unit $cleanUnit Signed In ($cleanUser)",
-                subtitle = "${role.ifBlank { "Mobile CCS" }} • CAD Session Active",
+                subtitle = "$cleanRole • CAD Session Active",
                 kind = ShiftLogKind.LOGIN
             )
             it.copy(
                 isLoggedIn = true,
                 username = cleanUser,
-                role = role.ifBlank { "Mobile CCS" },
+                role = cleanRole,
                 resourceId = cleanUnit,
-                vehicleId = vehicleId.trim(),
+                vehicleId = cleanVehicle,
+                cachedBiometricSession = newSession,
                 layerConfig = TacticalLayerConfig.defaultForDiscipline(it.vehicleAgency.name),
                 shiftLogEntries = updatedLog,
                 currentScreen = landing,
