@@ -198,20 +198,20 @@ actual fun PlatformMapView(
         return view
     }
 
-    fun resolveSosSymbol(unitCallsign: String): String {
+    fun resolveSosVehicleAsset(unitCallsign: String): String {
         val u = unitCallsign.trim().uppercase()
         return when {
-            u.startsWith("AMB") || u.startsWith("MED") -> "cross.fill"
-            u.startsWith("CAR") || u.startsWith("PD") || u.startsWith("POL") -> "shield.fill"
-            u.startsWith("ENG") || u.startsWith("LAD") || u.startsWith("FIRE") || u.startsWith("POMP") || u.startsWith("CHEF") -> "flame.fill"
-            else -> "exclamationmark.triangle.fill"
+            u.startsWith("AMB") || u.startsWith("MED") -> "marker_ambulance"
+            u.startsWith("CAR") || u.startsWith("PD") || u.startsWith("POL") -> "marker_police"
+            u.startsWith("ENG") || u.startsWith("LAD") || u.startsWith("FIRE") || u.startsWith("POMP") || u.startsWith("CHEF") -> "marker_fire"
+            else -> "marker_ambulance"
         }
     }
 
     fun buildSosBeaconAnnotationView(annotation: MKAnnotationProtocol, unitCallsign: String): MKAnnotationView {
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = null).apply {
             canShowCallout = false
-            setFrame(CGRectMake(0.0, 0.0, 124.0, 92.0))
+            setFrame(CGRectMake(0.0, 0.0, 124.0, 96.0))
             setCenterOffset(CGPointMake(0.0, -8.0))
             backgroundColor = UIColor.clearColor
             displayPriority = MKFeatureDisplayPriorityRequired
@@ -219,9 +219,9 @@ actual fun PlatformMapView(
         }
 
         // Expanding pulsing crimson halo ring
-        val pulseView = UIView(frame = CGRectMake(42.0, 12.0, 40.0, 40.0)).apply {
+        val pulseView = UIView(frame = CGRectMake(39.0, 10.0, 46.0, 46.0)).apply {
             backgroundColor = UIColor.colorWithRed(0.94, green = 0.27, blue = 0.27, alpha = 0.55)
-            layer.cornerRadius = 20.0
+            layer.cornerRadius = 23.0
             layer.borderWidth = 2.0
             layer.borderColor = UIColor.colorWithRed(1.0, green = 0.55, blue = 0.55, alpha = 0.90).CGColor
         }
@@ -243,29 +243,28 @@ actual fun PlatformMapView(
         pulseView.layer.addAnimation(opacityAnim, forKey = "sosPulseOpacity")
         view.addSubview(pulseView)
 
-        // Solid crimson beacon circle with discipline-specific icon
-        val coreCircle = UIView(frame = CGRectMake(42.0, 12.0, 40.0, 40.0)).apply {
+        // Solid crimson beacon circle with the app's custom vehicle icon
+        val coreCircle = UIView(frame = CGRectMake(39.0, 10.0, 46.0, 46.0)).apply {
             backgroundColor = UIColor.colorWithRed(0.86, green = 0.15, blue = 0.15, alpha = 1.0)
-            layer.cornerRadius = 20.0
+            layer.cornerRadius = 23.0
             layer.borderWidth = 2.5
             layer.borderColor = UIColor.whiteColor.CGColor
             layer.shadowColor = UIColor.colorWithRed(0.86, green = 0.15, blue = 0.15, alpha = 1.0).CGColor
             layer.shadowOpacity = 0.75f
             layer.shadowRadius = 8.0
         }
-        val iconImg = UIImageView(frame = CGRectMake(10.0, 10.0, 20.0, 20.0)).apply {
-            image = UIImage.systemImageNamed(resolveSosSymbol(unitCallsign))
-            tintColor = UIColor.whiteColor
+        val vehicleImg = UIImageView(frame = CGRectMake(5.0, 5.0, 36.0, 36.0)).apply {
+            image = UIImage.imageNamed(resolveSosVehicleAsset(unitCallsign))
             contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
         }
-        coreCircle.addSubview(iconImg)
+        coreCircle.addSubview(vehicleImg)
         view.addSubview(coreCircle)
 
         // Crisp "UNIT - SOS" pill label directly below the beacon
         val pillText = "$unitCallsign - SOS"
         val pillWidth = (pillText.length * 7.8 + 20.0).coerceIn(82.0, 122.0)
         val pillX = (124.0 - pillWidth) / 2.0
-        val pillView = UIView(frame = CGRectMake(pillX, 56.0, pillWidth, 24.0)).apply {
+        val pillView = UIView(frame = CGRectMake(pillX, 60.0, pillWidth, 24.0)).apply {
             backgroundColor = UIColor.colorWithRed(0.55, green = 0.08, blue = 0.10, alpha = 0.96)
             layer.cornerRadius = 12.0
             layer.borderWidth = 1.5
