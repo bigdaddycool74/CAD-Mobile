@@ -218,6 +218,8 @@ enum class TurnDirection {
     SLIGHT_LEFT,
     SLIGHT_RIGHT,
     U_TURN,
+    ROUNDABOUT,
+    MERGE,
     ARRIVE
 }
 
@@ -227,13 +229,16 @@ data class RouteStepInfo(
     val distanceMeters: Double,
     val direction: TurnDirection = TurnDirection.STRAIGHT,
     val streetName: String = "",
-    val polylinePoints: List<Pair<Double, Double>> = emptyList()
+    val polylinePoints: List<Pair<Double, Double>> = emptyList(),
+    val endCoordinate: Pair<Double, Double>? = polylinePoints.lastOrNull()
 )
 
 fun parseTurnDirection(instruction: String): TurnDirection {
     val lower = instruction.lowercase()
     return when {
         "u-turn" in lower || "demi-tour" in lower -> TurnDirection.U_TURN
+        "roundabout" in lower || "rond-point" in lower || "traffic circle" in lower -> TurnDirection.ROUNDABOUT
+        "merge" in lower || "rejoindre" in lower -> TurnDirection.MERGE
         "slight left" in lower || "keep left" in lower || "légèrement à gauche" in lower || "serrez à gauche" in lower -> TurnDirection.SLIGHT_LEFT
         "slight right" in lower || "keep right" in lower || "légèrement à droite" in lower || "serrez à droite" in lower -> TurnDirection.SLIGHT_RIGHT
         "left" in lower || "gauche" in lower -> TurnDirection.LEFT

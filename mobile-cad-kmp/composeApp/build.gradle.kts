@@ -51,7 +51,7 @@ val generateBuildVersion by tasks.registering {
         val minor = props.getProperty("VERSION_MINOR", "0")
         val patch = props.getProperty("VERSION_PATCH", "2")
         val buildNum = props.getProperty("BUILD_NUMBER", "2")
-        val versionStr = "$major.$minor.$patch"
+        val versionStr = props.getProperty("VERSION_NAME", "$major.$minor.$patch")
         val outFile = generatedVersionDir.get().file("com/emeres/mobilecad/BuildVersion.kt").asFile
         outFile.parentFile.mkdirs()
         outFile.writeText(
@@ -61,7 +61,7 @@ val generateBuildVersion by tasks.registering {
             object BuildVersion {
                 const val VERSION: String = "$versionStr"
                 const val BUILD_NUMBER: String = "$buildNum"
-                const val FULL_VERSION: String = "$versionStr ($buildNum)"
+                const val FULL_VERSION: String = "$versionStr.$buildNum"
             }
             """.trimIndent() + "\n"
         )

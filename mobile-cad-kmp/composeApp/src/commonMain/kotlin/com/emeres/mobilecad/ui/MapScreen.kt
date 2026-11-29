@@ -35,11 +35,13 @@ import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Merge
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RoundaboutRight
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Straight
@@ -140,6 +142,8 @@ private fun turnDirectionIcon(dir: TurnDirection): ImageVector = when (dir) {
     TurnDirection.SLIGHT_LEFT -> Icons.Rounded.TurnSlightLeft
     TurnDirection.SLIGHT_RIGHT -> Icons.Rounded.TurnSlightRight
     TurnDirection.U_TURN -> Icons.Rounded.UTurnLeft
+    TurnDirection.ROUNDABOUT -> Icons.Rounded.RoundaboutRight
+    TurnDirection.MERGE -> Icons.Rounded.Merge
     TurnDirection.ARRIVE -> Icons.Rounded.CheckCircle
     TurnDirection.STRAIGHT -> Icons.Rounded.Straight
 }
@@ -292,13 +296,14 @@ fun MapScreen(
         }
     }
 
-    // Live GPS: advance within 35m of next maneuver and reroute if >45m off polyline
+    // Live GPS: advance within 30m of current step's endCoordinate and reroute if >45m off polyline
     androidx.compose.runtime.LaunchedEffect(bestRouteActive, simulateDriveActive, unitLat, unitLng, actualRoutePolyline) {
         if (!bestRouteActive || simulateDriveActive || actualRoutePolyline.size < 2) return@LaunchedEffect
-        val nextStepStart = routeSteps.getOrNull(currentStepIndex + 1)?.polylinePoints?.firstOrNull()
-        if (nextStepStart != null) {
-            val distToNext = haversineMeters(unitLat, unitLng, nextStepStart.first, nextStepStart.second)
-            if (distToNext <= 35.0 && currentStepIndex < routeSteps.lastIndex) {
+        val maneuverEnd = routeSteps.getOrNull(currentStepIndex)?.endCoordinate
+            ?: routeSteps.getOrNull(currentStepIndex + 1)?.polylinePoints?.firstOrNull()
+        if (maneuverEnd != null) {
+            val distToNext = haversineMeters(unitLat, unitLng, maneuverEnd.first, maneuverEnd.second)
+            if (distToNext <= 30.0 && currentStepIndex < routeSteps.lastIndex) {
                 currentStepIndex++
             }
         }

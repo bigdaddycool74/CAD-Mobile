@@ -227,26 +227,10 @@ actual fun PlatformMapView(
         return result
     }
 
-    fun applyFallbackStraightRoute(
-        mv: MKMapView,
+    fun applyFallbackRoute(
         start: Pair<Double, Double>,
         end: Pair<Double, Double>
     ) {
-        try {
-            memScoped {
-                val coords = allocArray<CLLocationCoordinate2D>(2)
-                coords[0].latitude = start.first
-                coords[0].longitude = start.second
-                coords[1].latitude = end.first
-                coords[1].longitude = end.second
-                val fallbackPoly = MKPolyline.polylineWithCoordinates(coords, count = 2u)
-                activePolyline = fallbackPoly
-                mv.delegate = delegate
-                mv.addOverlay(fallbackPoly)
-            }
-        } catch (_: Throwable) {
-            // Keep UI responsive even if MapKit overlay fails
-        }
         val dLat = (end.first - start.first) * PI / 180.0
         val dLng = (end.second - start.second) * PI / 180.0
         val lat1 = start.first * PI / 180.0
@@ -254,17 +238,17 @@ actual fun PlatformMapView(
         val a = sin(dLat / 2.0) * sin(dLat / 2.0) + cos(lat1) * cos(lat2) * sin(dLng / 2.0) * sin(dLng / 2.0)
         val totalMeters = (6371000.0 * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))).coerceAtLeast(400.0)
         val totalSeconds = (totalMeters / 11.5).coerceAtLeast(60.0)
-        val straightPts = listOf(start, end)
         val steps = listOf(
             RouteStepInfo(
                 instruction = "Proceed to destination",
                 distanceMeters = totalMeters,
                 direction = TurnDirection.STRAIGHT,
                 streetName = "",
-                polylinePoints = straightPts
+                polylinePoints = emptyList(),
+                endCoordinate = end
             )
         )
-        currentOnRouteCalculated(steps, totalMeters, totalSeconds, straightPts)
+        currentOnRouteCalculated(steps, totalMeters, totalSeconds, emptyList())
     }
 
     // Calculate real Apple MapKit street route & turn-by-turn steps when bestRouteActive is true
@@ -273,10 +257,7 @@ actual fun PlatformMapView(
         try {
             activeDirections?.cancel()
             activeDirections = null
-            val prev = activePolyline
-            if (prev != null) {
-                mv.removeOverlay(prev)
-            }
+            mv.removeOverlays(mv.overlays)
             activePolyline = null
         } catch (_: Throwable) {
             activePolyline = null
@@ -299,14 +280,17 @@ actual fun PlatformMapView(
                             val route = response?.routes?.firstOrNull() as? MKRoute
                             if (route != null) {
                                 val poly = route.polyline
+                                mv.removeOverlays(mv.overlays)
                                 activePolyline = poly
                                 mv.delegate = delegate
                                 mv.addOverlay(poly)
-                                val fullPoints = extractPolylinePoints(poly).ifEmpty { listOf(start, end) }
                                 val rawSteps = route.steps.mapNotNull { it as? MKRouteStep }
+                                val masterPoints = mutableListOf<Pair<Double, Double>>()
                                 val parsedSteps = rawSteps.mapIndexedNotNull { idx, step ->
                                     val instr = step.instructions.trim()
                                     if (instr.isEmpty()) return@mapIndexedNotNull null
+                                    val stepPts = extractPolylinePoints(step.polyline)
+                                    masterPoints.addAll(stepPts)
                                     val dir = if (idx == rawSteps.lastIndex && instr.lowercase().let {
                                             "arrive" in it || "destination" in it || "arrivé" in it
                                         }
@@ -320,8 +304,14 @@ actual fun PlatformMapView(
                                         distanceMeters = step.distance,
                                         direction = dir,
                                         streetName = extractStreetName(instr),
-                                        polylinePoints = extractPolylinePoints(step.polyline)
+                                        polylinePoints = stepPts,
+                                        endCoordinate = stepPts.lastOrNull()
                                     )
+                                }
+                                val fullPoints = if (masterPoints.size >= 2) {
+                                    masterPoints
+                                } else {
+                                    extractPolylinePoints(poly)
                                 }
                                 if (!isOverviewMode && chaseCameraActive) {
                                     val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
@@ -343,15 +333,15 @@ actual fun PlatformMapView(
                                 }
                                 currentOnRouteCalculated(parsedSteps, route.distance, route.expectedTravelTime, fullPoints)
                             } else {
-                                applyFallbackStraightRoute(mv, start, end)
+                                applyFallbackRoute(start, end)
                             }
                         } catch (_: Throwable) {
-                            applyFallbackStraightRoute(mv, start, end)
+                            applyFallbackRoute(start, end)
                         }
                     }
                 }
             } catch (_: Throwable) {
-                applyFallbackStraightRoute(mv, start, end)
+                applyFallbackRoute(start, end)
             }
         }
     }
