@@ -104,8 +104,6 @@ actual fun PlatformMapView(
     val sosAnnotations = remember { mutableMapOf<String, MKPointAnnotation>() }
     var lastRenderedIncidents by remember { mutableStateOf<List<ResponseIncident>>(emptyList()) }
     var lastRenderedSosAlerts by remember { mutableStateOf<List<SosAlert>>(emptyList()) }
-    var lastFleetSyncKey by remember { mutableStateOf<Any?>(null) }
-    var lastTacticalSyncKey by remember { mutableStateOf<Any?>(null) }
     var lastZoomLevel by remember { mutableStateOf(zoomLevel) }
     var lastCenterTrigger by remember { mutableStateOf(centerTrigger) }
     var lastFocusSosTrigger by remember { mutableStateOf(focusSosTrigger) }
@@ -381,12 +379,14 @@ actual fun PlatformMapView(
                 dispatch_async(dispatch_get_main_queue()) {
                     try {
                         reportOffscreenSos(mapView)
-                        tacticalController.syncTacticalLayers(
-                            mapView = mapView,
-                            config = currentLayerConfig,
-                            unitLat = currentUnitLat,
-                            unitLng = currentUnitLng
-                        )
+                        if (mapView.window != null && (currentLayerConfig.publicAeds || currentLayerConfig.fireHydrants)) {
+                            tacticalController.syncTacticalLayers(
+                                mapView = mapView,
+                                config = currentLayerConfig,
+                                unitLat = currentUnitLat,
+                                unitLng = currentUnitLng
+                            )
+                        }
                     } catch (_: Throwable) {
                     }
                 }
@@ -616,6 +616,36 @@ actual fun PlatformMapView(
         }
     }
 
+    // Sync live AVL fleet units after MKMapView is mounted (never mutate during UIKitView.update)
+    LaunchedEffect(mapViewRef, fleetUnits, layerConfig.liveFleetUnits, unitId, activeSosAlerts) {
+        val mv = mapViewRef ?: return@LaunchedEffect
+        val activeSosIds = activeSosAlerts.map { it.unitId.uppercase() }.toSet()
+        try {
+            tacticalController.syncFleetUnits(
+                mapView = mv,
+                fleetUnits = fleetUnits,
+                enabled = layerConfig.liveFleetUnits,
+                loggedInUnitId = unitId,
+                activeSosUnitIds = activeSosIds
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
+    // Sync role-aware tactical map layers after MKMapView is mounted
+    LaunchedEffect(mapViewRef, layerConfig, (unitLat * 100.0).toInt(), (unitLng * 100.0).toInt()) {
+        val mv = mapViewRef ?: return@LaunchedEffect
+        try {
+            tacticalController.syncTacticalLayers(
+                mapView = mv,
+                config = layerConfig,
+                unitLat = unitLat,
+                unitLng = unitLng
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
     UIKitView(
         modifier = modifier,
         factory = {
@@ -692,36 +722,6 @@ actual fun PlatformMapView(
                     mapView.addAnnotation(pin)
                 }
                 lastRenderedIncidents = incidents
-            }
-
-            // Sync live AVL fleet units & role-aware tactical map layers only when inputs change
-            val activeSosIds = activeSosAlerts.map { it.unitId.uppercase() }.toSet()
-            val fleetSyncKey = listOf(fleetUnits, layerConfig.liveFleetUnits, unitId, activeSosIds)
-            if (lastFleetSyncKey != fleetSyncKey) {
-                lastFleetSyncKey = fleetSyncKey
-                try {
-                    tacticalController.syncFleetUnits(
-                        mapView = mapView,
-                        fleetUnits = fleetUnits,
-                        enabled = layerConfig.liveFleetUnits,
-                        loggedInUnitId = unitId,
-                        activeSosUnitIds = activeSosIds
-                    )
-                } catch (_: Throwable) {
-                }
-            }
-            val tacticalSyncKey = listOf(layerConfig, (unitLat * 100.0).toInt(), (unitLng * 100.0).toInt())
-            if (lastTacticalSyncKey != tacticalSyncKey) {
-                lastTacticalSyncKey = tacticalSyncKey
-                try {
-                    tacticalController.syncTacticalLayers(
-                        mapView = mapView,
-                        config = layerConfig,
-                        unitLat = unitLat,
-                        unitLng = unitLng
-                    )
-                } catch (_: Throwable) {
-                }
             }
 
             // Sync pulsing SOS beacon annotations (always layered above other markers)

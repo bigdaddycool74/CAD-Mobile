@@ -107,17 +107,12 @@ internal class TacticalMapLayersController {
                     kotlin.math.abs(prev.lat - unit.lat) > 1e-7 ||
                     kotlin.math.abs(prev.lng - unit.lng) > 1e-7
                 if (moved) {
-                    // Smoothly animate position update without rebuilding annotation view
-                    UIView.animateWithDuration(1.8) {
-                        existing.setCoordinate(targetCoord)
-                    }
+                    existing.setCoordinate(targetCoord)
                 }
                 val view = mapView.viewForAnnotation(existing)
                 val img = view?.viewWithTag(2001L) as? UIImageView
                 if (img != null && (prev == null || prev.headingDegrees != unit.headingDegrees)) {
-                    UIView.animateWithDuration(0.35) {
-                        img.setTransform(CGAffineTransformMakeRotation(unit.headingDegrees.toDouble() * PI / 180.0))
-                    }
+                    img.setTransform(CGAffineTransformMakeRotation(unit.headingDegrees.toDouble() * PI / 180.0))
                 }
             }
         }
@@ -139,10 +134,7 @@ internal class TacticalMapLayersController {
             hasAnchor = true
         }
 
-        // 3D Buildings & Traffic (only mutate when changed to prevent relayout storms)
-        if (mapView.showsBuildings != config.buildings3dTraffic) {
-            mapView.showsBuildings = config.buildings3dTraffic
-        }
+        // Toggle live traffic only when changed (avoid deprecated showsBuildings mutation on iOS 16+)
         if (mapView.showsTraffic != config.buildings3dTraffic) {
             mapView.showsTraffic = config.buildings3dTraffic
         }
@@ -279,17 +271,13 @@ internal class TacticalMapLayersController {
         annotation: MKAnnotationProtocol,
         unit: FleetUnitMarker
     ): MKAnnotationView {
-        val reused = mapView.dequeueReusableAnnotationViewWithIdentifier("FleetUnitPin")
-        val view = (reused ?: MKAnnotationView(annotation = annotation, reuseIdentifier = "FleetUnitPin")).apply {
-            this.annotation = annotation
+        val view = MKAnnotationView(annotation = annotation, reuseIdentifier = null).apply {
             canShowCallout = false
             setFrame(CGRectMake(0.0, 0.0, 152.0, 76.0))
             setCenterOffset(CGPointMake(0.0, -6.0))
             backgroundColor = UIColor.clearColor
-            displayPriority = MKFeatureDisplayPriorityDefaultHigh
             layer.zPosition = 500.0
         }
-        view.subviews.toList().forEach { (it as? UIView)?.removeFromSuperview() }
 
         val u = unit.unitId.uppercase()
         val assetName = when {
@@ -351,17 +339,14 @@ internal class TacticalMapLayersController {
         annotation: MKAnnotationProtocol,
         spec: TacticalPoiSpec
     ): MKAnnotationView {
-        val reused = mapView.dequeueReusableAnnotationViewWithIdentifier("TacticalBadgePin")
         val pillWidth = (spec.label.length * 6.4 + 34.0).coerceIn(108.0, 224.0)
-        val view = (reused ?: MKAnnotationView(annotation = annotation, reuseIdentifier = "TacticalBadgePin")).apply {
-            this.annotation = annotation
+        val view = MKAnnotationView(annotation = annotation, reuseIdentifier = null).apply {
             canShowCallout = false
             setFrame(CGRectMake(0.0, 0.0, pillWidth, 28.0))
             setCenterOffset(CGPointMake(0.0, -4.0))
             backgroundColor = UIColor.clearColor
             layer.zPosition = 200.0
         }
-        view.subviews.toList().forEach { (it as? UIView)?.removeFromSuperview() }
 
         val st = spec.style
         val pill = UIView(frame = CGRectMake(0.0, 0.0, pillWidth, 26.0)).apply {
