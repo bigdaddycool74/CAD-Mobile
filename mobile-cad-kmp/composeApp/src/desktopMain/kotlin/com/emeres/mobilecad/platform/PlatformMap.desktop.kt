@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.IntOffset
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
+import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.theme.LocalCadPalette
 import com.emeres.mobilecad.ui.UnitAgency
 import com.emeres.mobilecad.ui.UnitMarkerWithGlassPill
@@ -37,6 +38,7 @@ import kotlin.math.roundToInt
 @Composable
 actual fun PlatformMapView(
     incidents: List<ResponseIncident>,
+    activeSosAlerts: List<SosAlert>,
     unitId: String,
     unitAgency: UnitAgency,
     unitLat: Double,
@@ -44,6 +46,8 @@ actual fun PlatformMapView(
     unitBearingDegrees: Float,
     zoomLevel: Int,
     centerTrigger: Int,
+    focusSosTrigger: Int,
+    focusSosTarget: SosAlert?,
     nightMode: Boolean,
     showPolygons: Boolean,
     bestRouteActive: Boolean,
@@ -52,6 +56,8 @@ actual fun PlatformMapView(
     isOverviewMode: Boolean,
     rerouteTrigger: Int,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
+    onSosBeaconSelected: (SosAlert) -> Unit,
+    onOffscreenSosChanged: (List<SosAlert>) -> Unit,
     onRouteCalculated: (
         steps: List<RouteStepInfo>,
         totalDistanceMeters: Double,

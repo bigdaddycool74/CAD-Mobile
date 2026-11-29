@@ -12,6 +12,7 @@ import androidx.compose.ui.viewinterop.UIKitView
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
+import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.TurnDirection
 import com.emeres.mobilecad.model.extractStreetName
 import com.emeres.mobilecad.model.parseTurnDirection
@@ -31,6 +32,7 @@ import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.Foundation.NSMakeRange
 import platform.Foundation.NSURL
 import platform.MapKit.*
+import platform.QuartzCore.CABasicAnimation
 import platform.QuartzCore.CAGradientLayer
 import platform.UIKit.*
 import platform.darwin.NSObject
@@ -46,6 +48,7 @@ import kotlin.math.sqrt
 @Composable
 actual fun PlatformMapView(
     incidents: List<ResponseIncident>,
+    activeSosAlerts: List<SosAlert>,
     unitId: String,
     unitAgency: UnitAgency,
     unitLat: Double,
@@ -53,6 +56,8 @@ actual fun PlatformMapView(
     unitBearingDegrees: Float,
     zoomLevel: Int,
     centerTrigger: Int,
+    focusSosTrigger: Int,
+    focusSosTarget: SosAlert?,
     nightMode: Boolean,
     showPolygons: Boolean,
     bestRouteActive: Boolean,
@@ -61,6 +66,8 @@ actual fun PlatformMapView(
     isOverviewMode: Boolean,
     rerouteTrigger: Int,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
+    onSosBeaconSelected: (SosAlert) -> Unit,
+    onOffscreenSosChanged: (List<SosAlert>) -> Unit,
     onRouteCalculated: (
         steps: List<RouteStepInfo>,
         totalDistanceMeters: Double,
@@ -74,16 +81,22 @@ actual fun PlatformMapView(
     var activeDirections by remember { mutableStateOf<MKDirections?>(null) }
 
     val currentIncidents by rememberUpdatedState(incidents)
+    val currentSosAlerts by rememberUpdatedState(activeSosAlerts)
     val currentUnitId by rememberUpdatedState(unitId)
     val currentUnitAgency by rememberUpdatedState(unitAgency)
     val currentBearing by rememberUpdatedState(unitBearingDegrees)
     val currentOnIncidentPinSelected by rememberUpdatedState(onIncidentPinSelected)
+    val currentOnSosBeaconSelected by rememberUpdatedState(onSosBeaconSelected)
+    val currentOnOffscreenSosChanged by rememberUpdatedState(onOffscreenSosChanged)
     val currentOnRouteCalculated by rememberUpdatedState(onRouteCalculated)
 
     val unitAnnotation = remember { MKPointAnnotation() }
+    val sosAnnotations = remember { mutableMapOf<String, MKPointAnnotation>() }
     var lastRenderedIncidents by remember { mutableStateOf<List<ResponseIncident>>(emptyList()) }
+    var lastRenderedSosAlerts by remember { mutableStateOf<List<SosAlert>>(emptyList()) }
     var lastZoomLevel by remember { mutableStateOf(zoomLevel) }
     var lastCenterTrigger by remember { mutableStateOf(centerTrigger) }
+    var lastFocusSosTrigger by remember { mutableStateOf(focusSosTrigger) }
     var lastRenderedUnitKey by remember { mutableStateOf("") }
     var lastAppliedBearing by remember { mutableStateOf(-999f) }
 
@@ -185,22 +198,144 @@ actual fun PlatformMapView(
         return view
     }
 
+    fun resolveSosSymbol(unitCallsign: String): String {
+        val u = unitCallsign.trim().uppercase()
+        return when {
+            u.startsWith("AMB") || u.startsWith("MED") -> "cross.fill"
+            u.startsWith("CAR") || u.startsWith("PD") || u.startsWith("POL") -> "shield.fill"
+            u.startsWith("ENG") || u.startsWith("LAD") || u.startsWith("FIRE") || u.startsWith("POMP") || u.startsWith("CHEF") -> "flame.fill"
+            else -> "exclamationmark.triangle.fill"
+        }
+    }
+
+    fun buildSosBeaconAnnotationView(annotation: MKAnnotationProtocol, unitCallsign: String): MKAnnotationView {
+        val view = MKAnnotationView(annotation = annotation, reuseIdentifier = null).apply {
+            canShowCallout = false
+            setFrame(CGRectMake(0.0, 0.0, 124.0, 92.0))
+            setCenterOffset(CGPointMake(0.0, -8.0))
+            backgroundColor = UIColor.clearColor
+            displayPriority = MKFeatureDisplayPriorityRequired
+            layer.zPosition = 999.0
+        }
+
+        // Expanding pulsing crimson halo ring
+        val pulseView = UIView(frame = CGRectMake(42.0, 12.0, 40.0, 40.0)).apply {
+            backgroundColor = UIColor.colorWithRed(0.94, green = 0.27, blue = 0.27, alpha = 0.55)
+            layer.cornerRadius = 20.0
+            layer.borderWidth = 2.0
+            layer.borderColor = UIColor.colorWithRed(1.0, green = 0.55, blue = 0.55, alpha = 0.90).CGColor
+        }
+        val scaleAnim = CABasicAnimation.animationWithKeyPath("transform.scale").apply {
+            fromValue = 1.0
+            toValue = 2.15
+            duration = 1.45
+            repeatCount = Float.POSITIVE_INFINITY
+            removedOnCompletion = false
+        }
+        val opacityAnim = CABasicAnimation.animationWithKeyPath("opacity").apply {
+            fromValue = 0.85
+            toValue = 0.0
+            duration = 1.45
+            repeatCount = Float.POSITIVE_INFINITY
+            removedOnCompletion = false
+        }
+        pulseView.layer.addAnimation(scaleAnim, forKey = "sosPulseScale")
+        pulseView.layer.addAnimation(opacityAnim, forKey = "sosPulseOpacity")
+        view.addSubview(pulseView)
+
+        // Solid crimson beacon circle with discipline-specific icon
+        val coreCircle = UIView(frame = CGRectMake(42.0, 12.0, 40.0, 40.0)).apply {
+            backgroundColor = UIColor.colorWithRed(0.86, green = 0.15, blue = 0.15, alpha = 1.0)
+            layer.cornerRadius = 20.0
+            layer.borderWidth = 2.5
+            layer.borderColor = UIColor.whiteColor.CGColor
+            layer.shadowColor = UIColor.colorWithRed(0.86, green = 0.15, blue = 0.15, alpha = 1.0).CGColor
+            layer.shadowOpacity = 0.75f
+            layer.shadowRadius = 8.0
+        }
+        val iconImg = UIImageView(frame = CGRectMake(10.0, 10.0, 20.0, 20.0)).apply {
+            image = UIImage.systemImageNamed(resolveSosSymbol(unitCallsign))
+            tintColor = UIColor.whiteColor
+            contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
+        }
+        coreCircle.addSubview(iconImg)
+        view.addSubview(coreCircle)
+
+        // Crisp "UNIT - SOS" pill label directly below the beacon
+        val pillText = "$unitCallsign - SOS"
+        val pillWidth = (pillText.length * 7.8 + 20.0).coerceIn(82.0, 122.0)
+        val pillX = (124.0 - pillWidth) / 2.0
+        val pillView = UIView(frame = CGRectMake(pillX, 56.0, pillWidth, 24.0)).apply {
+            backgroundColor = UIColor.colorWithRed(0.55, green = 0.08, blue = 0.10, alpha = 0.96)
+            layer.cornerRadius = 12.0
+            layer.borderWidth = 1.5
+            layer.borderColor = UIColor.colorWithRed(0.99, green = 0.65, blue = 0.65, alpha = 0.92).CGColor
+            layer.shadowColor = UIColor.blackColor.CGColor
+            layer.shadowOpacity = 0.55f
+            layer.shadowRadius = 4.0
+        }
+        val label = UILabel(frame = CGRectMake(6.0, 2.0, pillWidth - 12.0, 20.0)).apply {
+            text = pillText
+            textColor = UIColor.whiteColor
+            font = UIFont.boldSystemFontOfSize(11.0)
+            textAlignment = NSTextAlignmentCenter
+            adjustsFontSizeToFitWidth = true
+            minimumScaleFactor = 0.75
+        }
+        pillView.addSubview(label)
+        view.addSubview(pillView)
+        return view
+    }
+
+    fun reportOffscreenSos(mv: MKMapView) {
+        val alerts = currentSosAlerts
+        if (alerts.isEmpty()) {
+            currentOnOffscreenSosChanged(emptyList())
+            return
+        }
+        val visibleRect = mv.visibleMapRect
+        val offscreen = alerts.filter { alert ->
+            val pt = MKMapPointForCoordinate(CLLocationCoordinate2DMake(alert.lat, alert.lng))
+            !MKMapRectContainsPoint(visibleRect, pt)
+        }
+        currentOnOffscreenSosChanged(offscreen)
+    }
+
     val delegate = remember {
         object : NSObject(), MKMapViewDelegateProtocol {
             override fun mapView(mapView: MKMapView, viewForAnnotation: MKAnnotationProtocol): MKAnnotationView? {
                 if (viewForAnnotation is MKUserLocation) return null
-                if (viewForAnnotation === unitAnnotation || viewForAnnotation.title == currentUnitId) {
+                val title = viewForAnnotation.title ?: ""
+                if (title.startsWith("SOS_BEACON:")) {
+                    val callsign = title.removePrefix("SOS_BEACON:")
+                    return buildSosBeaconAnnotationView(viewForAnnotation, callsign)
+                }
+                if (viewForAnnotation === unitAnnotation || title == currentUnitId) {
                     return buildUnitAnnotationView(viewForAnnotation)
                 }
                 return null
             }
 
             override fun mapView(mapView: MKMapView, didSelectAnnotationView: MKAnnotationView) {
-                val title = didSelectAnnotationView.annotation?.title ?: return
+                val ann = didSelectAnnotationView.annotation ?: return
+                val title = ann.title ?: return
+                if (title.startsWith("SOS_BEACON:")) {
+                    val callsign = title.removePrefix("SOS_BEACON:")
+                    mapView.deselectAnnotation(ann, animated = false)
+                    val matchSos = currentSosAlerts.firstOrNull { it.unitId.equals(callsign, ignoreCase = true) }
+                    if (matchSos != null) {
+                        currentOnSosBeaconSelected(matchSos)
+                    }
+                    return
+                }
                 val match = currentIncidents.firstOrNull { title.contains(it.sequenceNumber) }
                 if (match != null) {
                     currentOnIncidentPinSelected(match)
                 }
+            }
+
+            override fun mapView(mapView: MKMapView, regionDidChangeAnimated: Boolean) {
+                reportOffscreenSos(mapView)
             }
 
             override fun mapView(mapView: MKMapView, rendererForOverlay: MKOverlayProtocol): MKOverlayRenderer {
@@ -476,9 +611,11 @@ actual fun PlatformMapView(
                 }
             }
 
-            // Refresh incident pins only when incident list changes
+            // Refresh incident pins only when incident list changes (preserve unit & SOS beacon annotations)
             if (lastRenderedIncidents != incidents) {
-                val oldIncidents = mapView.annotations.filterIsInstance<MKPointAnnotation>().filter { it !== unitAnnotation }
+                val oldIncidents = mapView.annotations
+                    .filterIsInstance<MKPointAnnotation>()
+                    .filter { it !== unitAnnotation && !(it.title?.startsWith("SOS_BEACON:") == true) }
                 mapView.removeAnnotations(oldIncidents)
                 incidents.forEach { inc ->
                     val pin = MKPointAnnotation().apply {
@@ -489,6 +626,47 @@ actual fun PlatformMapView(
                     mapView.addAnnotation(pin)
                 }
                 lastRenderedIncidents = incidents
+            }
+
+            // Sync pulsing SOS beacon annotations (always layered above other markers)
+            if (lastRenderedSosAlerts != activeSosAlerts) {
+                val activeIds = activeSosAlerts.map { it.unitId }.toSet()
+                val toRemove = sosAnnotations.keys.filter { it !in activeIds }
+                toRemove.forEach { id ->
+                    sosAnnotations.remove(id)?.let { mapView.removeAnnotation(it) }
+                }
+                activeSosAlerts.forEach { alert ->
+                    val existing = sosAnnotations[alert.unitId]
+                    if (existing == null) {
+                        val ann = MKPointAnnotation().apply {
+                            setCoordinate(CLLocationCoordinate2DMake(alert.lat, alert.lng))
+                            setTitle("SOS_BEACON:${alert.unitId}")
+                        }
+                        sosAnnotations[alert.unitId] = ann
+                        mapView.addAnnotation(ann)
+                    } else {
+                        existing.setCoordinate(CLLocationCoordinate2DMake(alert.lat, alert.lng))
+                    }
+                }
+                lastRenderedSosAlerts = activeSosAlerts
+                reportOffscreenSos(mapView)
+            }
+
+            if (focusSosTrigger != lastFocusSosTrigger) {
+                lastFocusSosTrigger = focusSosTrigger
+                val target = focusSosTarget ?: activeSosAlerts.firstOrNull()
+                if (target != null) {
+                    val p1 = MKMapPointForCoordinate(CLLocationCoordinate2DMake(unitLat, unitLng))
+                    val p2 = MKMapPointForCoordinate(CLLocationCoordinate2DMake(target.lat, target.lng))
+                    val r1 = MKMapRectMake(p1.useContents { x }, p1.useContents { y }, 1.0, 1.0)
+                    val r2 = MKMapRectMake(p2.useContents { x }, p2.useContents { y }, 1.0, 1.0)
+                    val combined = MKMapRectUnion(r1, r2)
+                    mapView.setVisibleMapRect(
+                        combined,
+                        edgePadding = UIEdgeInsetsMake(130.0, 56.0, 210.0, 56.0),
+                        animated = true
+                    )
+                }
             }
 
             if (zoomLevel != lastZoomLevel) {

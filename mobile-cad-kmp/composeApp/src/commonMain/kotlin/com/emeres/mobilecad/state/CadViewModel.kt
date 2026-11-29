@@ -544,6 +544,23 @@ class CadViewModel(
         }
     }
 
+    fun openSosAlertFor(alert: SosAlert) {
+        _uiState.update { state ->
+            val idx = state.activeSosAlerts.indexOfFirst { it.unitId.equals(alert.unitId, ignoreCase = true) }
+            if (idx >= 0) {
+                state.copy(activeSosIndex = idx, showSosModal = true)
+            } else {
+                val updated = state.activeSosAlerts + alert
+                state.copy(
+                    activeSosAlerts = updated,
+                    activeSosIndex = updated.lastIndex,
+                    showSosModal = true,
+                    unreadSosCount = updated.size
+                )
+            }
+        }
+    }
+
     fun triggerIncomingSosTest() {
         val secondaryAlert = SosAlert(
             unitId = "CAR10",

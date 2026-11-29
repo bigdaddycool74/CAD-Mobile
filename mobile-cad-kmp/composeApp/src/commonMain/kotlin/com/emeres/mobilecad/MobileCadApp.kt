@@ -317,6 +317,8 @@ fun MobileCadApp() {
                                 activeRouteTitle = state.activeRouteTitle,
                                 activeRouteAddress = state.activeRouteAddress,
                                 droppedMapPin = state.droppedMapPin,
+                                activeSosAlerts = state.activeSosAlerts,
+                                onSosBeaconSelected = viewModel::openSosAlertFor,
                                 onDismissDroppedPin = viewModel::dismissDroppedMapPin,
                                 onNavigateToDroppedPin = viewModel::navigateToDroppedPin,
                                 onTogglePolygons = viewModel::togglePolygons,

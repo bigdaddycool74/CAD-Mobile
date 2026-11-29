@@ -85,6 +85,7 @@ import com.emeres.mobilecad.model.DroppedMapPin
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
+import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.TurnDirection
 import com.emeres.mobilecad.model.VoiceGuidanceMode
 import com.emeres.mobilecad.platform.PlatformLocationService
@@ -116,6 +117,16 @@ private fun formatDistance(meters: Double): String {
     } else {
         "${meters.roundToInt()} m"
     }
+}
+
+private fun bearingDegrees(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float {
+    val phi1 = lat1 * PI / 180.0
+    val phi2 = lat2 * PI / 180.0
+    val dLambda = (lng2 - lng1) * PI / 180.0
+    val y = sin(dLambda) * cos(phi2)
+    val x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLambda)
+    val deg = (atan2(y, x) * 180.0 / PI + 360.0) % 360.0
+    return deg.toFloat()
 }
 
 private fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
@@ -170,6 +181,8 @@ fun MapScreen(
     activeRouteTitle: String? = null,
     activeRouteAddress: String? = null,
     droppedMapPin: DroppedMapPin? = null,
+    activeSosAlerts: List<SosAlert> = emptyList(),
+    onSosBeaconSelected: (SosAlert) -> Unit = {},
     onDismissDroppedPin: () -> Unit = {},
     onNavigateToDroppedPin: (DroppedMapPin) -> Unit = {},
     onTogglePolygons: () -> Unit,
@@ -188,6 +201,9 @@ fun MapScreen(
     val palette = LocalCadPalette.current
     var zoomLevel by remember { mutableStateOf(13) }
     var centerTrigger by remember { mutableStateOf(0) }
+    var focusSosTrigger by remember { mutableStateOf(0) }
+    var focusSosTarget by remember { mutableStateOf<SosAlert?>(null) }
+    var offscreenSosAlerts by remember { mutableStateOf<List<SosAlert>>(emptyList()) }
     var inspectedPin by remember { mutableStateOf<ResponseIncident?>(null) }
     val selectedPin = inspectedPin ?: incidents.firstOrNull { it.isActive } ?: incidents.firstOrNull()
     var pinContextMenuTarget by remember { mutableStateOf<ResponseIncident?>(null) }
@@ -432,6 +448,7 @@ fun MapScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         PlatformMapView(
             incidents = mapIncidents,
+            activeSosAlerts = activeSosAlerts,
             unitId = unitId,
             unitAgency = unitAgency,
             unitLat = effectiveUnitLat,
@@ -439,6 +456,8 @@ fun MapScreen(
             unitBearingDegrees = effectiveUnitBearing,
             zoomLevel = zoomLevel,
             centerTrigger = centerTrigger,
+            focusSosTrigger = focusSosTrigger,
+            focusSosTarget = focusSosTarget,
             nightMode = palette.isNightMode,
             showPolygons = showPolygons,
             bestRouteActive = bestRouteActive,
@@ -450,6 +469,8 @@ fun MapScreen(
                 inspectedPin = tapped
                 pinContextMenuTarget = tapped
             },
+            onSosBeaconSelected = onSosBeaconSelected,
+            onOffscreenSosChanged = { offscreen -> offscreenSosAlerts = offscreen },
             onRouteCalculated = { steps, dist, dur, fullPolyline ->
                 routeSteps = steps
                 actualRoutePolyline = fullPolyline
@@ -601,6 +622,60 @@ fun MapScreen(
                     softWrap = false,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                 )
+            }
+        }
+
+        // Off-Screen SOS Edge Bearing Pill (automatically hides once beacon enters visible viewport)
+        val primaryOffscreenSos = offscreenSosAlerts.firstOrNull()
+        if (primaryOffscreenSos != null) {
+            val distMeters = haversineMeters(effectiveUnitLat, effectiveUnitLng, primaryOffscreenSos.lat, primaryOffscreenSos.lng)
+            val bearing = bearingDegrees(effectiveUnitLat, effectiveUnitLng, primaryOffscreenSos.lat, primaryOffscreenSos.lng)
+            val bearingArrow = when (((bearing + 22.5f) % 360f) / 45f) {
+                in 0f..1f -> "↑"
+                in 1f..2f -> "↗"
+                in 2f..3f -> "→"
+                in 3f..4f -> "↘"
+                in 4f..5f -> "↓"
+                in 5f..6f -> "↙"
+                in 6f..7f -> "←"
+                else -> "↖"
+            }
+            val topOffset = if (bestRouteActive) 124.dp else 46.dp
+            Surface(
+                color = Color(0xFF991B1B).copy(alpha = 0.95f),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.5.dp, Color(0xFFFCA5A5)),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = topOffset, start = 12.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable {
+                        isOverviewMode = true
+                        focusSosTarget = primaryOffscreenSos
+                        focusSosTrigger++
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = bearingArrow,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = "${primaryOffscreenSos.unitId} SOS  •  ${formatDistance(distMeters)}",
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
 
