@@ -993,11 +993,13 @@ private fun DetailsTab(
     val palette = LocalCadPalette.current
     var priorHistoryExpanded by remember(incident.sequenceNumber) { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+    var lastNoteCount by remember(incident.sequenceNumber) { mutableStateOf(incident.notes.size) }
 
     LaunchedEffect(incident.sequenceNumber, incident.notes.size) {
-        if (incident.notes.isNotEmpty()) {
+        if (incident.notes.size > lastNoteCount) {
             scrollState.animateScrollTo(scrollState.maxValue)
         }
+        lastNoteCount = incident.notes.size
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1180,10 +1182,7 @@ private fun DetailsTab(
             }
         }
 
-        // Unified Live CAD Narrative & Field Notes Timeline right on Incident Detail
-        CadNarrativeTimelineCard(incident = incident)
-
-        // Additional Incident Metadata Cards
+        // Incident Metadata Cards (above CAD Narrative & Timeline)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DetailFieldCard(strings.status, incident.status, Modifier.weight(1.3f))
             DetailFieldCard(strings.alarmLevel, "Alarm ${incident.alarmLevel}", Modifier.weight(0.7f))
@@ -1193,6 +1192,9 @@ private fun DetailsTab(
             DetailFieldCard(strings.dispatchGroup, incident.dispatchGroup, Modifier.weight(1f))
         }
         DetailFieldCard(strings.agency, incident.agency)
+
+        // Unified Live CAD Narrative & Field Notes Timeline (bottom-most section above composer)
+        CadNarrativeTimelineCard(incident = incident)
         Spacer(Modifier.height(4.dp))
         }
 
