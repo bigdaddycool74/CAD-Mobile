@@ -5,6 +5,15 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: "KMP iOS framework build type (debug = fast ~2-4m, release = full LLVM -O2 ~9-12m)"
+        required: false
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
 
 permissions:
   contents: write
@@ -30,8 +39,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('mobile-cad-kmp/gradle/libs.versions.toml', 'mobile-cad-kmp/composeApp/build.gradle.kts') }}
+          key: ${{ runner.os }}-konan-v2-${{ inputs.build_type || 'debug' }}-${{ hashFiles('mobile-cad-kmp/gradle/libs.versions.toml', 'mobile-cad-kmp/composeApp/build.gradle.kts') }}
           restore-keys: |
+            ${{ runner.os }}-konan-v2-${{ inputs.build_type || 'debug' }}-
             ${{ runner.os }}-konan-
 
       - name: Resolve 3-Segment SemVer & Auto-Increment Build Number
@@ -66,9 +76,17 @@ jobs:
         working-directory: mobile-cad-kmp
         run: chmod +x gradlew
 
-      - name: Build KMP Release iOS Arm64 Framework
+      - name: Build KMP iOS Arm64 Framework (${{ inputs.build_type || 'debug' }})
         working-directory: mobile-cad-kmp
-        run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64 -PiosArm64Only=true --no-daemon
+        run: |
+          BUILD_TYPE="${{ inputs.build_type || 'debug' }}"
+          if [ "$BUILD_TYPE" = "release" ]; then
+            echo "FRAMEWORK_DIR=releaseFramework" >> $GITHUB_ENV
+            ./gradlew :composeApp:linkReleaseFrameworkIosArm64 -PiosArm64Only=true --no-daemon
+          else
+            echo "FRAMEWORK_DIR=debugFramework" >> $GITHUB_ENV
+            ./gradlew :composeApp:linkDebugFrameworkIosArm64 -PiosArm64Only=true --no-daemon
+          fi
 
       - name: Generate Xcode Project with XcodeGen
         working-directory: mobile-cad-kmp/iosApp
@@ -85,6 +103,7 @@ jobs:
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             -derivedDataPath build_ios \
+            FRAMEWORK_SEARCH_PATHS="$(pwd)/mobile-cad-kmp/composeApp/build/bin/iosArm64/${FRAMEWORK_DIR}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
