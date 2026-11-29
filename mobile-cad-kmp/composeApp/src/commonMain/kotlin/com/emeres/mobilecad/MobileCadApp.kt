@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -554,17 +555,54 @@ fun MobileCadApp() {
             }
 
             state.toastMessage?.let { msg ->
-                Snackbar(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp),
-                    action = {
-                        TextButton(onClick = viewModel::clearToast) {
-                            Text("OK")
-                        }
+                val isEmergencySosToast = msg.contains("EMERGENCY SOS", ignoreCase = true)
+                LaunchedEffect(msg) {
+                    if (!isEmergencySosToast) {
+                        kotlinx.coroutines.delay(4000L)
+                        viewModel.clearToast()
                     }
+                }
+                val accentColor = if (isEmergencySosToast) Color(0xFFEF4444) else Color(0xFF22C55E)
+                val pillBg = if (isEmergencySosToast) Color(0xFF2B1116).copy(alpha = 0.96f) else Color(0xFF111827).copy(alpha = 0.95f)
+                Surface(
+                    color = pillBg,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.8f)),
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 118.dp, start = 14.dp, end = 14.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { viewModel.clearToast() }
                 ) {
-                    Text(msg)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(accentColor)
+                        )
+                        Text(
+                            text = msg,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss",
+                            tint = Color(0xFF94A3B8),
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { viewModel.clearToast() }
+                        )
+                    }
                 }
             }
         }

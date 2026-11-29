@@ -82,7 +82,7 @@ fun TopResponderBar(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            // Row 1: Home button, UnitID [User] + • CAD LIVE, red SOS send button, Resource Status pill
+            // Row 1: 44dp Home button, Connection Dot + UnitID, 44dp red SOS button, 44dp Resource Status pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -94,10 +94,10 @@ fun TopResponderBar(
                 ) {
                     Surface(
                         color = Color.White.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable { onHomeClick() }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -105,41 +105,39 @@ fun TopResponderBar(
                                 imageVector = Icons.Rounded.Home,
                                 contentDescription = strings.home,
                                 tint = palette.topBarText,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
 
-                    Spacer(Modifier.width(9.dp))
+                    Spacer(Modifier.width(10.dp))
 
-                    Column {
-                        Text(
-                            text = "$resourceId [$username]",
-                            color = palette.topBarText,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                    // Connection status dot (green = connected, red = disconnected) + Unit ID only
+                    val connColor = if (isConnected) Color(0xFF22C55E) else Color(0xFFEF4444)
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(connColor.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(connColor)
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isConnected) palette.statusGreen else palette.statusAmber)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = if (isConnected) strings.connected else strings.reconnecting,
-                                color = if (isConnected) palette.statusGreen else palette.statusAmber,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
                     }
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = resourceId,
+                        color = palette.topBarText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Row(
