@@ -53,7 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.emeres.mobilecad.BuildVersion
+import com.emeres.mobilecad.platform.getAppVersionName
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.model.HomeMode
@@ -110,7 +110,7 @@ fun SettingsScreen(
                 color = palette.textPrimary
             )
             Text(
-                text = "v${BuildVersion.FULL_VERSION}",
+                text = "v${getAppVersionName()}",
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textSecondary
             )

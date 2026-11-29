@@ -52,12 +52,8 @@ jobs:
           APP_BUILD="${CI_BUILD}"
           echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
           echo "APP_BUILD=$APP_BUILD" >> $GITHUB_ENV
-          cat > mobile-cad-kmp/version.properties << EOF
-          VERSION_MAJOR=${CALC_MAJOR}
-          VERSION_MINOR=${CALC_MINOR}
-          VERSION_PATCH=${CALC_PATCH}
-          BUILD_NUMBER=${APP_BUILD}
-          EOF
+          # Only update Xcode/Info.plist metadata (iOS reads CFBundleShortVersionString at runtime,
+          # keeping version.properties untouched so Gradle's Kotlin/Native build cache stays valid)
           sed -i '' "s/CFBundleShortVersionString: \".*\"/CFBundleShortVersionString: \"${APP_VERSION}\"/" mobile-cad-kmp/iosApp/project.yml
           sed -i '' "s/CFBundleVersion: \".*\"/CFBundleVersion: \"${APP_BUILD}\"/" mobile-cad-kmp/iosApp/project.yml
           sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"${APP_VERSION}\"/" mobile-cad-kmp/iosApp/project.yml

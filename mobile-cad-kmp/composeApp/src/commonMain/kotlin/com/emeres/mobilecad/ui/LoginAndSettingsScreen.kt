@@ -50,7 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.emeres.mobilecad.BuildVersion
+import com.emeres.mobilecad.platform.getAppVersionName
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.model.ServerConfig
@@ -280,7 +280,7 @@ fun LoginScreen(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = "Emeres Mobile CAD • v${BuildVersion.FULL_VERSION}",
+                text = "Emeres Mobile CAD • v${getAppVersionName()}",
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textSecondary
             )
@@ -336,7 +336,7 @@ fun ServerConfigDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "${strings.serverSettingsSubtitle} • v${BuildVersion.FULL_VERSION}",
+                            text = "${strings.serverSettingsSubtitle} • v${getAppVersionName()}",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textSecondary
                         )
