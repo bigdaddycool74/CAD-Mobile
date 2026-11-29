@@ -22,10 +22,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
+import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.model.SosAlert
+import com.emeres.mobilecad.model.TacticalLayerConfig
 import com.emeres.mobilecad.theme.LocalCadPalette
 import com.emeres.mobilecad.ui.UnitAgency
 import com.emeres.mobilecad.ui.UnitMarkerWithGlassPill
@@ -39,6 +41,8 @@ import kotlin.math.roundToInt
 actual fun PlatformMapView(
     incidents: List<ResponseIncident>,
     activeSosAlerts: List<SosAlert>,
+    fleetUnits: List<FleetUnitMarker>,
+    layerConfig: TacticalLayerConfig,
     unitId: String,
     unitAgency: UnitAgency,
     unitLat: Double,
@@ -57,6 +61,7 @@ actual fun PlatformMapView(
     rerouteTrigger: Int,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
     onSosBeaconSelected: (SosAlert) -> Unit,
+    onFleetUnitSelected: (FleetUnitMarker) -> Unit,
     onOffscreenSosChanged: (List<SosAlert>) -> Unit,
     onRouteCalculated: (
         steps: List<RouteStepInfo>,

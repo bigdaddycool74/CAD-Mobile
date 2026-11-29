@@ -5,16 +5,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.model.SosAlert
+import com.emeres.mobilecad.model.TacticalLayerConfig
 import com.emeres.mobilecad.ui.UnitAgency
 
 @Composable
 actual fun PlatformMapView(
     incidents: List<ResponseIncident>,
     activeSosAlerts: List<SosAlert>,
+    fleetUnits: List<FleetUnitMarker>,
+    layerConfig: TacticalLayerConfig,
     unitId: String,
     unitAgency: UnitAgency,
     unitLat: Double,
@@ -33,6 +37,7 @@ actual fun PlatformMapView(
     rerouteTrigger: Int,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
     onSosBeaconSelected: (SosAlert) -> Unit,
+    onFleetUnitSelected: (FleetUnitMarker) -> Unit,
     onOffscreenSosChanged: (List<SosAlert>) -> Unit,
     onRouteCalculated: (
         steps: List<RouteStepInfo>,

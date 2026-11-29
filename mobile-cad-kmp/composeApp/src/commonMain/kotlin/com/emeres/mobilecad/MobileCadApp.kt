@@ -105,6 +105,7 @@ fun MobileCadApp() {
     val state by viewModel.uiState.collectAsState()
     val incidents by viewModel.incidents.collectAsState()
     val units by viewModel.units.collectAsState()
+    val fleetUnits by viewModel.fleetUnits.collectAsState()
     val chatThreads by viewModel.chatThreads.collectAsState()
     val isConnected by viewModel.isConnected.collectAsState()
     val unitLat by viewModel.currentLat.collectAsState()
@@ -318,6 +319,11 @@ fun MobileCadApp() {
                                 activeRouteAddress = state.activeRouteAddress,
                                 droppedMapPin = state.droppedMapPin,
                                 activeSosAlerts = state.activeSosAlerts,
+                                fleetUnits = fleetUnits,
+                                layerConfig = state.layerConfig,
+                                onUpdateLayerConfig = viewModel::updateLayerConfig,
+                                onMessageFleetUnit = viewModel::messageFleetUnit,
+                                onRouteToFleetUnit = viewModel::routeToFleetUnit,
                                 onSosBeaconSelected = viewModel::openSosAlertFor,
                                 onDismissDroppedPin = viewModel::dismissDroppedMapPin,
                                 onNavigateToDroppedPin = viewModel::navigateToDroppedPin,

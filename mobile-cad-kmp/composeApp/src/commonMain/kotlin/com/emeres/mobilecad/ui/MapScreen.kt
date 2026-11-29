@@ -15,13 +15,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
@@ -39,6 +44,7 @@ import androidx.compose.material.icons.rounded.Merge
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RoundaboutRight
@@ -62,6 +68,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -82,10 +91,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.model.DroppedMapPin
+import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.NavigationPreference
+import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.model.SosAlert
+import com.emeres.mobilecad.model.TacticalLayerConfig
 import com.emeres.mobilecad.model.TurnDirection
 import com.emeres.mobilecad.model.VoiceGuidanceMode
 import com.emeres.mobilecad.platform.PlatformLocationService
@@ -182,6 +194,11 @@ fun MapScreen(
     activeRouteAddress: String? = null,
     droppedMapPin: DroppedMapPin? = null,
     activeSosAlerts: List<SosAlert> = emptyList(),
+    fleetUnits: List<FleetUnitMarker> = emptyList(),
+    layerConfig: TacticalLayerConfig = TacticalLayerConfig.defaultForUnit(unitId),
+    onUpdateLayerConfig: ((TacticalLayerConfig) -> TacticalLayerConfig) -> Unit = {},
+    onMessageFleetUnit: (FleetUnitMarker) -> Unit = {},
+    onRouteToFleetUnit: (FleetUnitMarker) -> Unit = {},
     onSosBeaconSelected: (SosAlert) -> Unit = {},
     onDismissDroppedPin: () -> Unit = {},
     onNavigateToDroppedPin: (DroppedMapPin) -> Unit = {},
@@ -204,6 +221,8 @@ fun MapScreen(
     var focusSosTrigger by remember { mutableStateOf(0) }
     var focusSosTarget by remember { mutableStateOf<SosAlert?>(null) }
     var offscreenSosAlerts by remember { mutableStateOf<List<SosAlert>>(emptyList()) }
+    var showLayersPopover by remember { mutableStateOf(false) }
+    var inspectedFleetUnit by remember { mutableStateOf<FleetUnitMarker?>(null) }
     var inspectedPin by remember { mutableStateOf<ResponseIncident?>(null) }
     val selectedPin = inspectedPin ?: incidents.firstOrNull { it.isActive } ?: incidents.firstOrNull()
     var pinContextMenuTarget by remember { mutableStateOf<ResponseIncident?>(null) }
@@ -449,6 +468,8 @@ fun MapScreen(
         PlatformMapView(
             incidents = mapIncidents,
             activeSosAlerts = activeSosAlerts,
+            fleetUnits = fleetUnits,
+            layerConfig = layerConfig,
             unitId = unitId,
             unitAgency = unitAgency,
             unitLat = effectiveUnitLat,
@@ -466,10 +487,15 @@ fun MapScreen(
             isOverviewMode = isOverviewMode,
             rerouteTrigger = rerouteTrigger,
             onIncidentPinSelected = { tapped ->
+                inspectedFleetUnit = null
                 inspectedPin = tapped
                 pinContextMenuTarget = tapped
             },
             onSosBeaconSelected = onSosBeaconSelected,
+            onFleetUnitSelected = { tappedUnit ->
+                showLayersPopover = false
+                inspectedFleetUnit = tappedUnit
+            },
             onOffscreenSosChanged = { offscreen -> offscreenSosAlerts = offscreen },
             onRouteCalculated = { steps, dist, dur, fullPolyline ->
                 routeSteps = steps
@@ -689,10 +715,10 @@ fun MapScreen(
         ) {
             MapFloatingCircleButton(
                 icon = Icons.Rounded.Layers,
-                contentDescription = "Layers",
-                tint = if (showPolygons) Color.White else palette.textPrimary,
-                containerColor = if (showPolygons) palette.primaryAccent else palette.surface,
-                onClick = onTogglePolygons
+                contentDescription = "Map & Tactical Layers",
+                tint = if (showLayersPopover || layerConfig.activeCount > 0) Color.White else palette.textPrimary,
+                containerColor = if (showLayersPopover) Color(0xFF0284C7) else palette.primaryAccent,
+                onClick = { showLayersPopover = !showLayersPopover }
             )
             if (bestRouteActive) {
                 MapFloatingCircleButton(
@@ -1197,6 +1223,43 @@ fun MapScreen(
                 }
             }
         }
+
+        // Dark-Glass "Map & Tactical Layers" Popover (Role-Aware Preset + Independent Toggles)
+        if (showLayersPopover) {
+            TacticalLayersPopover(
+                unitId = unitId,
+                config = layerConfig,
+                onUpdate = onUpdateLayerConfig,
+                onDismiss = { showLayersPopover = false },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 68.dp, bottom = 152.dp)
+            )
+        }
+
+        // Dark-Glass "Unit Inspector" Bottom Sheet when a live fleet marker is tapped
+        val activeInspectedFleet = inspectedFleetUnit?.let { current ->
+            fleetUnits.firstOrNull { it.unitId.equals(current.unitId, ignoreCase = true) } ?: current
+        }
+        if (activeInspectedFleet != null) {
+            FleetUnitInspectorSheet(
+                unit = activeInspectedFleet,
+                fromLat = effectiveUnitLat,
+                fromLng = effectiveUnitLng,
+                onDismiss = { inspectedFleetUnit = null },
+                onMessageUnit = { target ->
+                    inspectedFleetUnit = null
+                    onMessageFleetUnit(target)
+                },
+                onRouteToUnit = { target ->
+                    inspectedFleetUnit = null
+                    onRouteToFleetUnit(target)
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+            )
+        }
     }
 
     // Contextual Menu when tapping an incident pin on the map
@@ -1509,6 +1572,373 @@ private fun ExternalNavChooserDialog(
                     TextButton(onClick = onDismiss) {
                         Text("Cancel")
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TacticalLayersPopover(
+    unitId: String,
+    config: TacticalLayerConfig,
+    onUpdate: ((TacticalLayerConfig) -> TacticalLayerConfig) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val discipline = TacticalLayerConfig.disciplineNameForUnit(unitId)
+    val accentBlue = Color(0xFF3B82F6)
+    Surface(
+        color = Color(0xFF0F172A).copy(alpha = 0.94f),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Color(0xFF334155)),
+        shadowElevation = 12.dp,
+        modifier = modifier.width(256.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Map & Tactical Layers",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$discipline Preset • $unitId",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close Layers",
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = Color(0xFF1E293B))
+            Spacer(Modifier.height(4.dp))
+
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                TacticalLayerToggleRow(
+                    label = "Live AVL Fleet Units",
+                    checked = config.liveFleetUnits,
+                    accentColor = accentBlue,
+                    onCheckedChange = { checked -> onUpdate { it.copy(liveFleetUnits = checked) } }
+                )
+                TacticalLayerToggleRow(
+                    label = "Public Access AEDs",
+                    checked = config.publicAeds,
+                    accentColor = Color(0xFF10B981),
+                    onCheckedChange = { checked -> onUpdate { it.copy(publicAeds = checked) } }
+                )
+                TacticalLayerToggleRow(
+                    label = "Hospitals & Trauma Centers",
+                    checked = config.hospitalsTrauma,
+                    accentColor = Color(0xFF22C55E),
+                    onCheckedChange = { checked -> onUpdate { it.copy(hospitalsTrauma = checked) } }
+                )
+                TacticalLayerToggleRow(
+                    label = "Police Perimeters & ALPR",
+                    checked = config.policePerimetersAlpr,
+                    accentColor = accentBlue,
+                    onCheckedChange = { checked -> onUpdate { it.copy(policePerimetersAlpr = checked) } }
+                )
+                TacticalLayerToggleRow(
+                    label = "Sensitive Premises & Schools",
+                    checked = config.sensitivePremises,
+                    accentColor = Color(0xFFF59E0B),
+                    onCheckedChange = { checked -> onUpdate { it.copy(sensitivePremises = checked) } }
+                )
+                TacticalLayerToggleRow(
+                    label = "Fire Hydrants & Water Supply",
+                    checked = config.fireHydrants,
+                    accentColor = Color(0xFF06B6D4),
+                    onCheckedChange = { checked -> onUpdate { it.copy(fireHydrants = checked) } }
+                )
+                TacticalLayerToggleRow(
+                    label = "HazMat & Pre-Fire Plans",
+                    checked = config.hazmatPreFire,
+                    accentColor = Color(0xFFF97316),
+                    onCheckedChange = { checked -> onUpdate { it.copy(hazmatPreFire = checked) } }
+                )
+                TacticalLayerToggleRow(
+                    label = "3D Buildings & Traffic",
+                    checked = config.buildings3dTraffic,
+                    accentColor = accentBlue,
+                    onCheckedChange = { checked -> onUpdate { it.copy(buildings3dTraffic = checked) } }
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+            HorizontalDivider(color = Color(0xFF1E293B))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "$discipline Profile • ${config.activeCount} Layers Active",
+                color = Color(0xFF64748B),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+private fun TacticalLayerToggleRow(
+    label: String,
+    checked: Boolean,
+    accentColor: Color,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            color = if (checked) Color.White else Color(0xFFCBD5E1),
+            fontSize = 12.sp,
+            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 6.dp)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.scale(0.74f).height(26.dp),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = accentColor,
+                uncheckedThumbColor = Color(0xFFE2E8F0),
+                uncheckedTrackColor = Color(0xFF334155),
+                uncheckedBorderColor = Color(0xFF475569)
+            )
+        )
+    }
+}
+
+@Composable
+private fun FleetUnitInspectorSheet(
+    unit: FleetUnitMarker,
+    fromLat: Double,
+    fromLng: Double,
+    onDismiss: () -> Unit,
+    onMessageUnit: (FleetUnitMarker) -> Unit,
+    onRouteToUnit: (FleetUnitMarker) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val distMeters = haversineMeters(fromLat, fromLng, unit.lat, unit.lng)
+    val etaMins = ((distMeters / 11.5) / 60.0).roundToInt().coerceAtLeast(1)
+    val statusDotColor = when (unit.status) {
+        ResourceStatus.ON_SCENE -> Color(0xFF3B82F6)
+        ResourceStatus.EN_ROUTE -> Color(0xFFF59E0B)
+        ResourceStatus.AVAILABLE -> Color(0xFF22C55E)
+        ResourceStatus.DISPATCHED -> Color(0xFF0EA5E9)
+        else -> Color(0xFF94A3B8)
+    }
+    val statusText = buildString {
+        append(unit.status.label(false).uppercase())
+        if (!unit.activeIncident.isNullOrBlank()) {
+            append(" • Incident #")
+            append(unit.activeIncident)
+        }
+    }
+
+    Surface(
+        color = Color(0xFF111827).copy(alpha = 0.97f),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        border = BorderStroke(1.dp, Color(0xFF334155)),
+        shadowElevation = 14.dp,
+        modifier = modifier.pointerInput(Unit) {
+            detectVerticalDragGestures { _, dragAmount ->
+                if (dragAmount > 14f) onDismiss()
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF64748B).copy(alpha = 0.6f))
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${unit.unitId} • ${unit.agencyLabel}",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                Surface(
+                    color = Color(0xFF1E293B),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, statusDotColor.copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(statusDotColor)
+                        )
+                        Text(
+                            text = statusText,
+                            color = Color(0xFFE2E8F0),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close Inspector",
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Crew: ${unit.crew.joinToString(", ")}",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Place,
+                        contentDescription = null,
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "${formatDistance(distMeters)} away • $etaMins min",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onMessageUnit(unit) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0xFF334155)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color(0xFF1E293B),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1f).height(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Chat,
+                        contentDescription = null,
+                        tint = Color(0xFFCBD5E1),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text("Message Unit", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                }
+                Button(
+                    onClick = { onRouteToUnit(unit) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF2563EB),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1f).height(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Navigation,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text("Route to Unit", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 }
             }
         }

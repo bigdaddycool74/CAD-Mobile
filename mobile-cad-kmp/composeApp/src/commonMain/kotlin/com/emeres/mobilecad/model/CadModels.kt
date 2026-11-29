@@ -236,6 +236,71 @@ data class DroppedMapPin(
 )
 
 @Serializable
+data class FleetUnitMarker(
+    val unitId: String,
+    val agencyLabel: String,
+    val status: ResourceStatus,
+    val activeIncident: String?,
+    val crew: List<String>,
+    val lat: Double,
+    val lng: Double,
+    val headingDegrees: Float = 0f
+)
+
+@Serializable
+data class TacticalLayerConfig(
+    val liveFleetUnits: Boolean = true,
+    val publicAeds: Boolean = false,
+    val hospitalsTrauma: Boolean = false,
+    val policePerimetersAlpr: Boolean = false,
+    val sensitivePremises: Boolean = false,
+    val fireHydrants: Boolean = false,
+    val hazmatPreFire: Boolean = false,
+    val buildings3dTraffic: Boolean = true
+) {
+    val activeCount: Int
+        get() = listOf(
+            liveFleetUnits, publicAeds, hospitalsTrauma, policePerimetersAlpr,
+            sensitivePremises, fireHydrants, hazmatPreFire, buildings3dTraffic
+        ).count { it }
+
+    companion object {
+        fun disciplineNameForUnit(unitId: String): String {
+            val u = unitId.trim().uppercase()
+            return when {
+                u.startsWith("CAR") || u.startsWith("PD") || u.startsWith("POL") -> "Police"
+                u.startsWith("ENG") || u.startsWith("LAD") || u.startsWith("FIRE") || u.startsWith("POMP") || u.startsWith("CHEF") -> "Fire"
+                else -> "EMS"
+            }
+        }
+
+        fun defaultForUnit(unitId: String): TacticalLayerConfig {
+            val u = unitId.trim().uppercase()
+            return when {
+                u.startsWith("CAR") || u.startsWith("PD") || u.startsWith("POL") -> TacticalLayerConfig(
+                    liveFleetUnits = true,
+                    policePerimetersAlpr = true,
+                    sensitivePremises = true,
+                    buildings3dTraffic = true
+                )
+                u.startsWith("ENG") || u.startsWith("LAD") || u.startsWith("FIRE") || u.startsWith("POMP") || u.startsWith("CHEF") -> TacticalLayerConfig(
+                    liveFleetUnits = true,
+                    fireHydrants = true,
+                    hazmatPreFire = true,
+                    buildings3dTraffic = true
+                )
+                else -> TacticalLayerConfig(
+                    liveFleetUnits = true,
+                    publicAeds = true,
+                    hospitalsTrauma = true,
+                    buildings3dTraffic = true
+                )
+            }
+        }
+    }
+}
+
+@Serializable
 data class ChatMessage(
     val id: String,
     val sender: String,

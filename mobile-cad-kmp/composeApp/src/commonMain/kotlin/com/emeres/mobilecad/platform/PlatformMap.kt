@@ -2,10 +2,12 @@ package com.emeres.mobilecad.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
 import com.emeres.mobilecad.model.SosAlert
+import com.emeres.mobilecad.model.TacticalLayerConfig
 import com.emeres.mobilecad.ui.UnitAgency
 import com.emeres.mobilecad.ui.resolveUnitAgency
 
@@ -13,6 +15,8 @@ import com.emeres.mobilecad.ui.resolveUnitAgency
 expect fun PlatformMapView(
     incidents: List<ResponseIncident>,
     activeSosAlerts: List<SosAlert> = emptyList(),
+    fleetUnits: List<FleetUnitMarker> = emptyList(),
+    layerConfig: TacticalLayerConfig = TacticalLayerConfig(),
     unitId: String,
     unitAgency: UnitAgency = resolveUnitAgency(unitId),
     unitLat: Double,
@@ -31,6 +35,7 @@ expect fun PlatformMapView(
     rerouteTrigger: Int = 0,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
     onSosBeaconSelected: (SosAlert) -> Unit = {},
+    onFleetUnitSelected: (FleetUnitMarker) -> Unit = {},
     onOffscreenSosChanged: (List<SosAlert>) -> Unit = {},
     onRouteCalculated: (
         steps: List<RouteStepInfo>,

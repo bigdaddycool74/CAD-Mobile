@@ -11,6 +11,7 @@ import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.model.CadScreen
 import com.emeres.mobilecad.model.DeliveryReceiptStatus
 import com.emeres.mobilecad.model.DroppedMapPin
+import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.HomeMode
 import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.MsiQueryResult
@@ -21,6 +22,7 @@ import com.emeres.mobilecad.model.ResponseFilter
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.ServerConfig
 import com.emeres.mobilecad.model.SosAlert
+import com.emeres.mobilecad.model.TacticalLayerConfig
 import com.emeres.mobilecad.model.ThemePreference
 import com.emeres.mobilecad.model.UnitReadReceipt
 import com.emeres.mobilecad.model.VoiceGuidanceMode
@@ -75,6 +77,7 @@ data class CadUiState(
     val activeSosChatEtaMinutes: Int = 4,
     val unreadSosCount: Int = 1,
     val showPolygons: Boolean = true,
+    val layerConfig: TacticalLayerConfig = TacticalLayerConfig.defaultForUnit("AMB1"),
     val bestRouteActive: Boolean = false,
     val routeWaypoints: List<Pair<Double, Double>> = emptyList(),
     val activeRouteTitle: String? = null,
@@ -148,6 +151,44 @@ class CadViewModel(
     val accuracyMeters = avl.accuracyMeters
     val altitudeMeters = avl.altitudeMeters
 
+    private val _fleetUnits = MutableStateFlow(seedFleetAround(avl.currentLat.value, avl.currentLng.value))
+    val fleetUnits: StateFlow<List<FleetUnitMarker>> = _fleetUnits.asStateFlow()
+    private var fleetAnchorLat: Double = avl.currentLat.value
+    private var fleetAnchorLng: Double = avl.currentLng.value
+
+    private fun seedFleetAround(baseLat: Double, baseLng: Double): List<FleetUnitMarker> = listOf(
+        FleetUnitMarker(
+            unitId = "CAR10",
+            agencyLabel = "Police Patrol (SPVM)",
+            status = ResourceStatus.ON_SCENE,
+            activeIncident = "260511-0002",
+            crew = listOf("Ag. Tremblay", "Ag. Roy"),
+            lat = baseLat + 0.0022,
+            lng = baseLng + 0.0004,
+            headingDegrees = 180f
+        ),
+        FleetUnitMarker(
+            unitId = "ENG2",
+            agencyLabel = "Fire Apparatus (SIM)",
+            status = ResourceStatus.EN_ROUTE,
+            activeIncident = "260511-0002",
+            crew = listOf("Capt. Gagnon", "Lt. Côté", "Pomp. Lavoie"),
+            lat = baseLat + 0.0014,
+            lng = baseLng + 0.0031,
+            headingDegrees = 270f
+        ),
+        FleetUnitMarker(
+            unitId = "AMB2",
+            agencyLabel = "Urgences-santé (EMS)",
+            status = ResourceStatus.AVAILABLE,
+            activeIncident = null,
+            crew = listOf("Agent2", "Jack Browne"),
+            lat = baseLat - 0.0028,
+            lng = baseLng - 0.0026,
+            headingDegrees = 45f
+        )
+    )
+
     init {
         if (_uiState.value.locationSource == LocationSource.LIVE_GPS) {
             startLiveGpsTracking()
@@ -156,6 +197,43 @@ class CadViewModel(
             while (true) {
                 delay(1000L)
                 _uiState.update { it.copy(elapsedTickerSeconds = it.elapsedTickerSeconds + 1) }
+            }
+        }
+        // Smooth 2.5s AVL fleet telemetry updates (re-anchors once if device GPS jumps > 2 km)
+        scope.launch {
+            var tick = 0
+            while (true) {
+                delay(2500L)
+                tick += 1
+                val curLat = avl.currentLat.value
+                val curLng = avl.currentLng.value
+                val movedFar = kotlin.math.abs(curLat - fleetAnchorLat) > 0.018 ||
+                    kotlin.math.abs(curLng - fleetAnchorLng) > 0.018
+                if (movedFar) {
+                    fleetAnchorLat = curLat
+                    fleetAnchorLng = curLng
+                    _fleetUnits.value = seedFleetAround(curLat, curLng)
+                } else {
+                    val phase = (tick % 16)
+                    val dir = if (phase < 8) 1.0 else -1.0
+                    _fleetUnits.update { list ->
+                        list.map { u ->
+                            when (u.unitId) {
+                                "ENG2" -> u.copy(
+                                    lng = u.lng - 0.00022 * dir,
+                                    lat = u.lat + 0.00005 * dir,
+                                    headingDegrees = if (dir > 0) 270f else 90f
+                                )
+                                "AMB2" -> u.copy(
+                                    lat = u.lat + 0.00018 * dir,
+                                    lng = u.lng + 0.00012 * dir,
+                                    headingDegrees = if (dir > 0) 35f else 215f
+                                )
+                                else -> u // CAR10 is ON_SCENE
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -316,6 +394,7 @@ class CadViewModel(
                 role = role.ifBlank { "Mobile CCS" },
                 resourceId = cleanUnit,
                 vehicleId = vehicleId.trim(),
+                layerConfig = TacticalLayerConfig.defaultForUnit(cleanUnit),
                 currentScreen = landing,
                 toastMessage = null
             )
@@ -530,6 +609,39 @@ class CadViewModel(
 
     fun togglePolygons() {
         _uiState.update { it.copy(showPolygons = !it.showPolygons) }
+    }
+
+    fun updateLayerConfig(transform: (TacticalLayerConfig) -> TacticalLayerConfig) {
+        _uiState.update { it.copy(layerConfig = transform(it.layerConfig)) }
+    }
+
+    fun messageFleetUnit(unit: FleetUnitMarker) {
+        val threadId = cadBus.createChatThread(
+            title = "${unit.unitId} [${unit.crew.firstOrNull() ?: unit.agencyLabel}]",
+            isGroup = false,
+            idHint = unit.unitId
+        )
+        cadBus.markChatThreadRead(threadId)
+        _uiState.update {
+            it.copy(
+                selectedChatThreadId = threadId,
+                currentScreen = CadScreen.CHAT
+            )
+        }
+    }
+
+    fun routeToFleetUnit(unit: FleetUnitMarker) {
+        val waypoints = gis.computeRouteWaypoints(currentLat.value, currentLng.value, unit.lat, unit.lng)
+        _uiState.update {
+            it.copy(
+                bestRouteActive = true,
+                routeWaypoints = waypoints,
+                activeRouteTitle = "Unit • ${unit.unitId} (${unit.agencyLabel})",
+                activeRouteAddress = unit.activeIncident?.let { inc -> "Incident #$inc" } ?: unit.agencyLabel,
+                currentScreen = CadScreen.MAP,
+                toastMessage = "Routing to ${unit.unitId}"
+            )
+        }
     }
 
     fun openSosAlertsModal() {
