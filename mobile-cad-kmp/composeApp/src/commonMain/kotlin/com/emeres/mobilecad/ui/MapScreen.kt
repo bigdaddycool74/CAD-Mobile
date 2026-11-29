@@ -296,7 +296,8 @@ fun MapScreen(
         }
     }
 
-    // Live GPS: advance within 30m of current step's endCoordinate and reroute if >45m off polyline
+    // Live GPS: advance within 30m of current step's endCoordinate and reroute if moved >45m off polyline
+    var lastRerouteOrigin by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     androidx.compose.runtime.LaunchedEffect(bestRouteActive, simulateDriveActive, unitLat, unitLng, actualRoutePolyline) {
         if (!bestRouteActive || simulateDriveActive || actualRoutePolyline.size < 2) return@LaunchedEffect
         val maneuverEnd = routeSteps.getOrNull(currentStepIndex)?.endCoordinate
@@ -307,9 +308,19 @@ fun MapScreen(
                 currentStepIndex++
             }
         }
-        val offRouteDist = minDistanceToPolylineMeters(unitLat, unitLng, actualRoutePolyline)
-        if (offRouteDist > 45.0) {
-            rerouteTrigger++
+        val prevOrigin = lastRerouteOrigin
+        val movedSinceLastReroute = if (prevOrigin == null) {
+            lastRerouteOrigin = unitLat to unitLng
+            0.0
+        } else {
+            haversineMeters(prevOrigin.first, prevOrigin.second, unitLat, unitLng)
+        }
+        if (movedSinceLastReroute >= 25.0) {
+            val offRouteDist = minDistanceToPolylineMeters(unitLat, unitLng, actualRoutePolyline)
+            if (offRouteDist > 45.0) {
+                lastRerouteOrigin = unitLat to unitLng
+                rerouteTrigger++
+            }
         }
     }
 

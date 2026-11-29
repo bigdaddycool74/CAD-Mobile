@@ -279,24 +279,37 @@ actual fun PlatformMapView(
                 }
                 val directions = MKDirections(request = request)
                 activeDirections = directions
-                directions.calculateDirectionsWithCompletionHandler { response, _ ->
+                directions.calculateDirectionsWithCompletionHandler { response, error ->
                     dispatch_async(dispatch_get_main_queue()) {
-                        try {
-                            val route = response?.routes?.firstOrNull() as? MKRoute
-                            if (route != null) {
-                                val poly = route.polyline
+                        val route = try {
+                            response?.routes?.firstOrNull() as? MKRoute
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        if (route != null) {
+                            val poly = route.polyline
+                            try {
                                 mv.removeOverlays(mv.overlays)
                                 activePolyline = poly
                                 mv.delegate = delegate
                                 mv.addOverlay(poly)
-                                val rawSteps = route.steps.mapNotNull { it as? MKRouteStep }
-                                val masterPoints = mutableListOf<Pair<Double, Double>>()
-                                val parsedSteps = rawSteps.mapIndexedNotNull { idx, step ->
-                                    val instr = step.instructions.trim()
-                                    if (instr.isEmpty()) return@mapIndexedNotNull null
+                            } catch (_: Throwable) {
+                            }
+
+                            val masterPoints = mutableListOf<Pair<Double, Double>>()
+                            val parsedSteps = mutableListOf<RouteStepInfo>()
+                            try {
+                                val rawSteps = route.steps
+                                val totalRaw = rawSteps.size
+                                for (idx in 0 until totalRaw) {
+                                    val step = rawSteps[idx] as? MKRouteStep ?: continue
+                                    val instr = runCatching { (step.instructions as? String)?.trim().orEmpty() }.getOrDefault("")
                                     val stepPts = extractPolylinePoints(step.polyline)
-                                    masterPoints.addAll(stepPts)
-                                    val dir = if (idx == rawSteps.lastIndex && instr.lowercase().let {
+                                    if (stepPts.isNotEmpty()) {
+                                        masterPoints.addAll(stepPts)
+                                    }
+                                    if (instr.isEmpty()) continue
+                                    val dir = if (idx == totalRaw - 1 && instr.lowercase().let {
                                             "arrive" in it || "destination" in it || "arrivé" in it
                                         }
                                     ) {
@@ -304,20 +317,44 @@ actual fun PlatformMapView(
                                     } else {
                                         parseTurnDirection(instr)
                                     }
-                                    RouteStepInfo(
-                                        instruction = instr,
-                                        distanceMeters = step.distance,
-                                        direction = dir,
-                                        streetName = extractStreetName(instr),
-                                        polylinePoints = stepPts,
-                                        endCoordinate = stepPts.lastOrNull()
+                                    parsedSteps.add(
+                                        RouteStepInfo(
+                                            instruction = instr,
+                                            distanceMeters = step.distance,
+                                            direction = dir,
+                                            streetName = extractStreetName(instr),
+                                            polylinePoints = stepPts,
+                                            endCoordinate = stepPts.lastOrNull()
+                                        )
                                     )
                                 }
-                                val fullPoints = if (masterPoints.size >= 2) {
-                                    masterPoints
-                                } else {
-                                    extractPolylinePoints(poly)
-                                }
+                            } catch (_: Throwable) {
+                            }
+
+                            val polyPoints = extractPolylinePoints(poly)
+                            val fullPoints = when {
+                                polyPoints.size >= 2 -> polyPoints
+                                masterPoints.size >= 2 -> masterPoints
+                                else -> listOf(start, end)
+                            }
+
+                            val finalSteps = if (parsedSteps.isNotEmpty()) {
+                                parsedSteps
+                            } else {
+                                val routeName = runCatching { (route.name as? String)?.trim().orEmpty() }.getOrDefault("")
+                                listOf(
+                                    RouteStepInfo(
+                                        instruction = if (routeName.isNotEmpty()) "Continue on $routeName" else "Proceed to destination",
+                                        distanceMeters = route.distance,
+                                        direction = TurnDirection.STRAIGHT,
+                                        streetName = routeName,
+                                        polylinePoints = fullPoints,
+                                        endCoordinate = fullPoints.lastOrNull()
+                                    )
+                                )
+                            }
+
+                            try {
                                 if (!isOverviewMode && chaseCameraActive) {
                                     val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
                                         centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
@@ -336,11 +373,11 @@ actual fun PlatformMapView(
                                     )
                                     mv.setRegion(region, animated = true)
                                 }
-                                currentOnRouteCalculated(parsedSteps, route.distance, route.expectedTravelTime, fullPoints)
-                            } else {
-                                applyFallbackRoute(start, end)
+                            } catch (_: Throwable) {
                             }
-                        } catch (_: Throwable) {
+
+                            currentOnRouteCalculated(finalSteps, route.distance, route.expectedTravelTime, fullPoints)
+                        } else {
                             applyFallbackRoute(start, end)
                         }
                     }
