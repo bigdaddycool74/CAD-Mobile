@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -1622,6 +1623,13 @@ private fun ChatThreadDetailView(
     var lastDragDelta by remember(thread.id) { mutableFloatStateOf(0f) }
     val cancelSlidePx = with(density) { 88.dp.toPx() }
     val latestOutgoingId = remember(thread.messages) { thread.messages.lastOrNull { it.isFromMe }?.id }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(thread.id, thread.messages.size) {
+        if (thread.messages.isNotEmpty()) {
+            listState.animateScrollToItem(thread.messages.lastIndex)
+        }
+    }
 
     LaunchedEffect(isRecordingAudio) {
         if (isRecordingAudio) {
@@ -1758,6 +1766,7 @@ private fun ChatThreadDetailView(
 
             // Messages List (with Receipts, Scene Photos, Urgent Alerts, and Tappable Entities)
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
