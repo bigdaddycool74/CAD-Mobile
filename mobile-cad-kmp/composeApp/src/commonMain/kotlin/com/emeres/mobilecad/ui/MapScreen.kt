@@ -254,6 +254,7 @@ fun MapScreen(
 
     androidx.compose.runtime.LaunchedEffect(bestRouteActive) {
         PlatformLocationService.setKeepScreenAwake(bestRouteActive)
+        is3dCameraEnabled = bestRouteActive
     }
 
     androidx.compose.runtime.LaunchedEffect(bestRouteActive, routeWaypoints) {

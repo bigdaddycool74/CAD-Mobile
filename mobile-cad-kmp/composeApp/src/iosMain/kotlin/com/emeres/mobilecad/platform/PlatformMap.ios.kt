@@ -613,10 +613,11 @@ actual fun PlatformMapView(
                                     val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
                                         centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
                                         fromDistance = 400.0,
-                                        pitch = 45.0,
+                                        pitch = if (is3dCameraEnabled) 45.0 else 0.0,
                                         heading = unitBearingDegrees.toDouble()
                                     )
                                     mv.setCamera(cam, animated = true)
+                                    applyVehiclePerspective(mv, animated = true)
                                 } else {
                                     val midLat = (start.first + end.first) / 2.0
                                     val midLng = (start.second + end.second) / 2.0
@@ -642,8 +643,8 @@ actual fun PlatformMapView(
         }
     }
 
-    // Close-up 3D chase camera follow during Live Drive / Simulate Drive, or Overview zoom-out
-    LaunchedEffect(bestRouteActive, isOverviewMode, chaseCameraActive, unitLat, unitLng, unitBearingDegrees) {
+    // Close-up 3D (45°) or 2D (0°) chase camera follow during Live Drive / Simulate Drive, or Overview zoom-out
+    LaunchedEffect(bestRouteActive, isOverviewMode, chaseCameraActive, is3dCameraEnabled, unitLat, unitLng, unitBearingDegrees) {
         val mv = mapViewRef ?: return@LaunchedEffect
         if (!bestRouteActive) return@LaunchedEffect
         try {
@@ -659,14 +660,18 @@ actual fun PlatformMapView(
                     heading = 0.0
                 )
                 mv.setCamera(cam, animated = true)
+                applyVehiclePerspective(mv, animated = true)
             } else if (chaseCameraActive) {
+                val targetPitch = if (is3dCameraEnabled) 45.0 else 0.0
+                val pitchDelta = kotlin.math.abs(mv.camera.pitch - targetPitch)
                 val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
                     centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
                     fromDistance = 400.0,
-                    pitch = 45.0,
+                    pitch = targetPitch,
                     heading = unitBearingDegrees.toDouble()
                 )
-                mv.setCamera(cam, animated = false)
+                mv.setCamera(cam, animated = pitchDelta >= 10.0)
+                applyVehiclePerspective(mv, animated = pitchDelta >= 10.0)
             }
         } catch (_: Throwable) {
         }
