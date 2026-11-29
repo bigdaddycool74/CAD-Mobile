@@ -20,6 +20,8 @@ targets:
         NSLocationWhenInUseUsageDescription: "Mobile CAD uses your location to display unit AVL coordinates and route responders to active incidents."
         NSMicrophoneUsageDescription: "Mobile CAD uses the microphone for hands-free voice dictation and tactical push-to-record voice notes."
         NSSpeechRecognitionUsageDescription: "Mobile CAD uses on-device speech recognition to transcribe responder voice messages into text."
+        NSCameraUsageDescription: "Mobile CAD uses the camera to capture and share tactical scene photos in dispatch chat."
+        NSPhotoLibraryUsageDescription: "Mobile CAD accesses your photo library so you can attach scene photos to dispatch chat."
         UILaunchScreen: {}
         LSApplicationQueriesSchemes:
           - maps

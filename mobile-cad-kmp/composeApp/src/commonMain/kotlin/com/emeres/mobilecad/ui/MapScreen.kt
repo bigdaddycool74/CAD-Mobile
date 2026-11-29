@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.model.DroppedMapPin
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
@@ -168,6 +169,9 @@ fun MapScreen(
     routeWaypoints: List<Pair<Double, Double>>,
     activeRouteTitle: String? = null,
     activeRouteAddress: String? = null,
+    droppedMapPin: DroppedMapPin? = null,
+    onDismissDroppedPin: () -> Unit = {},
+    onNavigateToDroppedPin: (DroppedMapPin) -> Unit = {},
     onTogglePolygons: () -> Unit,
     onToggleVoiceMute: () -> Unit = {},
     onLocateSelf: () -> Unit = {},
@@ -396,9 +400,38 @@ fun MapScreen(
         onStartBestRouteFor(inc)
     }
 
+    val mapIncidents = remember(incidents, droppedMapPin) {
+        if (droppedMapPin == null) incidents
+        else incidents + ResponseIncident(
+            sequenceNumber = "PIN-CHAT",
+            responseType = droppedMapPin.label,
+            priority = 2,
+            status = "Pinned from Chat",
+            address = droppedMapPin.address,
+            crossStreet = "",
+            alarmLevel = 1,
+            origin = "Chat",
+            dispatchGroup = "CAD",
+            agency = "PIN",
+            createdTime = "Now",
+            elapsedSeconds = 0,
+            isAssignedToMe = false,
+            isActive = false,
+            lat = droppedMapPin.lat,
+            lng = droppedMapPin.lng,
+            dispatchedResources = emptyList(),
+            notes = emptyList(),
+            tasks = emptyList(),
+            persons = emptyList(),
+            vehicles = emptyList(),
+            callers = emptyList(),
+            availableFinalizationCodes = emptyList()
+        )
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         PlatformMapView(
-            incidents = incidents,
+            incidents = mapIncidents,
             unitId = unitId,
             unitAgency = unitAgency,
             unitLat = effectiveUnitLat,
@@ -1009,6 +1042,87 @@ fun MapScreen(
                                 modifier = Modifier.weight(1.15f),
                                 onClick = { executeDirectNavigation(selectedPin) },
                                 onLongClick = { showNavChooser = true }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Dropped Pin Confirmation Card (from tapping an address/coordinate in Chat)
+        if (droppedMapPin != null) {
+            Surface(
+                color = Color(0xFF111827).copy(alpha = 0.96f),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.75f)),
+                shadowElevation = 12.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 14.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = droppedMapPin.label,
+                                color = Color(0xFF38BDF8),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = droppedMapPin.address,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val latStr = ((droppedMapPin.lat * 10000.0).toInt() / 10000.0)
+                            val lngStr = ((droppedMapPin.lng * 10000.0).toInt() / 10000.0)
+                            Text(
+                                text = if (bestRouteActive) "$latStr, $lngStr • Active route preserved until confirmed" else "$latStr, $lngStr",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismissDroppedPin,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, palette.surfaceBorder),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Dismiss", color = palette.textSecondary, fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = { onNavigateToDroppedPin(droppedMapPin) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.4f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Navigation,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (bestRouteActive) "Replace Route" else "Navigate",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }

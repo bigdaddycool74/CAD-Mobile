@@ -192,6 +192,28 @@ data class SosAlert(
 )
 
 @Serializable
+enum class DeliveryReceiptStatus {
+    SENT,
+    DELIVERED,
+    READ
+}
+
+@Serializable
+data class UnitReadReceipt(
+    val unitId: String,
+    val status: DeliveryReceiptStatus,
+    val timestamp: String? = null
+)
+
+@Serializable
+data class DroppedMapPin(
+    val label: String,
+    val address: String,
+    val lat: Double,
+    val lng: Double
+)
+
+@Serializable
 data class ChatMessage(
     val id: String,
     val sender: String,
@@ -201,7 +223,12 @@ data class ChatMessage(
     val readReceipt: Boolean = true,
     val isUrgent: Boolean = false,
     val audioFilePath: String? = null,
-    val audioDurationSeconds: Int = 0
+    val audioDurationSeconds: Int = 0,
+    val photoFilePath: String? = null,
+    val photoCaption: String? = null,
+    val deliveryStatus: DeliveryReceiptStatus = DeliveryReceiptStatus.READ,
+    val readAt: String? = null,
+    val groupReceipts: List<UnitReadReceipt> = emptyList()
 )
 
 @Serializable
@@ -213,7 +240,11 @@ data class ChatThread(
     val unreadCount: Int,
     val messages: List<ChatMessage>,
     val isPinned: Boolean = false,
-    val isMuted: Boolean = false
+    val isMuted: Boolean = false,
+    val isBolo: Boolean = false,
+    val isAcknowledged: Boolean = false,
+    val acknowledgedAt: String? = null,
+    val boloCategory: String? = null
 ) {
     val hasUnreadUrgent: Boolean
         get() = unreadCount > 0 && messages.any { it.isUrgent }

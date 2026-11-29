@@ -5,6 +5,8 @@ import com.emeres.mobilecad.model.AffectedVehicle
 import com.emeres.mobilecad.model.CallerInfo
 import com.emeres.mobilecad.model.ChatMessage
 import com.emeres.mobilecad.model.ChatThread
+import com.emeres.mobilecad.model.DeliveryReceiptStatus
+import com.emeres.mobilecad.model.UnitReadReceipt
 import com.emeres.mobilecad.model.MsiQueryResult
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.ResponseIncident
@@ -41,7 +43,16 @@ interface CadBusRepository {
         body: String,
         isUrgent: Boolean = false,
         audioFilePath: String? = null,
-        audioDurationSeconds: Int = 0
+        audioDurationSeconds: Int = 0,
+        photoFilePath: String? = null,
+        photoCaption: String? = null
+    ): String?
+    fun updateMessageDelivery(
+        threadId: String,
+        messageId: String,
+        status: DeliveryReceiptStatus,
+        readAt: String? = null,
+        groupReceipts: List<UnitReadReceipt>? = null
     )
     fun togglePinChatThread(threadId: String)
     fun toggleReadChatThread(threadId: String)
@@ -49,6 +60,8 @@ interface CadBusRepository {
     fun toggleMuteChatThread(threadId: String)
     fun deleteChatThread(threadId: String)
     fun createChatThread(title: String, isGroup: Boolean, idHint: String? = null): String
+    fun createBoloBulletin(title: String, category: String, body: String, sender: String): String
+    fun acknowledgeBoloThread(threadId: String, timestamp: String)
     fun executeMsiQuery(category: String, query: String): List<MsiQueryResult>
 }
 
@@ -272,23 +285,66 @@ class MockCadBusRepository : CadBusRepository {
         body: String,
         isUrgent: Boolean,
         audioFilePath: String?,
-        audioDurationSeconds: Int
-    ) {
-        if (body.isBlank() && audioFilePath == null) return
+        audioDurationSeconds: Int,
+        photoFilePath: String?,
+        photoCaption: String?
+    ): String? {
+        if (body.isBlank() && audioFilePath == null && photoFilePath == null) return null
+        val targetThread = _chatThreads.value.firstOrNull { it.id == threadId } ?: return null
+        val msgId = "M-${(1000..9999).random()}"
+        val initialGroupReceipts = if (targetThread.isGroup) {
+            listOf(
+                UnitReadReceipt("CTI1", DeliveryReceiptStatus.DELIVERED, null),
+                UnitReadReceipt("CHEF1", DeliveryReceiptStatus.DELIVERED, null),
+                UnitReadReceipt("AMB2", DeliveryReceiptStatus.SENT, null),
+                UnitReadReceipt("POL1", DeliveryReceiptStatus.SENT, null)
+            )
+        } else emptyList()
         val msg = ChatMessage(
-            id = "M-${(1000..9999).random()}",
+            id = msgId,
             sender = sender,
             timestamp = "Now",
             body = body.trim(),
             isFromMe = true,
-            readReceipt = true,
+            readReceipt = false,
             isUrgent = isUrgent,
             audioFilePath = audioFilePath,
-            audioDurationSeconds = audioDurationSeconds
+            audioDurationSeconds = audioDurationSeconds,
+            photoFilePath = photoFilePath,
+            photoCaption = photoCaption,
+            deliveryStatus = DeliveryReceiptStatus.SENT,
+            readAt = null,
+            groupReceipts = initialGroupReceipts
         )
         _chatThreads.update { threads ->
             threads.map { t ->
                 if (t.id == threadId) t.copy(messages = t.messages + msg, unreadCount = 0) else t
+            }
+        }
+        return msgId
+    }
+
+    override fun updateMessageDelivery(
+        threadId: String,
+        messageId: String,
+        status: DeliveryReceiptStatus,
+        readAt: String?,
+        groupReceipts: List<UnitReadReceipt>?
+    ) {
+        _chatThreads.update { threads ->
+            threads.map { t ->
+                if (t.id != threadId) t
+                else t.copy(
+                    messages = t.messages.map { m ->
+                        if (m.id != messageId) m
+                        else m.copy(
+                            deliveryStatus = status,
+                            readReceipt = status == DeliveryReceiptStatus.READ,
+                            readAt = readAt ?: m.readAt,
+                            groupReceipts = groupReceipts ?: m.groupReceipts
+                        )
+                    }
+                )
             }
         }
     }
@@ -350,6 +406,44 @@ class MockCadBusRepository : CadBusRepository {
         )
         _chatThreads.update { listOf(created) + it }
         return newId
+    }
+
+    override fun createBoloBulletin(title: String, category: String, body: String, sender: String): String {
+        val newId = "BOLO-${(1000..9999).random()}"
+        val msg = ChatMessage(
+            id = "B-${(1000..9999).random()}",
+            sender = sender,
+            timestamp = "Now",
+            body = body.trim(),
+            isFromMe = false,
+            readReceipt = false,
+            isUrgent = true
+        )
+        val created = ChatThread(
+            id = newId,
+            title = title.trim().ifEmpty { "BOLO Bulletin" },
+            isGroup = false,
+            online = true,
+            unreadCount = 1,
+            messages = listOf(msg),
+            isPinned = false,
+            isMuted = false,
+            isBolo = true,
+            isAcknowledged = false,
+            boloCategory = category.trim().ifEmpty { "DISPATCH BULLETIN" }
+        )
+        _chatThreads.update { listOf(created) + it }
+        return newId
+    }
+
+    override fun acknowledgeBoloThread(threadId: String, timestamp: String) {
+        _chatThreads.update { threads ->
+            threads.map { t ->
+                if (t.id == threadId) {
+                    t.copy(isAcknowledged = true, acknowledgedAt = timestamp, unreadCount = 0)
+                } else t
+            }
+        }
     }
 
     override fun executeMsiQuery(category: String, query: String): List<MsiQueryResult> {
@@ -530,8 +624,25 @@ class MockCadBusRepository : CadBusRepository {
             online = true,
             unreadCount = 1,
             messages = listOf(
-                ChatMessage("C1", "CTI1", "11:05", "PRIORITY: Police & trauma team en route to Laurier E — confirm C-spine status.", false, true, isUrgent = true),
-                ChatMessage("C2", "AMB1", "11:06", "Copy, ETA 3 minutes.", true, true)
+                ChatMessage(
+                    id = "C1",
+                    sender = "CTI1",
+                    timestamp = "11:05",
+                    body = "PRIORITY #260511-0002: Police & trauma team en route to 1000 Av Laurier E — confirm C-spine status.",
+                    isFromMe = false,
+                    readReceipt = true,
+                    isUrgent = true
+                ),
+                ChatMessage(
+                    id = "C2",
+                    sender = "AMB1",
+                    timestamp = "11:06",
+                    body = "Copy, ETA 3 minutes to 1000 Av Laurier E.",
+                    isFromMe = true,
+                    readReceipt = true,
+                    deliveryStatus = DeliveryReceiptStatus.READ,
+                    readAt = "11:06"
+                )
             )
         ),
         ChatThread(
@@ -541,7 +652,30 @@ class MockCadBusRepository : CadBusRepository {
             online = true,
             unreadCount = 0,
             messages = listOf(
-                ChatMessage("C3", "CHEF1", "10:58", "All units monitor TAC111 for Laurentides staging.", false, true)
+                ChatMessage(
+                    id = "C3",
+                    sender = "CHEF1",
+                    timestamp = "10:58",
+                    body = "All units monitor TAC111 for incident #260512-0009 staging at 1058 Bd des Laurentides.",
+                    isFromMe = false,
+                    readReceipt = true
+                ),
+                ChatMessage(
+                    id = "C4",
+                    sender = "AMB1",
+                    timestamp = "11:02",
+                    body = "AMB1 copying TAC111, standing by.",
+                    isFromMe = true,
+                    readReceipt = true,
+                    deliveryStatus = DeliveryReceiptStatus.READ,
+                    readAt = "11:03",
+                    groupReceipts = listOf(
+                        UnitReadReceipt("CTI1", DeliveryReceiptStatus.READ, "11:02"),
+                        UnitReadReceipt("CHEF1", DeliveryReceiptStatus.READ, "11:03"),
+                        UnitReadReceipt("AMB2", DeliveryReceiptStatus.READ, "11:04"),
+                        UnitReadReceipt("POL1", DeliveryReceiptStatus.DELIVERED, null)
+                    )
+                )
             )
         ),
         ChatThread(
@@ -551,6 +685,48 @@ class MockCadBusRepository : CadBusRepository {
             online = true,
             unreadCount = 0,
             messages = emptyList()
+        ),
+        ChatThread(
+            id = "BOLO-VEH-01",
+            title = "BOLO • Stolen Black BMW X5",
+            isGroup = false,
+            online = true,
+            unreadCount = 1,
+            isBolo = true,
+            isAcknowledged = false,
+            boloCategory = "VEHICLE BOLO",
+            messages = listOf(
+                ChatMessage(
+                    id = "B1",
+                    sender = "CTI1 Dispatch",
+                    timestamp = "10:42",
+                    body = "ALL UNITS BOLO: 2024 Black BMW X5, plate QC K84 TPL, last seen southbound near 8000 Bd Décarie heading toward Hwy 40. Linked to incident #260107-0001. Do not approach alone — request SPVM backup if sighted.",
+                    isFromMe = false,
+                    readReceipt = false,
+                    isUrgent = true
+                )
+            )
+        ),
+        ChatThread(
+            id = "BOLO-ROAD-02",
+            title = "Bulletin • Pont Lachapelle Closure",
+            isGroup = false,
+            online = true,
+            unreadCount = 1,
+            isBolo = true,
+            isAcknowledged = false,
+            boloCategory = "ROAD CLOSURE",
+            messages = listOf(
+                ChatMessage(
+                    id = "B2",
+                    sender = "MTL Traffic Ops",
+                    timestamp = "10:15",
+                    body = "OPERATIONAL NOTICE: Southbound lanes on Pont Lachapelle closed until 14:00 due to emergency utility work near 1058 Bd des Laurentides. EMS & Fire units divert via Pont Viau or Hwy 15.",
+                    isFromMe = false,
+                    readReceipt = false,
+                    isUrgent = false
+                )
+            )
         )
     )
 }

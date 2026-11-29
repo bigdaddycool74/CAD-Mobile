@@ -9,6 +9,8 @@ import com.emeres.mobilecad.data.MockGisRepository
 import com.emeres.mobilecad.data.defaultSosAlert
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.model.CadScreen
+import com.emeres.mobilecad.model.DeliveryReceiptStatus
+import com.emeres.mobilecad.model.DroppedMapPin
 import com.emeres.mobilecad.model.HomeMode
 import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.MsiQueryResult
@@ -20,6 +22,7 @@ import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.ServerConfig
 import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.ThemePreference
+import com.emeres.mobilecad.model.UnitReadReceipt
 import com.emeres.mobilecad.model.VoiceGuidanceMode
 import com.emeres.mobilecad.platform.AppStorage
 import com.emeres.mobilecad.platform.PlatformChatAudio
@@ -72,6 +75,7 @@ data class CadUiState(
     val routeWaypoints: List<Pair<Double, Double>> = emptyList(),
     val activeRouteTitle: String? = null,
     val activeRouteAddress: String? = null,
+    val droppedMapPin: DroppedMapPin? = null,
     val msiResults: List<MsiQueryResult> = emptyList(),
     val selectedChatThreadId: String? = null,
     val elapsedTickerSeconds: Int = 0,
@@ -531,10 +535,59 @@ class CadViewModel(
         _uiState.update { it.copy(selectedChatThreadId = threadId) }
     }
 
+    private fun scheduleReceiptProgression(threadId: String, msgId: String) {
+        val isGroup = chatThreads.value.firstOrNull { it.id == threadId }?.isGroup == true
+        scope.launch {
+            delay(850L)
+            if (isGroup) {
+                cadBus.updateMessageDelivery(
+                    threadId = threadId,
+                    messageId = msgId,
+                    status = DeliveryReceiptStatus.DELIVERED,
+                    groupReceipts = listOf(
+                        UnitReadReceipt("CTI1", DeliveryReceiptStatus.READ, "Now"),
+                        UnitReadReceipt("CHEF1", DeliveryReceiptStatus.DELIVERED, null),
+                        UnitReadReceipt("AMB2", DeliveryReceiptStatus.DELIVERED, null),
+                        UnitReadReceipt("POL1", DeliveryReceiptStatus.DELIVERED, null)
+                    )
+                )
+            } else {
+                cadBus.updateMessageDelivery(
+                    threadId = threadId,
+                    messageId = msgId,
+                    status = DeliveryReceiptStatus.DELIVERED
+                )
+            }
+            delay(1600L)
+            if (isGroup) {
+                cadBus.updateMessageDelivery(
+                    threadId = threadId,
+                    messageId = msgId,
+                    status = DeliveryReceiptStatus.READ,
+                    readAt = "Now",
+                    groupReceipts = listOf(
+                        UnitReadReceipt("CTI1", DeliveryReceiptStatus.READ, "Now"),
+                        UnitReadReceipt("CHEF1", DeliveryReceiptStatus.READ, "Now"),
+                        UnitReadReceipt("AMB2", DeliveryReceiptStatus.READ, "Now"),
+                        UnitReadReceipt("POL1", DeliveryReceiptStatus.DELIVERED, null)
+                    )
+                )
+            } else {
+                cadBus.updateMessageDelivery(
+                    threadId = threadId,
+                    messageId = msgId,
+                    status = DeliveryReceiptStatus.READ,
+                    readAt = "Now"
+                )
+            }
+        }
+    }
+
     fun sendChat(body: String, isUrgent: Boolean = false) {
         val threadId = _uiState.value.selectedChatThreadId ?: return
         val sender = _uiState.value.resourceId
-        cadBus.sendChatMessage(threadId, sender, body, isUrgent = isUrgent)
+        val msgId = cadBus.sendChatMessage(threadId, sender, body, isUrgent = isUrgent)
+        if (msgId != null) scheduleReceiptProgression(threadId, msgId)
         if (isUrgent) {
             PlatformChatAudio.playUrgentChime()
         }
@@ -545,7 +598,7 @@ class CadViewModel(
         val sender = _uiState.value.resourceId
         val mins = durationSeconds / 60
         val secs = (durationSeconds % 60).toString().padStart(2, '0')
-        cadBus.sendChatMessage(
+        val msgId = cadBus.sendChatMessage(
             threadId = threadId,
             sender = sender,
             body = "Voice Note ($mins:$secs)",
@@ -553,8 +606,127 @@ class CadViewModel(
             audioFilePath = filePath,
             audioDurationSeconds = durationSeconds
         )
+        if (msgId != null) scheduleReceiptProgression(threadId, msgId)
         if (isUrgent) {
             PlatformChatAudio.playUrgentChime()
+        }
+    }
+
+    fun sendPhotoAttachment(filePath: String, caption: String = "Scene Photo", isUrgent: Boolean = false) {
+        val threadId = _uiState.value.selectedChatThreadId ?: return
+        val sender = _uiState.value.resourceId
+        val msgId = cadBus.sendChatMessage(
+            threadId = threadId,
+            sender = sender,
+            body = caption.ifBlank { "Scene Photo" },
+            isUrgent = isUrgent,
+            photoFilePath = filePath,
+            photoCaption = caption.ifBlank { "Scene Photo" }
+        )
+        if (msgId != null) scheduleReceiptProgression(threadId, msgId)
+        if (isUrgent) {
+            PlatformChatAudio.playUrgentChime()
+        }
+    }
+
+    fun acknowledgeBolo(threadId: String) {
+        cadBus.acknowledgeBoloThread(threadId, "Just now")
+        _uiState.update { it.copy(toastMessage = "Bulletin acknowledged & logged") }
+    }
+
+    fun createBoloBulletin(title: String, category: String, body: String) {
+        val sender = "${_uiState.value.resourceId} (${_uiState.value.role})"
+        val id = cadBus.createBoloBulletin(title = title, category = category, body = body, sender = sender)
+        _uiState.update {
+            it.copy(
+                selectedChatThreadId = id,
+                toastMessage = "BOLO bulletin broadcast"
+            )
+        }
+    }
+
+    fun openIncidentFromChat(rawSequence: String) {
+        val cleanSeq = rawSequence.trim().removePrefix("#")
+        val match = incidents.value.firstOrNull { it.sequenceNumber.equals(cleanSeq, ignoreCase = true) }
+        if (match != null) {
+            selectIncident(match.sequenceNumber, openDetails = true, returnTo = CadScreen.CHAT)
+            selectDetailTab(ResponseDetailTab.DETAILS)
+        } else {
+            _uiState.update { it.copy(toastMessage = "Incident #$cleanSeq not found in active calls") }
+        }
+    }
+
+    fun inspectAddressFromChat(rawQuery: String) {
+        val query = rawQuery.trim()
+        val coordRegex = Regex("""(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})""")
+        val coordMatch = coordRegex.find(query)
+        if (coordMatch != null) {
+            val lat = coordMatch.groupValues[1].toDoubleOrNull()
+            val lng = coordMatch.groupValues[2].toDoubleOrNull()
+            if (lat != null && lng != null) {
+                _uiState.update {
+                    it.copy(
+                        droppedMapPin = DroppedMapPin(label = "Chat Pin", address = query, lat = lat, lng = lng),
+                        currentScreen = CadScreen.MAP
+                    )
+                }
+                return
+            }
+        }
+        // Check if query matches any known incident address first for instant pin, then geocode
+        val knownInc = incidents.value.firstOrNull { it.address.contains(query, ignoreCase = true) }
+        if (knownInc != null) {
+            _uiState.update {
+                it.copy(
+                    droppedMapPin = DroppedMapPin(
+                        label = "Dispatch Location",
+                        address = knownInc.address,
+                        lat = knownInc.lat,
+                        lng = knownInc.lng
+                    ),
+                    currentScreen = CadScreen.MAP
+                )
+            }
+            return
+        }
+        _uiState.update { it.copy(toastMessage = "Locating $query...", currentScreen = CadScreen.MAP) }
+        PlatformLocationService.geocodeAddress(query) { result ->
+            if (result != null) {
+                val (lat, lng) = result
+                _uiState.update {
+                    it.copy(
+                        droppedMapPin = DroppedMapPin(
+                            label = "Pinned Address",
+                            address = query,
+                            lat = lat,
+                            lng = lng
+                        ),
+                        toastMessage = null
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(toastMessage = "Could not geocode \"$query\"") }
+            }
+        }
+    }
+
+    fun dismissDroppedMapPin() {
+        _uiState.update { it.copy(droppedMapPin = null) }
+    }
+
+    fun navigateToDroppedPin(pin: DroppedMapPin) {
+        val fromLat = avl.currentLat.value
+        val fromLng = avl.currentLng.value
+        val waypoints = gis.computeRouteWaypoints(fromLat, fromLng, pin.lat, pin.lng)
+        _uiState.update {
+            it.copy(
+                droppedMapPin = null,
+                bestRouteActive = true,
+                routeWaypoints = waypoints,
+                activeRouteTitle = pin.label,
+                activeRouteAddress = pin.address,
+                toastMessage = "Routing to ${pin.address}"
+            )
         }
     }
 

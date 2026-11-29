@@ -300,6 +300,9 @@ fun MobileCadApp() {
                                 routeWaypoints = state.routeWaypoints,
                                 activeRouteTitle = state.activeRouteTitle,
                                 activeRouteAddress = state.activeRouteAddress,
+                                droppedMapPin = state.droppedMapPin,
+                                onDismissDroppedPin = viewModel::dismissDroppedMapPin,
+                                onNavigateToDroppedPin = viewModel::navigateToDroppedPin,
                                 onTogglePolygons = viewModel::togglePolygons,
                                 onToggleVoiceMute = viewModel::toggleVoiceMute,
                                 onLocateSelf = viewModel::locateDeviceGps,
@@ -349,13 +352,18 @@ fun MobileCadApp() {
                                 onSelectThread = viewModel::selectChatThread,
                                 onSend = viewModel::sendChat,
                                 onSendAudioNote = viewModel::sendAudioNote,
+                                onSendPhoto = viewModel::sendPhotoAttachment,
                                 onBuildLiveEta = viewModel::buildLiveEtaMessage,
                                 onTogglePin = viewModel::togglePinChatThread,
                                 onToggleRead = viewModel::toggleReadChatThread,
                                 onToggleMute = viewModel::toggleMuteChatThread,
                                 onDeleteThread = viewModel::deleteChatThread,
                                 onCreateThread = viewModel::createChatThread,
+                                onCreateBolo = viewModel::createBoloBulletin,
+                                onAcknowledgeBolo = viewModel::acknowledgeBolo,
                                 onShareCadLocation = viewModel::shareCadLocationToThread,
+                                onOpenIncident = viewModel::openIncidentFromChat,
+                                onInspectAddress = viewModel::inspectAddressFromChat,
                                 onShowToast = viewModel::showToast
                             )
 

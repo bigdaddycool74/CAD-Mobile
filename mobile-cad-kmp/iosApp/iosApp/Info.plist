@@ -30,6 +30,10 @@
     <string>Mobile CAD uses the microphone for hands-free voice dictation and tactical push-to-record voice notes.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Mobile CAD uses on-device speech recognition to transcribe responder voice messages into text.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Mobile CAD uses the camera to capture and share tactical scene photos in dispatch chat.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Mobile CAD accesses your photo library so you can attach scene photos to dispatch chat.</string>
     <key>UILaunchScreen</key>
     <dict/>
     <key>UISupportedInterfaceOrientations</key>
