@@ -172,7 +172,7 @@ fun MobileCadApp() {
                             unreadSosCount = state.unreadSosCount,
                             onHomeClick = viewModel::navigateHome,
                             onSendSosClick = { viewModel.openConfirmSendSos(true) },
-                            onIncomingSosBadgeClick = viewModel::triggerIncomingSosTest,
+                            onIncomingSosBadgeClick = viewModel::openSosAlertsModal,
                             onActiveIncidentClick = {
                                 activeIncident?.let {
                                     viewModel.selectIncident(
@@ -365,6 +365,8 @@ fun MobileCadApp() {
                                 threads = chatThreads,
                                 units = units,
                                 selectedThreadId = state.selectedChatThreadId,
+                                activeSosChatThreadId = state.activeSosChatThreadId,
+                                activeSosChatEtaMinutes = state.activeSosChatEtaMinutes,
                                 onSelectThread = viewModel::selectChatThread,
                                 onSend = viewModel::sendChat,
                                 onSendAudioNote = viewModel::sendAudioNote,
@@ -534,11 +536,19 @@ fun MobileCadApp() {
                 )
             }
 
-            state.activeSosAlert?.let { alert ->
+            if (state.showSosModal && state.activeSosAlerts.isNotEmpty()) {
+                val safeIdx = state.activeSosIndex.coerceIn(0, state.activeSosAlerts.lastIndex)
+                val alert = state.activeSosAlerts[safeIdx]
                 SosAlertDialog(
                     strings = strings,
                     alert = alert,
-                    onIgnore = viewModel::dismissSosAlert,
+                    currentIndex = safeIdx,
+                    totalCount = state.activeSosAlerts.size,
+                    unitLat = unitLat,
+                    unitLng = unitLng,
+                    onSelectIndex = viewModel::selectSosAlertIndex,
+                    onDismiss = viewModel::dismissSosAlert,
+                    onMessage = viewModel::messageSosUnit,
                     onNavigate = viewModel::navigateToSos
                 )
             }

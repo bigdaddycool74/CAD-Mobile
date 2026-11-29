@@ -276,6 +276,8 @@ fun ChatScreen(
     threads: List<ChatThread>,
     units: List<UnitResource>,
     selectedThreadId: String?,
+    activeSosChatThreadId: String? = null,
+    activeSosChatEtaMinutes: Int = 4,
     onSelectThread: (String?) -> Unit,
     onSend: (String, Boolean) -> Unit,
     onSendAudioNote: (filePath: String, durationSeconds: Int, isUrgent: Boolean) -> Unit,
@@ -314,6 +316,8 @@ fun ChatScreen(
             strings = strings,
             thread = activeThread,
             unitStatus = findUnitStatus(activeThread.id, activeThread.title, units),
+            isSosEmergencyThread = activeThread.id == activeSosChatThreadId,
+            sosEtaMinutes = activeSosChatEtaMinutes,
             onBack = { onSelectThread(null) },
             onSend = onSend,
             onSendAudioNote = onSendAudioNote,
@@ -1595,6 +1599,8 @@ private fun ChatThreadDetailView(
     strings: CadStrings,
     thread: ChatThread,
     unitStatus: ResourceStatus?,
+    isSosEmergencyThread: Boolean = false,
+    sosEtaMinutes: Int = 4,
     onBack: () -> Unit,
     onSend: (String, Boolean) -> Unit,
     onSendAudioNote: (filePath: String, durationSeconds: Int, isUrgent: Boolean) -> Unit,
@@ -1611,7 +1617,7 @@ private fun ChatThreadDetailView(
     val scope = rememberCoroutineScope()
 
     var draft by remember(thread.id) { mutableStateOf("") }
-    var isUrgent by remember(thread.id) { mutableStateOf(false) }
+    var isUrgent by remember(thread.id, isSosEmergencyThread) { mutableStateOf(isSosEmergencyThread) }
     var isDictating by remember(thread.id) { mutableStateOf(false) }
     var isRecordingAudio by remember(thread.id) { mutableStateOf(false) }
     var recordingSeconds by remember(thread.id) { mutableIntStateOf(0) }
@@ -1905,7 +1911,19 @@ private fun ChatThreadDetailView(
                     }
                 }
 
-                // One-Tap Tactical Quick-Reply Chips
+                // One-Tap Tactical Quick-Reply Chips (4 SOS Emergency Chips when responding to an active SOS)
+                val quickReplies = remember(isSosEmergencyThread, sosEtaMinutes) {
+                    if (isSosEmergencyThread) {
+                        listOf(
+                            TacticalQuickReply("Responding • ETA $sosEtaMinutes min", "Responding to your SOS beacon — ETA $sosEtaMinutes min.", isUrgent = true),
+                            TacticalQuickReply("Are you safe to speak?", "Are you safe to speak? Confirm status.", isUrgent = true),
+                            TacticalQuickReply("Staging 1 block out", "Staging 1 block out, awaiting clear.", isUrgent = true),
+                            TacticalQuickReply("Need PD Backup", "Requesting immediate PD backup at SOS location.", isUrgent = true)
+                        )
+                    } else {
+                        tacticalQuickReplies
+                    }
+                }
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1914,9 +1932,9 @@ private fun ChatThreadDetailView(
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(tacticalQuickReplies, key = { it.label }) { chip ->
+                    items(quickReplies, key = { it.label }) { chip ->
                         val chipBorder = when {
-                            chip.isUrgent -> Color(0xFFEF4444).copy(alpha = 0.7f)
+                            chip.isUrgent -> Color(0xFFEF4444).copy(alpha = 0.78f)
                             chip.isLiveEta -> Color(0xFF38BDF8).copy(alpha = 0.7f)
                             else -> palette.surfaceBorder
                         }
@@ -1933,8 +1951,8 @@ private fun ChatThreadDetailView(
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable {
                                     val body = if (chip.isLiveEta) onBuildLiveEta() else chip.message
-                                    onSend(body, chip.isUrgent || isUrgent)
-                                    if (isUrgent) isUrgent = false
+                                    onSend(body, chip.isUrgent || isUrgent || isSosEmergencyThread)
+                                    if (!isSosEmergencyThread && isUrgent) isUrgent = false
                                 }
                         ) {
                             Text(
@@ -2092,9 +2110,9 @@ private fun ChatThreadDetailView(
                                                 PlatformChatAudio.stopDictation()
                                                 isDictating = false
                                             }
-                                            onSend(draft, isUrgent)
+                                            onSend(draft, isUrgent || isSosEmergencyThread)
                                             draft = ""
-                                            isUrgent = false
+                                            if (!isSosEmergencyThread) isUrgent = false
                                         }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {

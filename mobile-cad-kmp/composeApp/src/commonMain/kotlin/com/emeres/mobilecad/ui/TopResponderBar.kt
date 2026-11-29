@@ -144,65 +144,66 @@ fun TopResponderBar(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Prominent red SOS send button
+                    // Prominent high-contrast crimson red SOS button (44dp tap target, never dimmed)
                     Surface(
-                        color = palette.sosRed,
-                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFDC2626),
+                        shape = RoundedCornerShape(10.dp),
+                        shadowElevation = 4.dp,
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(44.dp)
                             .clickable { onSendSosClick() }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 9.dp),
+                            modifier = Modifier.padding(horizontal = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Warning,
                                 contentDescription = "Send SOS",
                                 tint = Color.White,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(17.dp)
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(
                                 text = "SOS",
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
                                 maxLines = 1,
                                 softWrap = false
                             )
                         }
                     }
 
-                    // Clickable Resource Status pill
+                    // Clickable Resource Status pill (matched 44dp height)
                     Box {
                         Surface(
                             color = statusColor,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
-                                .height(32.dp)
+                                .height(44.dp)
                                 .clickable { statusMenuOpen = true }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = unitStatus.label(isFrench).uppercase(),
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     softWrap = false
                                 )
-                                Spacer(Modifier.width(2.dp))
+                                Spacer(Modifier.width(3.dp))
                                 Icon(
                                     imageVector = Icons.Rounded.ArrowDropDown,
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }

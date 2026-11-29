@@ -68,7 +68,11 @@ data class CadUiState(
     val showServerSettings: Boolean = false,
     val showLoginSettingsModal: Boolean = false,
     val showConfirmSendSos: Boolean = false,
-    val activeSosAlert: SosAlert? = null,
+    val activeSosAlerts: List<SosAlert> = listOf(defaultSosAlert()),
+    val showSosModal: Boolean = false,
+    val activeSosIndex: Int = 0,
+    val activeSosChatThreadId: String? = null,
+    val activeSosChatEtaMinutes: Int = 4,
     val unreadSosCount: Int = 1,
     val showPolygons: Boolean = true,
     val bestRouteActive: Boolean = false,
@@ -326,7 +330,7 @@ class CadViewModel(
                 currentScreen = CadScreen.RESPONSES,
                 selectedChatThreadId = null,
                 bestRouteActive = false,
-                activeSosAlert = null,
+                showSosModal = false,
                 showConfirmSendSos = false
             )
         }
@@ -528,12 +532,52 @@ class CadViewModel(
         _uiState.update { it.copy(showPolygons = !it.showPolygons) }
     }
 
-    fun triggerIncomingSosTest() {
-        _uiState.update {
-            it.copy(
-                activeSosAlert = defaultSosAlert(),
-                unreadSosCount = (it.unreadSosCount + 1).coerceAtLeast(1)
+    fun openSosAlertsModal() {
+        _uiState.update { state ->
+            val list = state.activeSosAlerts.ifEmpty { listOf(defaultSosAlert()) }
+            state.copy(
+                activeSosAlerts = list,
+                activeSosIndex = state.activeSosIndex.coerceIn(0, list.lastIndex),
+                showSosModal = true,
+                unreadSosCount = list.size
             )
+        }
+    }
+
+    fun triggerIncomingSosTest() {
+        val secondaryAlert = SosAlert(
+            unitId = "CAR10",
+            radioId = "TAC-44108",
+            gpsId = "CAR10",
+            activeCall = "POL:2026:05:13:0042",
+            address = "8000 BD DÉCARIE MTL",
+            crossStreets = "Ru de la Savane / Ru Ferrier",
+            dispatchGroup = "MTL-NORD",
+            station = "PDQ 26",
+            radioChannel = "TAC112",
+            agents = listOf("Ofc. Tremblay", "Ofc. Patel"),
+            lat = 45.4977,
+            lng = -73.6593
+        )
+        _uiState.update { state ->
+            val updated = when {
+                state.activeSosAlerts.isEmpty() -> listOf(defaultSosAlert())
+                state.activeSosAlerts.none { it.unitId == "CAR10" } -> state.activeSosAlerts + secondaryAlert
+                else -> state.activeSosAlerts
+            }
+            state.copy(
+                activeSosAlerts = updated,
+                activeSosIndex = updated.lastIndex,
+                showSosModal = true,
+                unreadSosCount = updated.size
+            )
+        }
+    }
+
+    fun selectSosAlertIndex(index: Int) {
+        _uiState.update { state ->
+            if (state.activeSosAlerts.isEmpty()) state
+            else state.copy(activeSosIndex = index.coerceIn(0, state.activeSosAlerts.lastIndex))
         }
     }
 
@@ -542,30 +586,66 @@ class CadViewModel(
     }
 
     fun confirmSendSos() {
+        val lat4 = ((currentLat.value * 10000.0).toInt() / 10000.0)
+        val lng4 = ((currentLng.value * 10000.0).toInt() / 10000.0)
         _uiState.update {
             it.copy(
                 showConfirmSendSos = false,
-                toastMessage = "EMERGENCY SOS transmitted with GPS (${currentLat.value}, ${currentLng.value})"
+                toastMessage = "EMERGENCY SOS transmitted ($lat4, $lng4)"
             )
         }
     }
 
     fun dismissSosAlert() {
-        _uiState.update { it.copy(activeSosAlert = null, unreadSosCount = 0) }
+        // Minimize popup locally while keeping the glowing X SOS badge active until cleared by Dispatch
+        _uiState.update { it.copy(showSosModal = false) }
     }
 
-    fun navigateToSos() {
-        val sos = _uiState.value.activeSosAlert ?: return
-        val waypoints = gis.computeRouteWaypoints(currentLat.value, currentLng.value, sos.lat, sos.lng)
+    fun messageSosUnit(sos: SosAlert) {
+        val dLat = (sos.lat - currentLat.value) * 111.32
+        val dLng = (sos.lng - currentLng.value) * 78.0
+        val distKm = kotlin.math.sqrt(dLat * dLat + dLng * dLng)
+        val etaMin = ((distKm / 42.0) * 60.0).toInt().coerceAtLeast(1)
+        val threadId = cadBus.createChatThread(
+            title = "${sos.unitId} [${sos.agents.firstOrNull() ?: "SOS"}]",
+            isGroup = false,
+            idHint = sos.unitId
+        )
+        cadBus.markChatThreadRead(threadId)
         _uiState.update {
             it.copy(
-                activeSosAlert = null,
-                unreadSosCount = 0,
+                showSosModal = false,
+                selectedChatThreadId = threadId,
+                activeSosChatThreadId = threadId,
+                activeSosChatEtaMinutes = etaMin,
+                currentScreen = CadScreen.CHAT
+            )
+        }
+    }
+
+    fun navigateToSos(sos: SosAlert) {
+        val waypoints = gis.computeRouteWaypoints(currentLat.value, currentLng.value, sos.lat, sos.lng)
+        val unitId = _uiState.value.resourceId
+        cadBus.updateUnitStatus(unitId, ResourceStatus.EN_ROUTE)
+        val activeSeq = _uiState.value.selectedIncidentSeq ?: incidents.value.firstOrNull { it.isActive }?.sequenceNumber
+        if (activeSeq != null) {
+            cadBus.addIncidentNote(
+                sequenceNumber = activeSeq,
+                author = "$unitId Status",
+                text = "Responding to SOS beacon from ${sos.unitId} (${sos.address})",
+                entryKind = "STATUS"
+            )
+        }
+        _uiState.update {
+            it.copy(
+                showSosModal = false,
+                unitStatus = ResourceStatus.EN_ROUTE,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
                 activeRouteTitle = "SOS • ${sos.unitId} (${sos.activeCall})",
                 activeRouteAddress = "${sos.address} (${sos.crossStreets})",
-                currentScreen = CadScreen.MAP
+                currentScreen = CadScreen.MAP,
+                toastMessage = "Responding to SOS ${sos.unitId} • Dispatch notified"
             )
         }
     }
