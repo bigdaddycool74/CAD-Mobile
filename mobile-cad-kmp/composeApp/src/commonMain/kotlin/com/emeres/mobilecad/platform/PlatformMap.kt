@@ -31,6 +31,7 @@ expect fun PlatformMapView(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    is3dCameraEnabled: Boolean = false,
     chaseCameraActive: Boolean = false,
     isOverviewMode: Boolean = false,
     rerouteTrigger: Int = 0,

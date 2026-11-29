@@ -98,6 +98,7 @@ actual fun PlatformMapView(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    is3dCameraEnabled: Boolean,
     chaseCameraActive: Boolean,
     isOverviewMode: Boolean,
     rerouteTrigger: Int,

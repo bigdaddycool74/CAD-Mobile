@@ -225,6 +225,7 @@ fun MapScreen(
     var focusSosTarget by remember { mutableStateOf<SosAlert?>(null) }
     var offscreenSosAlerts by remember { mutableStateOf<List<SosAlert>>(emptyList()) }
     var showLayersPopover by remember { mutableStateOf(false) }
+    var is3dCameraEnabled by remember { mutableStateOf(false) }
     var inspectedFleetUnit by remember { mutableStateOf<FleetUnitMarker?>(null) }
     var inspectedHospital by remember { mutableStateOf<HospitalFacility?>(null) }
     var inspectedPin by remember { mutableStateOf<ResponseIncident?>(null) }
@@ -487,6 +488,7 @@ fun MapScreen(
             showPolygons = showPolygons,
             bestRouteActive = bestRouteActive,
             routeWaypoints = routeWaypoints,
+            is3dCameraEnabled = is3dCameraEnabled,
             chaseCameraActive = bestRouteActive && (simulateDriveActive || simProgress > 0f || !isOverviewMode),
             isOverviewMode = isOverviewMode,
             rerouteTrigger = rerouteTrigger,
@@ -739,6 +741,30 @@ fun MapScreen(
                     containerColor = if (isOverviewMode) palette.primaryAccent else palette.surface,
                     onClick = { isOverviewMode = !isOverviewMode }
                 )
+            }
+            Surface(
+                color = if (is3dCameraEnabled) palette.primaryAccent else palette.surface,
+                shape = CircleShape,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (is3dCameraEnabled) Color(0xFF93C5FD) else palette.surfaceBorder
+                ),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable { is3dCameraEnabled = !is3dCameraEnabled }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (is3dCameraEnabled) "2D" else "3D",
+                        color = if (is3dCameraEnabled) Color.White else palette.textPrimary,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
             MapFloatingCircleButton(
                 icon = Icons.Rounded.MyLocation,

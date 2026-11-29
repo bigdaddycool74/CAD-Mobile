@@ -158,9 +158,16 @@ internal class TacticalMapLayersController {
             hasAnchor = true
         }
 
-        // Toggle live traffic only when changed (avoid deprecated showsBuildings mutation on iOS 16+)
-        if (mapView.showsTraffic != config.buildings3dTraffic) {
-            mapView.showsTraffic = config.buildings3dTraffic
+        // Auto-flatten 3D building extrusions whenever tactical polygon layers are ON
+        // so dashed containment/staging polygons are never clipped by 3D walls, while preserving live traffic
+        val hasActiveTacticalPolygons = config.policePerimetersAlpr || config.hazmatPreFire
+        val wantBuildings = config.buildings3dTraffic && !hasActiveTacticalPolygons
+        val wantTraffic = config.buildings3dTraffic
+        if (mapView.showsBuildings != wantBuildings) {
+            mapView.showsBuildings = wantBuildings
+        }
+        if (mapView.showsTraffic != wantTraffic) {
+            mapView.showsTraffic = wantTraffic
         }
 
         val hasLayoutBounds = mapView.bounds.useContents { size.width > 1.0 && size.height > 1.0 }

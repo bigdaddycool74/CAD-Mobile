@@ -27,7 +27,9 @@ import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGAffineTransformConcat
 import platform.CoreGraphics.CGAffineTransformMakeRotation
+import platform.CoreGraphics.CGAffineTransformMakeScale
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreLocation.CLLocationCoordinate2D
@@ -67,6 +69,7 @@ actual fun PlatformMapView(
     showPolygons: Boolean,
     bestRouteActive: Boolean,
     routeWaypoints: List<Pair<Double, Double>>,
+    is3dCameraEnabled: Boolean,
     chaseCameraActive: Boolean,
     isOverviewMode: Boolean,
     rerouteTrigger: Int,
@@ -114,6 +117,37 @@ actual fun PlatformMapView(
     var lastFocusSosTrigger by remember { mutableStateOf(focusSosTrigger) }
     var lastRenderedUnitKey by remember { mutableStateOf("") }
     var lastAppliedBearing by remember { mutableStateOf(-999f) }
+    var lastAppliedPitch by remember { mutableStateOf(-1.0) }
+
+    fun buildVehiclePerspectiveTransform(bearingDegrees: Float, mapPitch: Double) =
+        if (mapPitch > 20.0) {
+            val scaleY = (1.0 - ((mapPitch - 20.0) / 100.0).coerceIn(0.0, 0.28))
+            CGAffineTransformConcat(
+                CGAffineTransformMakeRotation(bearingDegrees.toDouble() * PI / 180.0),
+                CGAffineTransformMakeScale(1.0, scaleY)
+            )
+        } else {
+            CGAffineTransformMakeRotation(bearingDegrees.toDouble() * PI / 180.0)
+        }
+
+    fun applyVehiclePerspective(mv: MKMapView, animated: Boolean) {
+        val unitView = mv.viewForAnnotation(unitAnnotation) ?: return
+        val vehicleImg = unitView.viewWithTag(1001L) ?: return
+        val pitch = mv.camera.pitch
+        val bearingChanged = kotlin.math.abs(currentBearing - lastAppliedBearing) >= 1.0f
+        val pitchChanged = kotlin.math.abs(pitch - lastAppliedPitch) >= 2.0
+        if (!bearingChanged && !pitchChanged) return
+        lastAppliedBearing = currentBearing
+        lastAppliedPitch = pitch
+        val transform = buildVehiclePerspectiveTransform(currentBearing, pitch)
+        if (!animated) {
+            vehicleImg.setTransform(transform)
+        } else {
+            UIView.animateWithDuration(0.20) {
+                vehicleImg.setTransform(transform)
+            }
+        }
+    }
 
     fun buildUnitAnnotationView(annotation: MKAnnotationProtocol): MKAnnotationView {
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = "UnitMarker3D").apply {
@@ -134,7 +168,8 @@ actual fun PlatformMapView(
             tag = 1001L
             image = UIImage.imageNamed(assetName)
             contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
-            setTransform(CGAffineTransformMakeRotation(currentBearing.toDouble() * PI / 180.0))
+            val initPitch = mapViewRef?.camera?.pitch ?: 0.0
+            setTransform(buildVehiclePerspectiveTransform(currentBearing, initPitch))
         }
         view.addSubview(vehicleImageView)
 
@@ -389,6 +424,7 @@ actual fun PlatformMapView(
                 dispatch_async(dispatch_get_main_queue()) {
                     try {
                         reportOffscreenSos(mapView)
+                        applyVehiclePerspective(mapView, animated = true)
                         if (mapView.window != null) {
                             val activeSosIds = currentSosAlerts.map { it.unitId.uppercase() }.toSet()
                             val activeIncSeq = currentIncidents.firstOrNull { it.isActive }?.sequenceNumber
@@ -636,6 +672,27 @@ actual fun PlatformMapView(
         }
     }
 
+    // Manual 2D (0°) / 3D (35°) camera pitch toggle while idle / patrolling (auto-zooms inside 2 km when enabling 3D)
+    LaunchedEffect(is3dCameraEnabled, mapViewRef) {
+        val mv = mapViewRef ?: return@LaunchedEffect
+        if (bestRouteActive && chaseCameraActive && !isOverviewMode) return@LaunchedEffect
+        try {
+            val currentCam = mv.camera
+            val targetPitch = if (is3dCameraEnabled) 35.0 else 0.0
+            val curDist = currentCam.centerCoordinateDistance
+            val targetDist = if (is3dCameraEnabled && curDist > 1800.0) 1400.0 else curDist.coerceAtLeast(300.0)
+            val updatedCam = MKMapCamera.cameraLookingAtCenterCoordinate(
+                centerCoordinate = currentCam.centerCoordinate,
+                fromDistance = targetDist,
+                pitch = targetPitch,
+                heading = currentCam.heading
+            )
+            mv.setCamera(updatedCam, animated = true)
+            applyVehiclePerspective(mv, animated = true)
+        } catch (_: Throwable) {
+        }
+    }
+
     // Sync live AVL fleet units after MKMapView is mounted (never mutate during UIKitView.update)
     LaunchedEffect(
         mapViewRef,
@@ -723,19 +780,7 @@ actual fun PlatformMapView(
                     mapView.addAnnotation(unitAnnotation)
                 }
             }
-            val unitView = mapView.viewForAnnotation(unitAnnotation)
-            val vehicleImg = unitView?.viewWithTag(1001L)
-            if (vehicleImg != null && kotlin.math.abs(unitBearingDegrees - lastAppliedBearing) >= 1.0f) {
-                lastAppliedBearing = unitBearingDegrees
-                val radians = unitBearingDegrees.toDouble() * PI / 180.0
-                if (chaseCameraActive) {
-                    vehicleImg.setTransform(CGAffineTransformMakeRotation(radians))
-                } else {
-                    UIView.animateWithDuration(0.20) {
-                        vehicleImg.setTransform(CGAffineTransformMakeRotation(radians))
-                    }
-                }
-            }
+            applyVehiclePerspective(mapView, animated = !chaseCameraActive)
 
             // Refresh incident pins only when incident list changes (preserve unit, SOS, fleet & tactical annotations)
             if (lastRenderedIncidents != incidents) {
