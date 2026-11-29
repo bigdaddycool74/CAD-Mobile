@@ -117,6 +117,10 @@ jobs:
           CLEAN_SECRET_PATH="${CLEAN_SECRET_PATH#opt/flarestore-repo/}"
           CLEAN_SECRET_PATH="${CLEAN_SECRET_PATH#/}"
           CLEAN_SECRET_PATH="${CLEAN_SECRET_PATH%/}"
+          if [ -z "$CLEAN_SECRET_PATH" ]; then
+            echo "::error::REPO_SECRET_PATH resolved to empty string. Set REPO_SECRET_PATH to the secret subfolder name."
+            exit 1
+          fi
           echo "::add-mask::${CLEAN_SECRET_PATH}"
           echo "CLEAN_SECRET_PATH=${CLEAN_SECRET_PATH}" >> $GITHUB_ENV
 
