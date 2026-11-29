@@ -457,23 +457,32 @@ fun SosAlertDialog(
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Header Row + Multi-SOS "< 1 of 2 >" Pager
+                // 2-Line Header Row ("SOS ALERT" on line 1, full Unit ID on line 2) + Multi-SOS "< 1 of 2 >" Pager
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "${strings.sosAlertTitle} - ${alert.unitId}",
-                            color = Color(0xFFEF4444),
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 17.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Column {
+                            Text(
+                                text = strings.sosAlertTitle.uppercase(),
+                                color = Color(0xFFEF4444),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.8.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = alert.unitId,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 19.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
                     if (totalCount > 1) {
                         Surface(

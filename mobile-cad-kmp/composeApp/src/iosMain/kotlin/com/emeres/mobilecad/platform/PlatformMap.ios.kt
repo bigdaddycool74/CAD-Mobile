@@ -82,6 +82,8 @@ actual fun PlatformMapView(
 
     val unitAnnotation = remember { MKPointAnnotation() }
     var lastRenderedIncidents by remember { mutableStateOf<List<ResponseIncident>>(emptyList()) }
+    var lastZoomLevel by remember { mutableStateOf(zoomLevel) }
+    var lastCenterTrigger by remember { mutableStateOf(centerTrigger) }
     var lastRenderedUnitKey by remember { mutableStateOf("") }
     var lastAppliedBearing by remember { mutableStateOf(-999f) }
 
@@ -489,11 +491,27 @@ actual fun PlatformMapView(
                 lastRenderedIncidents = incidents
             }
 
-            if (centerTrigger > 0) {
+            if (zoomLevel != lastZoomLevel) {
+                val zoomIn = zoomLevel > lastZoomLevel
+                lastZoomLevel = zoomLevel
+                val factor = if (zoomIn) 0.5 else 2.0
+                val currentRegion = mapView.region.useContents {
+                    val latDelta = (span.latitudeDelta * factor).coerceIn(0.0012, 2.5)
+                    val lngDelta = (span.longitudeDelta * factor).coerceIn(0.0012, 2.5)
+                    MKCoordinateRegionMake(
+                        CLLocationCoordinate2DMake(center.latitude, center.longitude),
+                        MKCoordinateSpanMake(latDelta, lngDelta)
+                    )
+                }
+                mapView.setRegion(currentRegion, animated = true)
+            }
+
+            if (centerTrigger != lastCenterTrigger) {
+                lastCenterTrigger = centerTrigger
                 val region = MKCoordinateRegionMakeWithDistance(
                     CLLocationCoordinate2DMake(unitLat, unitLng),
-                    4500.0,
-                    4500.0
+                    3500.0,
+                    3500.0
                 )
                 mapView.setRegion(region, animated = true)
             }

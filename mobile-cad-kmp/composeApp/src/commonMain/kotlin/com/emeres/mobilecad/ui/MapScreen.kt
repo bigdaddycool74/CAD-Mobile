@@ -654,13 +654,6 @@ fun MapScreen(
                 containerColor = palette.surface,
                 onClick = { zoomLevel = (zoomLevel - 1).coerceAtLeast(10) }
             )
-            MapFloatingCircleButton(
-                icon = Icons.Rounded.Warning,
-                contentDescription = "SOS Test",
-                tint = Color.White,
-                containerColor = palette.sosRed,
-                onClick = onTriggerSosTest
-            )
         }
 
         // Bottom Sheet: Turn-by-Turn ETA Summary (when routing) OR Contextual Incident Sheet
