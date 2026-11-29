@@ -41,6 +41,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -2060,12 +2062,14 @@ private fun ChatThreadDetailView(
                                 }
                             }
 
-                            // Text Input Field
+                            // Text Input Field (multi-line so Enter inserts a new line instead of hiding keyboard)
                             OutlinedTextField(
                                 value = draft,
                                 onValueChange = { draft = it },
                                 placeholder = { Text(strings.typeMessage, fontSize = 13.sp) },
-                                singleLine = true,
+                                singleLine = false,
+                                maxLines = 4,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                                 shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier.weight(1f)
                             )
