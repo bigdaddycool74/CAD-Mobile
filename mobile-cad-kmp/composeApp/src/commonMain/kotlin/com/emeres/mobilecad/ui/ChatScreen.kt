@@ -1,5 +1,6 @@
 package com.emeres.mobilecad.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -10,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +21,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,10 +49,16 @@ import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,9 +76,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +93,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -87,14 +102,19 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.model.ChatMessage
 import com.emeres.mobilecad.model.ChatThread
+import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.UnitResource
+import com.emeres.mobilecad.platform.PlatformChatAudio
 import com.emeres.mobilecad.theme.LocalCadPalette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -115,6 +135,88 @@ private val defaultResponderDirectory = listOf(
     ResponderDirectoryEntry("AMB7", "AMB7 [Station 21]", "Urgences-santé • Caserne 21")
 )
 
+private data class UnitRoleStyle(
+    val accent: Color,
+    val icon: ImageVector
+)
+
+private fun resolveUnitRoleStyle(id: String, title: String, isGroup: Boolean): UnitRoleStyle {
+    if (isGroup) return UnitRoleStyle(Color(0xFF6366F1), Icons.Rounded.Groups)
+    val key = "${id.uppercase()} ${title.uppercase()}"
+    return when {
+        key.startsWith("AMB") || " AMB" in key -> UnitRoleStyle(Color(0xFFEF4444), Icons.Rounded.Favorite)
+        key.startsWith("POL") || key.startsWith("CAR") || " POL" in key -> UnitRoleStyle(Color(0xFF2563EB), Icons.Rounded.Shield)
+        key.startsWith("ENG") || key.startsWith("LAD") || key.startsWith("CHEF") || " ENG" in key || " CHEF" in key ->
+            UnitRoleStyle(Color(0xFFF97316), Icons.Rounded.LocalFireDepartment)
+        key.startsWith("CTI") || key.startsWith("DISP") || "DISPATCH" in key ->
+            UnitRoleStyle(Color(0xFF06B6D4), ChatHeadsetIcon)
+        else -> UnitRoleStyle(Color(0xFF6366F1), Icons.Rounded.Groups)
+    }
+}
+
+private fun resolveStatusColor(status: ResourceStatus?, online: Boolean): Color {
+    if (!online) return Color(0xFF64748B)
+    return when (status) {
+        ResourceStatus.AVAILABLE -> Color(0xFF22C55E)
+        ResourceStatus.DISPATCHED, ResourceStatus.EN_ROUTE, ResourceStatus.TRANSPORTING -> Color(0xFF3B82F6)
+        ResourceStatus.ON_SCENE, ResourceStatus.AT_HOSPITAL -> Color(0xFFF59E0B)
+        ResourceStatus.OUT_OF_SERVICE -> Color(0xFF64748B)
+        null -> Color(0xFF22C55E)
+    }
+}
+
+private fun findUnitStatus(id: String, title: String, units: List<UnitResource>): ResourceStatus? {
+    val cleanId = id.trim().uppercase()
+    return units.firstOrNull {
+        it.unitId.equals(cleanId, ignoreCase = true) ||
+            title.uppercase().startsWith(it.unitId.uppercase())
+    }?.status
+}
+
+@Composable
+private fun UnitRoleAvatar(
+    id: String,
+    title: String,
+    isGroup: Boolean,
+    online: Boolean,
+    status: ResourceStatus?,
+    size: Dp = 46.dp
+) {
+    val palette = LocalCadPalette.current
+    val roleStyle = remember(id, title, isGroup) { resolveUnitRoleStyle(id, title, isGroup) }
+    val statusColor = remember(status, online) { resolveStatusColor(status, online) }
+    val badgeSize = size - 2.dp
+    val dotSize = if (size >= 44.dp) 13.dp else 11.dp
+
+    Box(modifier = Modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .size(badgeSize)
+                .clip(CircleShape)
+                .background(roleStyle.accent.copy(alpha = 0.20f))
+                .border(1.5.dp, statusColor.copy(alpha = 0.72f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = roleStyle.icon,
+                contentDescription = title,
+                tint = roleStyle.accent,
+                modifier = Modifier.size(badgeSize * 0.48f)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(dotSize)
+                .clip(CircleShape)
+                .background(palette.surface)
+                .padding(2.dp)
+                .clip(CircleShape)
+                .background(statusColor)
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
@@ -123,7 +225,9 @@ fun ChatScreen(
     units: List<UnitResource>,
     selectedThreadId: String?,
     onSelectThread: (String?) -> Unit,
-    onSend: (String) -> Unit,
+    onSend: (String, Boolean) -> Unit,
+    onSendAudioNote: (filePath: String, durationSeconds: Int, isUrgent: Boolean) -> Unit,
+    onBuildLiveEta: () -> String,
     onTogglePin: (String) -> Unit,
     onToggleRead: (String) -> Unit,
     onToggleMute: (String) -> Unit,
@@ -151,8 +255,12 @@ fun ChatScreen(
         ChatThreadDetailView(
             strings = strings,
             thread = activeThread,
+            unitStatus = findUnitStatus(activeThread.id, activeThread.title, units),
             onBack = { onSelectThread(null) },
-            onSend = onSend
+            onSend = onSend,
+            onSendAudioNote = onSendAudioNote,
+            onBuildLiveEta = onBuildLiveEta,
+            onShowToast = onShowToast
         )
     }
 }
@@ -206,7 +314,7 @@ private fun ChatConversationListView(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Top Search Bar + Inline Circular Compose Button (matching mockup)
+        // Top Search Bar + Inline Circular Compose Button
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -328,6 +436,7 @@ private fun ChatConversationListView(
             items(filtered, key = { it.id }) { thread ->
                 SwipeableChatThreadRow(
                     thread = thread,
+                    unitStatus = findUnitStatus(thread.id, thread.title, units),
                     isExternallyClosed = openSwipeThreadId != thread.id,
                     onSwipeOpen = { openSwipeThreadId = thread.id },
                     onSwipeClose = {
@@ -388,6 +497,7 @@ private fun ChatConversationListView(
     if (previewThread != null) {
         ThreadPreviewContextDialog(
             thread = previewThread,
+            unitStatus = findUnitStatus(previewThread.id, previewThread.title, units),
             onDismiss = { previewThreadId = null },
             onTogglePin = {
                 previewThreadId = null
@@ -471,6 +581,7 @@ private fun ChatConversationListView(
 @Composable
 private fun SwipeableChatThreadRow(
     thread: ChatThread,
+    unitStatus: ResourceStatus?,
     isExternallyClosed: Boolean,
     onSwipeOpen: () -> Unit,
     onSwipeClose: () -> Unit,
@@ -497,12 +608,6 @@ private fun SwipeableChatThreadRow(
     }
 
     val lastMsg = thread.messages.lastOrNull()
-    val initials = thread.title.split(" ")
-        .take(2)
-        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-        .joinToString("")
-        .ifEmpty { thread.id.take(2) }
-
     val leftProgress = (offsetX.value / maxRevealPx).coerceIn(0f, 1f)
     val rightProgress = (-offsetX.value / maxRevealPx).coerceIn(0f, 1f)
 
@@ -578,12 +683,14 @@ private fun SwipeableChatThreadRow(
         }
 
         // Foreground Thread Card
+        val cardBorderColor = when {
+            thread.hasUnreadUrgent -> Color(0xFFEF4444).copy(alpha = 0.72f)
+            thread.isPinned -> Color(0xFF22C55E).copy(alpha = 0.48f)
+            else -> palette.surfaceBorder
+        }
         Card(
             colors = CardDefaults.cardColors(containerColor = palette.surface),
-            border = BorderStroke(
-                1.dp,
-                if (thread.isPinned) Color(0xFF22C55E).copy(alpha = 0.45f) else palette.surfaceBorder
-            ),
+            border = BorderStroke(1.dp, cardBorderColor),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -647,38 +754,15 @@ private fun SwipeableChatThreadRow(
                 modifier = Modifier.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Circular avatar with online dot
-                Box(modifier = Modifier.size(46.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (thread.isGroup) palette.assignOrange.copy(alpha = 0.18f)
-                                else palette.primaryAccent.copy(alpha = 0.18f)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = initials,
-                            color = if (thread.isGroup) palette.assignOrange else palette.primaryAccent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                    }
-                    if (thread.online) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(palette.surface)
-                                .padding(2.dp)
-                                .clip(CircleShape)
-                                .background(palette.statusGreen)
-                        )
-                    }
-                }
+                // Unit Role Badge Avatar with Live CAD Status Ring & Dot
+                UnitRoleAvatar(
+                    id = thread.id,
+                    title = thread.title,
+                    isGroup = thread.isGroup,
+                    online = thread.online,
+                    status = unitStatus,
+                    size = 46.dp
+                )
 
                 Spacer(Modifier.width(12.dp))
 
@@ -702,6 +786,21 @@ private fun SwipeableChatThreadRow(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
+                            if (thread.hasUnreadUrgent) {
+                                Surface(
+                                    color = Color(0xFFEF4444).copy(alpha = 0.22f),
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFEF4444))
+                                ) {
+                                    Text(
+                                        text = "! URGENT",
+                                        color = Color(0xFFFCA5A5),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
                             if (thread.isPinned) {
                                 Icon(
                                     imageVector = ChatPinIcon,
@@ -736,7 +835,7 @@ private fun SwipeableChatThreadRow(
                     ) {
                         Text(
                             text = lastMsg?.let { "${it.sender}: ${it.body}" } ?: "No messages yet — tap to start",
-                            color = palette.textSecondary,
+                            color = if (thread.hasUnreadUrgent) palette.textPrimary else palette.textSecondary,
                             fontSize = 12.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -749,8 +848,11 @@ private fun SwipeableChatThreadRow(
                                     .size(21.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (thread.isMuted) palette.textSecondary.copy(alpha = 0.5f)
-                                        else palette.primaryAccent
+                                        when {
+                                            thread.hasUnreadUrgent -> Color(0xFFEF4444)
+                                            thread.isMuted -> palette.textSecondary.copy(alpha = 0.5f)
+                                            else -> palette.primaryAccent
+                                        }
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -871,7 +973,6 @@ private fun NewConversationSheetContent(
             fontSize = 18.sp
         )
 
-        // Mode Toggle Pills
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -963,20 +1064,14 @@ private fun NewConversationSheetContent(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.primaryAccent.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = entry.id.take(2),
-                                    color = palette.primaryAccent,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
+                            UnitRoleAvatar(
+                                id = entry.id,
+                                title = entry.displayName,
+                                isGroup = false,
+                                online = true,
+                                status = findUnitStatus(entry.id, entry.displayName, units),
+                                size = 38.dp
+                            )
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -1059,6 +1154,7 @@ private fun NewConversationSheetContent(
 @Composable
 private fun ThreadPreviewContextDialog(
     thread: ChatThread,
+    unitStatus: ResourceStatus?,
     onDismiss: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleRead: () -> Unit,
@@ -1097,7 +1193,6 @@ private fun ThreadPreviewContextDialog(
                     ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Elevated Expanded Message Preview Card
                 Surface(
                     color = palette.surface,
                     shape = RoundedCornerShape(18.dp),
@@ -1109,14 +1204,22 @@ private fun ThreadPreviewContextDialog(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            UnitRoleAvatar(
+                                id = thread.id,
+                                title = thread.title,
+                                isGroup = thread.isGroup,
+                                online = thread.online,
+                                status = unitStatus,
+                                size = 40.dp
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = thread.title,
                                     color = palette.textPrimary,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
+                                    fontSize = 15.sp
                                 )
                                 Text(
                                     text = buildString {
@@ -1150,22 +1253,31 @@ private fun ThreadPreviewContextDialog(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 recentMessages.forEach { msg ->
                                     Surface(
-                                        color = if (msg.isFromMe) palette.primaryAccent.copy(alpha = 0.2f) else palette.background,
+                                        color = when {
+                                            msg.isUrgent -> Color(0xFFEF4444).copy(alpha = 0.16f)
+                                            msg.isFromMe -> palette.primaryAccent.copy(alpha = 0.2f)
+                                            else -> palette.background
+                                        },
                                         shape = RoundedCornerShape(12.dp),
                                         border = BorderStroke(
                                             1.dp,
-                                            if (msg.isFromMe) palette.primaryAccent.copy(alpha = 0.4f) else palette.surfaceBorder
+                                            when {
+                                                msg.isUrgent -> Color(0xFFEF4444)
+                                                msg.isFromMe -> palette.primaryAccent.copy(alpha = 0.4f)
+                                                else -> palette.surfaceBorder
+                                            }
                                         ),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = msg.sender,
-                                                    color = if (msg.isFromMe) palette.primaryAccent else palette.textPrimary,
+                                                    text = if (msg.isUrgent) "URGENT • ${msg.sender}" else msg.sender,
+                                                    color = if (msg.isUrgent) Color(0xFFFCA5A5) else if (msg.isFromMe) palette.primaryAccent else palette.textPrimary,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 11.sp
                                                 )
@@ -1278,24 +1390,75 @@ private fun ContextMenuActionRow(
     }
 }
 
+private data class TacticalQuickReply(
+    val label: String,
+    val message: String,
+    val isUrgent: Boolean = false,
+    val isLiveEta: Boolean = false
+)
+
+private val tacticalQuickReplies = listOf(
+    TacticalQuickReply("En Route", "En route to scene."),
+    TacticalQuickReply("On Scene", "On scene, establishing size-up."),
+    TacticalQuickReply("Copy", "Copy, acknowledged."),
+    TacticalQuickReply("Staging", "At staging area, standing by."),
+    TacticalQuickReply("Need PD Backup", "Requesting immediate PD backup at scene.", isUrgent = true),
+    TacticalQuickReply("Send Live ETA", "", isLiveEta = true)
+)
+
 @Composable
 private fun ChatThreadDetailView(
     strings: CadStrings,
     thread: ChatThread,
+    unitStatus: ResourceStatus?,
     onBack: () -> Unit,
-    onSend: (String) -> Unit
+    onSend: (String, Boolean) -> Unit,
+    onSendAudioNote: (filePath: String, durationSeconds: Int, isUrgent: Boolean) -> Unit,
+    onBuildLiveEta: () -> String,
+    onShowToast: (String) -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+
     var draft by remember(thread.id) { mutableStateOf("") }
+    var isUrgent by remember(thread.id) { mutableStateOf(false) }
+    var isDictating by remember(thread.id) { mutableStateOf(false) }
+    var isRecordingAudio by remember(thread.id) { mutableStateOf(false) }
+    var recordingSeconds by remember(thread.id) { mutableIntStateOf(0) }
+    var recordingCancelled by remember(thread.id) { mutableStateOf(false) }
+    var playingMessageId by remember(thread.id) { mutableStateOf<String?>(null) }
+
     val dragOffsetX = remember(thread.id) { Animatable(0f) }
     var lastDragDelta by remember(thread.id) { mutableFloatStateOf(0f) }
+    val cancelSlidePx = with(density) { 88.dp.toPx() }
+
+    // Live recording timer
+    LaunchedEffect(isRecordingAudio) {
+        if (isRecordingAudio) {
+            recordingSeconds = 0
+            while (isRecordingAudio) {
+                delay(1000L)
+                recordingSeconds += 1
+            }
+        }
+    }
+
+    DisposableEffect(thread.id) {
+        onDispose {
+            PlatformChatAudio.stopDictation()
+            PlatformChatAudio.stopAudioPlayback()
+            if (isRecordingAudio) {
+                PlatformChatAudio.stopAudioRecording(cancel = true)
+            }
+        }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenWidthPx = with(LocalDensity.current) { maxWidth.toPx().coerceAtLeast(1f) }
         val swipeProgress = (dragOffsetX.value / screenWidthPx).coerceIn(0f, 1f)
 
-        // Dimmed backdrop revealed as user swipes right to go back
         if (dragOffsetX.value > 0.5f) {
             Box(
                 modifier = Modifier
@@ -1313,6 +1476,7 @@ private fun ChatThreadDetailView(
                     detectHorizontalDragGestures(
                         onDragStart = { lastDragDelta = 0f },
                         onHorizontalDrag = { change, dragAmount ->
+                            if (isRecordingAudio) return@detectHorizontalDragGestures
                             val next = (dragOffsetX.value + dragAmount).coerceIn(0f, screenWidthPx)
                             if (dragOffsetX.value > 0f || dragAmount > 0f) {
                                 change.consume()
@@ -1321,6 +1485,7 @@ private fun ChatThreadDetailView(
                             }
                         },
                         onDragEnd = {
+                            if (isRecordingAudio) return@detectHorizontalDragGestures
                             scope.launch {
                                 val shouldGoBack = dragOffsetX.value > screenWidthPx * 0.25f ||
                                     (dragOffsetX.value > screenWidthPx * 0.10f && lastDragDelta > 24f)
@@ -1340,7 +1505,7 @@ private fun ChatThreadDetailView(
                     )
                 }
         ) {
-            // Thread Header
+            // Thread Header with Unit Role & Live Status Avatar
             Surface(
                 color = palette.surface,
                 border = BorderStroke(1.dp, palette.surfaceBorder),
@@ -1353,7 +1518,16 @@ private fun ChatThreadDetailView(
                     IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = palette.textPrimary)
                     }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
+                    UnitRoleAvatar(
+                        id = thread.id,
+                        title = thread.title,
+                        isGroup = thread.isGroup,
+                        online = thread.online,
+                        status = unitStatus,
+                        size = 38.dp
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(
@@ -1373,25 +1547,22 @@ private fun ChatThreadDetailView(
                                 )
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (thread.online) palette.statusGreen else palette.statusGray)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = if (thread.isGroup) "Dispatch Group • XMPP" else if (thread.online) "Online • XMPP" else "Offline",
-                                color = palette.textSecondary,
-                                fontSize = 11.sp
-                            )
+                        val statusText = when {
+                            thread.isGroup -> "Tactical Group • XMPP"
+                            unitStatus != null -> "${unitStatus.label(false)} • XMPP"
+                            thread.online -> "Online • XMPP"
+                            else -> "Offline"
                         }
+                        Text(
+                            text = statusText,
+                            color = palette.textSecondary,
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }
 
-            // Messages
+            // Messages List (with Urgent Alert Styling & Playable Audio Notes)
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -1399,74 +1570,352 @@ private fun ChatThreadDetailView(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(thread.messages, key = { it.id }) { msg ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (msg.isFromMe) Arrangement.End else Arrangement.Start
-                    ) {
-                        Surface(
-                            color = if (msg.isFromMe) palette.primaryAccent else palette.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = if (msg.isFromMe) null else BorderStroke(1.dp, palette.surfaceBorder),
-                            modifier = Modifier.widthIn(max = 300.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                Text(
-                                    text = msg.body,
-                                    color = if (msg.isFromMe) Color.White else palette.textPrimary,
-                                    fontSize = 14.sp
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = "${msg.sender} • ${msg.timestamp}",
-                                    color = if (msg.isFromMe) Color.White.copy(alpha = 0.78f) else palette.textSecondary,
-                                    fontSize = 10.sp
-                                )
+                    ChatMessageBubble(
+                        msg = msg,
+                        isPlaying = playingMessageId == msg.id,
+                        onTogglePlay = {
+                            val path = msg.audioFilePath ?: return@ChatMessageBubble
+                            if (playingMessageId == msg.id) {
+                                PlatformChatAudio.stopAudioPlayback()
+                                playingMessageId = null
+                            } else {
+                                playingMessageId = msg.id
+                                PlatformChatAudio.playAudioNote(path) {
+                                    if (playingMessageId == msg.id) playingMessageId = null
+                                }
                             }
                         }
+                    )
+                }
+            }
+
+            // Live Dictation Indicator Banner
+            if (isDictating) {
+                Surface(
+                    color = Color(0xFF0EA5E9).copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, Color(0xFF0EA5E9).copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF38BDF8))
+                            )
+                            Text(
+                                text = "Listening (Dictation)... tap mic to stop",
+                                color = Color(0xFF7DD3FC),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "Stop",
+                            color = Color(0xFF38BDF8),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable {
+                                PlatformChatAudio.stopDictation()
+                                isDictating = false
+                            }
+                        )
                     }
                 }
             }
 
-            // Bottom Input Bar
+            // One-Tap Tactical Quick-Reply Chips
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.background)
+                    .padding(vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(tacticalQuickReplies, key = { it.label }) { chip ->
+                    val chipBorder = when {
+                        chip.isUrgent -> Color(0xFFEF4444).copy(alpha = 0.7f)
+                        chip.isLiveEta -> Color(0xFF38BDF8).copy(alpha = 0.7f)
+                        else -> palette.surfaceBorder
+                    }
+                    val chipText = when {
+                        chip.isUrgent -> Color(0xFFFCA5A5)
+                        chip.isLiveEta -> Color(0xFF7DD3FC)
+                        else -> palette.textPrimary
+                    }
+                    Surface(
+                        color = palette.surface.copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, chipBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable {
+                                val body = if (chip.isLiveEta) onBuildLiveEta() else chip.message
+                                onSend(body, chip.isUrgent || isUrgent)
+                                if (isUrgent) isUrgent = false
+                            }
+                    ) {
+                        Text(
+                            text = chip.label,
+                            color = chipText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
+            // Bottom Composer Bar (! Urgent Toggle + Input/Recording Bar + Dynamic Mic/Send Button)
             Surface(
                 color = palette.surface,
-                border = BorderStroke(1.dp, palette.surfaceBorder),
+                border = BorderStroke(1.dp, if (isUrgent) Color(0xFFEF4444).copy(alpha = 0.7f) else palette.surfaceBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    IconButton(onClick = { onSend("[Attachment: scene_photo.jpg]") }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Rounded.AttachFile, contentDescription = "Attach", tint = palette.textSecondary)
-                    }
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        placeholder = { Text(strings.typeMessage, fontSize = 13.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        color = if (draft.isNotBlank()) Color(0xFF0EA5E9) else Color(0xFF475569),
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = draft.isNotBlank()) {
-                                onSend(draft)
-                                draft = ""
+                    if (isRecordingAudio) {
+                        // Live Push-to-Record Waveform & Timer Bar
+                        Surface(
+                            color = if (recordingCancelled) Color(0xFFEF4444).copy(alpha = 0.2f) else palette.background,
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.75f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFEF4444))
+                                    )
+                                    val mins = recordingSeconds / 60
+                                    val secs = (recordingSeconds % 60).toString().padStart(2, '0')
+                                    Text(
+                                        text = "$mins:$secs",
+                                        color = Color(0xFFFCA5A5),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    // Mini live waveform bars
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val heights = listOf(8, 16, 12, 20, 10, 18, 14)
+                                        heights.forEachIndexed { i, h ->
+                                            val animatedH = if ((recordingSeconds + i) % 2 == 0) h else (h * 0.6f).toInt().coerceAtLeast(5)
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.dp)
+                                                    .height(animatedH.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(Color(0xFFEF4444))
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = if (recordingCancelled) "Release to cancel" else "◀ Slide to cancel",
+                                    color = if (recordingCancelled) Color(0xFFEF4444) else palette.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = strings.send,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        }
+                    } else {
+                        // ! Urgent Toggle Pill
+                        Surface(
+                            color = if (isUrgent) Color(0xFFEF4444) else palette.background,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isUrgent) Color(0xFFF59E0B) else palette.surfaceBorder
+                            ),
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { isUrgent = !isUrgent }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "! Urgent",
+                                    color = if (isUrgent) Color.White else Color(0xFFF59E0B),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+
+                        // Text Input Field
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            placeholder = { Text(strings.typeMessage, fontSize = 13.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    // Dynamic Right Button: Send (when text entered) vs Mic (tap=dictate, hold=audio note)
+                    AnimatedContent(
+                        targetState = draft.isNotBlank() && !isRecordingAudio,
+                        label = "ComposerActionSwap"
+                    ) { showSend ->
+                        if (showSend) {
+                            Surface(
+                                color = if (isUrgent) Color(0xFFEF4444) else Color(0xFF0EA5E9),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (isDictating) {
+                                            PlatformChatAudio.stopDictation()
+                                            isDictating = false
+                                        }
+                                        onSend(draft, isUrgent)
+                                        draft = ""
+                                        isUrgent = false
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                                        contentDescription = strings.send,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Surface(
+                                color = when {
+                                    isRecordingAudio -> Color(0xFFEF4444)
+                                    isDictating -> Color(0xFF0EA5E9)
+                                    else -> Color(0xFF1E293B)
+                                },
+                                shape = CircleShape,
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        isRecordingAudio -> Color(0xFFFCA5A5)
+                                        isDictating -> Color(0xFF7DD3FC)
+                                        else -> palette.surfaceBorder
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .pointerInput(isDictating, isUrgent) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            var enteredRecord = false
+                                            var totalDragX = 0f
+                                            recordingCancelled = false
+
+                                            val holdJob = scope.launch {
+                                                delay(240L)
+                                                enteredRecord = true
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                if (isDictating) {
+                                                    PlatformChatAudio.stopDictation()
+                                                    isDictating = false
+                                                }
+                                                val started = PlatformChatAudio.startAudioRecording { err ->
+                                                    onShowToast(err)
+                                                }
+                                                if (started) {
+                                                    isRecordingAudio = true
+                                                } else {
+                                                    enteredRecord = false
+                                                }
+                                            }
+
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (change.changedToUpIgnoreConsumed()) {
+                                                    break
+                                                }
+                                                if (enteredRecord) {
+                                                    val dx = change.position.x - change.previousPosition.x
+                                                    totalDragX += dx
+                                                    recordingCancelled = totalDragX < -cancelSlidePx
+                                                    change.consume()
+                                                }
+                                            }
+
+                                            holdJob.cancel()
+
+                                            if (enteredRecord && isRecordingAudio) {
+                                                val cancelled = recordingCancelled
+                                                isRecordingAudio = false
+                                                recordingCancelled = false
+                                                val result = PlatformChatAudio.stopAudioRecording(cancel = cancelled)
+                                                if (cancelled) {
+                                                    onShowToast("Voice note cancelled")
+                                                } else if (result != null) {
+                                                    onSendAudioNote(result.first, result.second, isUrgent)
+                                                    isUrgent = false
+                                                }
+                                            } else if (!enteredRecord) {
+                                                // Quick tap: toggle voice-to-text dictation
+                                                if (isDictating) {
+                                                    PlatformChatAudio.stopDictation()
+                                                    isDictating = false
+                                                } else {
+                                                    isDictating = true
+                                                    PlatformChatAudio.startDictation(
+                                                        onPartialResult = { partial ->
+                                                            if (partial.isNotBlank()) draft = partial
+                                                        },
+                                                        onFinalResult = { finalText ->
+                                                            if (finalText.isNotBlank()) draft = finalText
+                                                            isDictating = false
+                                                        },
+                                                        onError = { err ->
+                                                            isDictating = false
+                                                            onShowToast(err)
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription = "Tap to dictate, hold to record voice note",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1475,11 +1924,174 @@ private fun ChatThreadDetailView(
     }
 }
 
+@Composable
+private fun ChatMessageBubble(
+    msg: ChatMessage,
+    isPlaying: Boolean,
+    onTogglePlay: () -> Unit
+) {
+    val palette = LocalCadPalette.current
+    val bubbleBg = when {
+        msg.isUrgent && msg.isFromMe -> Color(0xFF7F1D1D)
+        msg.isUrgent -> Color(0xFF2B1318)
+        msg.isFromMe -> palette.primaryAccent
+        else -> palette.surface
+    }
+    val bubbleBorder = when {
+        msg.isUrgent -> BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.85f))
+        msg.isFromMe -> null
+        else -> BorderStroke(1.dp, palette.surfaceBorder)
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (msg.isFromMe) Arrangement.End else Arrangement.Start
+    ) {
+        Surface(
+            color = bubbleBg,
+            shape = RoundedCornerShape(14.dp),
+            border = bubbleBorder,
+            modifier = Modifier.widthIn(max = 310.dp)
+        ) {
+            Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                if (msg.isUrgent) {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .fillMaxHeight()
+                            .background(Color(0xFFEF4444))
+                    )
+                }
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    if (msg.isUrgent) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        ) {
+                            Surface(
+                                color = Color(0xFFEF4444),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Warning,
+                                        contentDescription = "Urgent",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = "URGENT",
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (msg.audioFilePath != null) {
+                        // Playable Audio Note Bubble
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Surface(
+                                color = Color.White.copy(alpha = 0.22f),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onTogglePlay)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                        contentDescription = if (isPlaying) "Stop" else "Play",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val bars = listOf(6, 14, 10, 18, 12, 16, 8, 15, 11, 7)
+                                bars.forEach { h ->
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.dp)
+                                            .height(h.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(Color.White.copy(alpha = if (isPlaying) 1f else 0.72f))
+                                    )
+                                }
+                            }
+                            val mins = msg.audioDurationSeconds / 60
+                            val secs = (msg.audioDurationSeconds % 60).toString().padStart(2, '0')
+                            Text(
+                                text = "$mins:$secs",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = msg.body,
+                            color = if (msg.isFromMe || msg.isUrgent) Color.White else palette.textPrimary,
+                            fontSize = 14.sp
+                        )
+                    }
+
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "${msg.sender} • ${msg.timestamp}",
+                        color = if (msg.isFromMe || msg.isUrgent) Color.White.copy(alpha = 0.78f) else palette.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
 // Lightweight crisp 24x24 vector icons for Chat actions (no materialIconsExtended bloat)
+
+private val ChatHeadsetIcon: ImageVector by lazy {
+    materialIcon(name = "ChatHeadset") {
+        materialPath {
+            moveTo(12.0f, 3.0f)
+            curveTo(7.03f, 3.0f, 3.0f, 7.03f, 3.0f, 12.0f)
+            verticalLineTo(19.0f)
+            curveTo(3.0f, 20.1f, 3.9f, 21.0f, 5.0f, 21.0f)
+            horizontalLineTo(8.0f)
+            verticalLineTo(13.0f)
+            horizontalLineTo(5.0f)
+            verticalLineTo(12.0f)
+            curveTo(5.0f, 8.13f, 8.13f, 5.0f, 12.0f, 5.0f)
+            curveTo(15.87f, 5.0f, 19.0f, 8.13f, 19.0f, 12.0f)
+            verticalLineTo(13.0f)
+            horizontalLineTo(16.0f)
+            verticalLineTo(21.0f)
+            horizontalLineTo(19.0f)
+            curveTo(20.1f, 21.0f, 21.0f, 20.1f, 21.0f, 19.0f)
+            verticalLineTo(12.0f)
+            curveTo(21.0f, 7.03f, 16.97f, 3.0f, 12.0f, 3.0f)
+            close()
+        }
+    }
+}
 
 private val ChatComposeIcon: ImageVector by lazy {
     materialIcon(name = "ChatCompose") {
-        // square.and.pencil style compose icon
         materialPath {
             moveTo(19.0f, 19.0f)
             horizontalLineTo(5.0f)

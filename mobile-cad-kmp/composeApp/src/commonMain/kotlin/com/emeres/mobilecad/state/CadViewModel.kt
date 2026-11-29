@@ -22,6 +22,7 @@ import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.ThemePreference
 import com.emeres.mobilecad.model.VoiceGuidanceMode
 import com.emeres.mobilecad.platform.AppStorage
+import com.emeres.mobilecad.platform.PlatformChatAudio
 import com.emeres.mobilecad.platform.PlatformLocationService
 import com.emeres.mobilecad.platform.PlatformVoiceGuidance
 import com.emeres.mobilecad.ui.UnitAgency
@@ -530,10 +531,48 @@ class CadViewModel(
         _uiState.update { it.copy(selectedChatThreadId = threadId) }
     }
 
-    fun sendChat(body: String) {
+    fun sendChat(body: String, isUrgent: Boolean = false) {
         val threadId = _uiState.value.selectedChatThreadId ?: return
         val sender = _uiState.value.resourceId
-        cadBus.sendChatMessage(threadId, sender, body)
+        cadBus.sendChatMessage(threadId, sender, body, isUrgent = isUrgent)
+        if (isUrgent) {
+            PlatformChatAudio.playUrgentChime()
+        }
+    }
+
+    fun sendAudioNote(filePath: String, durationSeconds: Int, isUrgent: Boolean = false) {
+        val threadId = _uiState.value.selectedChatThreadId ?: return
+        val sender = _uiState.value.resourceId
+        val mins = durationSeconds / 60
+        val secs = (durationSeconds % 60).toString().padStart(2, '0')
+        cadBus.sendChatMessage(
+            threadId = threadId,
+            sender = sender,
+            body = "Voice Note ($mins:$secs)",
+            isUrgent = isUrgent,
+            audioFilePath = filePath,
+            audioDurationSeconds = durationSeconds
+        )
+        if (isUrgent) {
+            PlatformChatAudio.playUrgentChime()
+        }
+    }
+
+    fun buildLiveEtaMessage(): String {
+        val sender = _uiState.value.resourceId
+        val activeInc = incidents.value.firstOrNull { it.isActive }
+        val destination = _uiState.value.activeRouteAddress ?: activeInc?.address
+        if (activeInc != null && destination != null) {
+            val dLat = (activeInc.lat - avl.currentLat.value) * 111.32
+            val dLng = (activeInc.lng - avl.currentLng.value) * 78.0
+            val distKm = kotlin.math.sqrt(dLat * dLat + dLng * dLng)
+            val etaMin = ((distKm / 42.0) * 60.0).toInt().coerceAtLeast(1)
+            val distRounded = ((distKm * 10.0).toInt() / 10.0)
+            return "$sender: En route to $destination, ETA $etaMin min ($distRounded km)"
+        }
+        val lat = ((avl.currentLat.value * 10000.0).toInt() / 10000.0)
+        val lng = ((avl.currentLng.value * 10000.0).toInt() / 10000.0)
+        return "$sender: Standing by at $lat, $lng"
     }
 
     fun togglePinChatThread(threadId: String) {

@@ -348,6 +348,8 @@ fun MobileCadApp() {
                                 selectedThreadId = state.selectedChatThreadId,
                                 onSelectThread = viewModel::selectChatThread,
                                 onSend = viewModel::sendChat,
+                                onSendAudioNote = viewModel::sendAudioNote,
+                                onBuildLiveEta = viewModel::buildLiveEtaMessage,
                                 onTogglePin = viewModel::togglePinChatThread,
                                 onToggleRead = viewModel::toggleReadChatThread,
                                 onToggleMute = viewModel::toggleMuteChatThread,

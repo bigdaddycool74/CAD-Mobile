@@ -26,6 +26,10 @@
     <true/>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Mobile CAD uses your location to display unit AVL coordinates and route responders to active incidents.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Mobile CAD uses the microphone for hands-free voice dictation and tactical push-to-record voice notes.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Mobile CAD uses on-device speech recognition to transcribe responder voice messages into text.</string>
     <key>UILaunchScreen</key>
     <dict/>
     <key>UISupportedInterfaceOrientations</key>

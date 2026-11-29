@@ -35,7 +35,14 @@ interface CadBusRepository {
     fun finalizeIncident(sequenceNumber: String, codes: List<String>)
     fun createSiaIncident(address: String, type: String, priority: Int, unitId: String): ResponseIncident
     fun updateIncidentCoordinates(sequenceNumber: String, lat: Double, lng: Double)
-    fun sendChatMessage(threadId: String, sender: String, body: String)
+    fun sendChatMessage(
+        threadId: String,
+        sender: String,
+        body: String,
+        isUrgent: Boolean = false,
+        audioFilePath: String? = null,
+        audioDurationSeconds: Int = 0
+    )
     fun togglePinChatThread(threadId: String)
     fun toggleReadChatThread(threadId: String)
     fun markChatThreadRead(threadId: String)
@@ -259,15 +266,25 @@ class MockCadBusRepository : CadBusRepository {
         }
     }
 
-    override fun sendChatMessage(threadId: String, sender: String, body: String) {
-        if (body.isBlank()) return
+    override fun sendChatMessage(
+        threadId: String,
+        sender: String,
+        body: String,
+        isUrgent: Boolean,
+        audioFilePath: String?,
+        audioDurationSeconds: Int
+    ) {
+        if (body.isBlank() && audioFilePath == null) return
         val msg = ChatMessage(
             id = "M-${(1000..9999).random()}",
             sender = sender,
             timestamp = "Now",
             body = body.trim(),
             isFromMe = true,
-            readReceipt = true
+            readReceipt = true,
+            isUrgent = isUrgent,
+            audioFilePath = audioFilePath,
+            audioDurationSeconds = audioDurationSeconds
         )
         _chatThreads.update { threads ->
             threads.map { t ->
@@ -513,7 +530,7 @@ class MockCadBusRepository : CadBusRepository {
             online = true,
             unreadCount = 1,
             messages = listOf(
-                ChatMessage("C1", "CTI1", "11:05", "AMB1, police are en route to Laurier E as well.", false, true),
+                ChatMessage("C1", "CTI1", "11:05", "PRIORITY: Police & trauma team en route to Laurier E — confirm C-spine status.", false, true, isUrgent = true),
                 ChatMessage("C2", "AMB1", "11:06", "Copy, ETA 3 minutes.", true, true)
             )
         ),

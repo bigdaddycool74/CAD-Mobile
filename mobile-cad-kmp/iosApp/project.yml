@@ -18,6 +18,8 @@ targets:
         LSRequiresIPhoneOS: true
         CADisableMinimumFrameDurationOnPhone: true
         NSLocationWhenInUseUsageDescription: "Mobile CAD uses your location to display unit AVL coordinates and route responders to active incidents."
+        NSMicrophoneUsageDescription: "Mobile CAD uses the microphone for hands-free voice dictation and tactical push-to-record voice notes."
+        NSSpeechRecognitionUsageDescription: "Mobile CAD uses on-device speech recognition to transcribe responder voice messages into text."
         UILaunchScreen: {}
         LSApplicationQueriesSchemes:
           - maps
@@ -57,3 +59,7 @@ targets:
           - "CoreLocation"
           - "-framework"
           - "AVFAudio"
+          - "-framework"
+          - "Speech"
+          - "-framework"
+          - "AudioToolbox"

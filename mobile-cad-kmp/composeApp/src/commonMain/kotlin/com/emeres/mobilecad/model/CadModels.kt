@@ -198,7 +198,10 @@ data class ChatMessage(
     val timestamp: String,
     val body: String,
     val isFromMe: Boolean,
-    val readReceipt: Boolean = true
+    val readReceipt: Boolean = true,
+    val isUrgent: Boolean = false,
+    val audioFilePath: String? = null,
+    val audioDurationSeconds: Int = 0
 )
 
 @Serializable
@@ -211,7 +214,10 @@ data class ChatThread(
     val messages: List<ChatMessage>,
     val isPinned: Boolean = false,
     val isMuted: Boolean = false
-)
+) {
+    val hasUnreadUrgent: Boolean
+        get() = unreadCount > 0 && messages.any { it.isUrgent }
+}
 
 enum class TurnDirection {
     STRAIGHT,
