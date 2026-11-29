@@ -1,8 +1,10 @@
 package com.emeres.mobilecad.platform
 
 import com.emeres.mobilecad.model.FleetUnitMarker
+import com.emeres.mobilecad.model.HospitalFacility
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.TacticalLayerConfig
+import com.emeres.mobilecad.ui.UnitAgency
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
@@ -18,6 +20,12 @@ import platform.MapKit.*
 import platform.UIKit.*
 import kotlin.math.PI
 
+internal enum class TacticalZoomTier {
+    ANY_ZOOM,
+    WITHIN_2KM,
+    WITHIN_1500M
+}
+
 internal enum class TacticalPoiStyle(
     val fillR: Double,
     val fillG: Double,
@@ -26,16 +34,16 @@ internal enum class TacticalPoiStyle(
     val borderG: Double,
     val borderB: Double,
     val sfSymbol: String,
-    val denseOnly: Boolean
+    val zoomTier: TacticalZoomTier
 ) {
-    AED(0.04, 0.38, 0.27, 0.20, 0.83, 0.60, "bolt.heart.fill", true),
-    HOSPITAL(0.08, 0.35, 0.20, 0.29, 0.87, 0.50, "cross.case.fill", false),
-    ALPR(0.30, 0.11, 0.58, 0.75, 0.52, 0.99, "video.fill", false),
-    PERIMETER_LABEL(0.11, 0.31, 0.72, 0.38, 0.65, 0.98, "shield.fill", false),
-    SENSITIVE(0.47, 0.21, 0.06, 0.98, 0.75, 0.14, "building.2.fill", false),
-    HYDRANT(0.05, 0.45, 0.56, 0.13, 0.83, 0.93, "drop.fill", true),
-    HAZMAT(0.60, 0.20, 0.07, 0.98, 0.57, 0.24, "exclamationmark.triangle.fill", false),
-    STAGING_LABEL(0.47, 0.27, 0.05, 0.98, 0.75, 0.14, "flame.fill", false)
+    AED(0.04, 0.38, 0.27, 0.20, 0.83, 0.60, "bolt.heart.fill", TacticalZoomTier.WITHIN_1500M),
+    HOSPITAL(0.08, 0.35, 0.20, 0.29, 0.87, 0.50, "cross.case.fill", TacticalZoomTier.ANY_ZOOM),
+    ALPR(0.30, 0.11, 0.58, 0.75, 0.52, 0.99, "video.fill", TacticalZoomTier.WITHIN_2KM),
+    PERIMETER_LABEL(0.11, 0.31, 0.72, 0.38, 0.65, 0.98, "shield.fill", TacticalZoomTier.ANY_ZOOM),
+    SENSITIVE(0.47, 0.21, 0.06, 0.98, 0.75, 0.14, "building.2.fill", TacticalZoomTier.WITHIN_2KM),
+    HYDRANT(0.05, 0.45, 0.56, 0.13, 0.83, 0.93, "drop.fill", TacticalZoomTier.WITHIN_1500M),
+    HAZMAT(0.60, 0.20, 0.07, 0.98, 0.57, 0.24, "exclamationmark.triangle.fill", TacticalZoomTier.WITHIN_2KM),
+    STAGING_LABEL(0.47, 0.27, 0.05, 0.98, 0.75, 0.14, "flame.fill", TacticalZoomTier.ANY_ZOOM)
 }
 
 internal data class TacticalPoiSpec(
@@ -52,6 +60,7 @@ internal class TacticalMapLayersController {
     private val fleetCache = mutableMapOf<String, FleetUnitMarker>()
     private val tacticalPoiAnnotations = mutableMapOf<String, MKPointAnnotation>()
     private val tacticalPoiMeta = mutableMapOf<String, TacticalPoiSpec>()
+    private val hospitalCache = mutableMapOf<String, HospitalFacility>()
     private val zoneOverlays = mutableMapOf<String, MKPolygon>()
 
     private var anchorLat: Double = 45.5632
@@ -62,14 +71,26 @@ internal class TacticalMapLayersController {
 
     fun poiSpecForId(id: String): TacticalPoiSpec? = tacticalPoiMeta[id]
 
+    fun hospitalForPoiId(id: String): HospitalFacility? = hospitalCache[id]
+
     fun syncFleetUnits(
         mapView: MKMapView,
         fleetUnits: List<FleetUnitMarker>,
         enabled: Boolean,
+        showAllAgencies: Boolean,
+        activeAgency: UnitAgency,
+        activeIncidentSeq: String?,
         loggedInUnitId: String,
         activeSosUnitIds: Set<String>
     ) {
-        if (!enabled) {
+        val hasLayoutBounds = mapView.bounds.useContents { size.width > 1.0 && size.height > 1.0 }
+        val isZoomedWithin2Km = if (hasLayoutBounds) {
+            mapView.region.useContents { span.latitudeDelta > 0.0 && span.latitudeDelta < 0.02 }
+        } else {
+            false
+        }
+
+        if (!enabled || !isZoomedWithin2Km) {
             if (fleetAnnotations.isNotEmpty()) {
                 mapView.removeAnnotations(fleetAnnotations.values.toList())
                 fleetAnnotations.clear()
@@ -78,9 +99,13 @@ internal class TacticalMapLayersController {
             return
         }
 
-        val visibleUnits = fleetUnits.filter {
-            !it.unitId.equals(loggedInUnitId, ignoreCase = true) &&
-                it.unitId.uppercase() !in activeSosUnitIds
+        val visibleUnits = fleetUnits.filter { unit ->
+            val notSelf = !unit.unitId.equals(loggedInUnitId, ignoreCase = true)
+            val notSosBeacon = unit.unitId.uppercase() !in activeSosUnitIds
+            val matchesDiscipline = showAllAgencies ||
+                TacticalLayerConfig.matchesDiscipline(unit.unitId, activeAgency.name) ||
+                (!activeIncidentSeq.isNullOrBlank() && unit.activeIncident.equals(activeIncidentSeq, ignoreCase = true))
+            notSelf && notSosBeacon && matchesDiscipline
         }
         val activeIds = visibleUnits.map { it.unitId }.toSet()
         fleetAnnotations.keys.filter { it !in activeIds }.forEach { staleId ->
@@ -141,11 +166,13 @@ internal class TacticalMapLayersController {
 
         val hasLayoutBounds = mapView.bounds.useContents { size.width > 1.0 && size.height > 1.0 }
         val visibleRect = if (hasLayoutBounds) mapView.visibleMapRect else null
-        val isZoomedWithin1500m = if (hasLayoutBounds) {
-            mapView.region.useContents { span.latitudeDelta > 0.0 && span.latitudeDelta < 0.016 }
+        val latDelta = if (hasLayoutBounds) {
+            mapView.region.useContents { span.latitudeDelta }
         } else {
-            false
+            1.0
         }
+        val isZoomedWithin2Km = hasLayoutBounds && latDelta > 0.0 && latDelta < 0.02
+        val isZoomedWithin1500m = hasLayoutBounds && latDelta > 0.0 && latDelta < 0.015
 
         val desiredPois = mutableListOf<TacticalPoiSpec>()
         if (config.publicAeds) {
@@ -155,11 +182,36 @@ internal class TacticalMapLayersController {
                 TacticalPoiSpec("AED-3", TacticalPoiStyle.AED, "AED • Centre Sportif", anchorLat + 0.0022, anchorLng + 0.0021)
             )
         }
+        hospitalCache.clear()
         if (config.hospitalsTrauma) {
-            desiredPois += listOf(
-                TacticalPoiSpec("HOSP-1", TacticalPoiStyle.HOSPITAL, "Hôpital Cité-de-la-Santé • Level II Trauma", anchorLat + 0.0024, anchorLng + 0.0024),
-                TacticalPoiSpec("HOSP-2", TacticalPoiStyle.HOSPITAL, "Hôpital du Sacré-Cœur • Level I Trauma", anchorLat - 0.0045, anchorLng - 0.0038)
+            val hospitals = listOf(
+                HospitalFacility(
+                    id = "HOSP-1",
+                    name = "Hôpital Cité-de-la-Santé",
+                    designation = "Level II Trauma",
+                    edStatus = "ED Open",
+                    lat = anchorLat + 0.0240,
+                    lng = anchorLng + 0.0180
+                ),
+                HospitalFacility(
+                    id = "HOSP-2",
+                    name = "Hôpital du Sacré-Cœur",
+                    designation = "Level I Trauma",
+                    edStatus = "ED Open",
+                    lat = anchorLat - 0.0280,
+                    lng = anchorLng - 0.0140
+                )
             )
+            hospitals.forEach { h ->
+                hospitalCache[h.id] = h
+                desiredPois += TacticalPoiSpec(
+                    id = h.id,
+                    style = TacticalPoiStyle.HOSPITAL,
+                    label = "${h.name} • ${h.designation}",
+                    lat = h.lat,
+                    lng = h.lng
+                )
+            }
         }
         if (config.policePerimetersAlpr) {
             desiredPois += listOf(
@@ -188,13 +240,18 @@ internal class TacticalMapLayersController {
             )
         }
 
-        // Performance guardrail: filter dense layers (hydrants/AEDs) to visible viewport within ~1.5 km
+        // Enforce zoom-level visibility thresholds to prevent pin overlap when zoomed out
         val filteredPois = desiredPois.filter { spec ->
-            if (!spec.style.denseOnly) true
-            else if (visibleRect == null || !isZoomedWithin1500m) false
-            else {
-                val pt = MKMapPointForCoordinate(CLLocationCoordinate2DMake(spec.lat, spec.lng))
-                MKMapRectContainsPoint(visibleRect, pt)
+            when (spec.style.zoomTier) {
+                TacticalZoomTier.ANY_ZOOM -> true
+                TacticalZoomTier.WITHIN_2KM -> isZoomedWithin2Km
+                TacticalZoomTier.WITHIN_1500M -> {
+                    if (visibleRect == null || !isZoomedWithin1500m) false
+                    else {
+                        val pt = MKMapPointForCoordinate(CLLocationCoordinate2DMake(spec.lat, spec.lng))
+                        MKMapRectContainsPoint(visibleRect, pt)
+                    }
+                }
             }
         }
 

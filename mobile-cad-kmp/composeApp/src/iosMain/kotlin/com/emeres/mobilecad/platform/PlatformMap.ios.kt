@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
 import com.emeres.mobilecad.model.FleetUnitMarker
+import com.emeres.mobilecad.model.HospitalFacility
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
@@ -72,6 +73,7 @@ actual fun PlatformMapView(
     onIncidentPinSelected: (ResponseIncident) -> Unit,
     onSosBeaconSelected: (SosAlert) -> Unit,
     onFleetUnitSelected: (FleetUnitMarker) -> Unit,
+    onHospitalSelected: (HospitalFacility) -> Unit,
     onOffscreenSosChanged: (List<SosAlert>) -> Unit,
     onRouteCalculated: (
         steps: List<RouteStepInfo>,
@@ -88,6 +90,7 @@ actual fun PlatformMapView(
 
     val currentIncidents by rememberUpdatedState(incidents)
     val currentSosAlerts by rememberUpdatedState(activeSosAlerts)
+    val currentFleetUnits by rememberUpdatedState(fleetUnits)
     val currentLayerConfig by rememberUpdatedState(layerConfig)
     val currentUnitId by rememberUpdatedState(unitId)
     val currentUnitAgency by rememberUpdatedState(unitAgency)
@@ -97,6 +100,7 @@ actual fun PlatformMapView(
     val currentOnIncidentPinSelected by rememberUpdatedState(onIncidentPinSelected)
     val currentOnSosBeaconSelected by rememberUpdatedState(onSosBeaconSelected)
     val currentOnFleetUnitSelected by rememberUpdatedState(onFleetUnitSelected)
+    val currentOnHospitalSelected by rememberUpdatedState(onHospitalSelected)
     val currentOnOffscreenSosChanged by rememberUpdatedState(onOffscreenSosChanged)
     val currentOnRouteCalculated by rememberUpdatedState(onRouteCalculated)
 
@@ -365,7 +369,12 @@ actual fun PlatformMapView(
                         return
                     }
                     if (title.startsWith("TACTICAL_POI:")) {
+                        val poiId = title.removePrefix("TACTICAL_POI:")
                         mapView.deselectAnnotation(ann, animated = false)
+                        val hospital = tacticalController.hospitalForPoiId(poiId)
+                        if (hospital != null) {
+                            currentOnHospitalSelected(hospital)
+                        }
                         return
                     }
                     val match = currentIncidents.firstOrNull { title.contains(it.sequenceNumber) }
@@ -380,7 +389,19 @@ actual fun PlatformMapView(
                 dispatch_async(dispatch_get_main_queue()) {
                     try {
                         reportOffscreenSos(mapView)
-                        if (mapView.window != null && (currentLayerConfig.publicAeds || currentLayerConfig.fireHydrants)) {
+                        if (mapView.window != null) {
+                            val activeSosIds = currentSosAlerts.map { it.unitId.uppercase() }.toSet()
+                            val activeIncSeq = currentIncidents.firstOrNull { it.isActive }?.sequenceNumber
+                            tacticalController.syncFleetUnits(
+                                mapView = mapView,
+                                fleetUnits = currentFleetUnits,
+                                enabled = currentLayerConfig.liveFleetUnits,
+                                showAllAgencies = currentLayerConfig.showAllAgencies,
+                                activeAgency = currentUnitAgency,
+                                activeIncidentSeq = activeIncSeq,
+                                loggedInUnitId = currentUnitId,
+                                activeSosUnitIds = activeSosIds
+                            )
                             tacticalController.syncTacticalLayers(
                                 mapView = mapView,
                                 config = currentLayerConfig,
@@ -616,14 +637,27 @@ actual fun PlatformMapView(
     }
 
     // Sync live AVL fleet units after MKMapView is mounted (never mutate during UIKitView.update)
-    LaunchedEffect(mapViewRef, fleetUnits, layerConfig.liveFleetUnits, unitId, activeSosAlerts) {
+    LaunchedEffect(
+        mapViewRef,
+        fleetUnits,
+        layerConfig.liveFleetUnits,
+        layerConfig.showAllAgencies,
+        unitAgency,
+        unitId,
+        incidents,
+        activeSosAlerts
+    ) {
         val mv = mapViewRef ?: return@LaunchedEffect
         val activeSosIds = activeSosAlerts.map { it.unitId.uppercase() }.toSet()
+        val activeIncSeq = incidents.firstOrNull { it.isActive }?.sequenceNumber
         try {
             tacticalController.syncFleetUnits(
                 mapView = mv,
                 fleetUnits = fleetUnits,
                 enabled = layerConfig.liveFleetUnits,
+                showAllAgencies = layerConfig.showAllAgencies,
+                activeAgency = unitAgency,
+                activeIncidentSeq = activeIncSeq,
                 loggedInUnitId = unitId,
                 activeSosUnitIds = activeSosIds
             )

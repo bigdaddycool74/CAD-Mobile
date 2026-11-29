@@ -3,6 +3,7 @@ package com.emeres.mobilecad.platform
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.emeres.mobilecad.model.FleetUnitMarker
+import com.emeres.mobilecad.model.HospitalFacility
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.RouteStepInfo
@@ -36,6 +37,7 @@ expect fun PlatformMapView(
     onIncidentPinSelected: (ResponseIncident) -> Unit,
     onSosBeaconSelected: (SosAlert) -> Unit = {},
     onFleetUnitSelected: (FleetUnitMarker) -> Unit = {},
+    onHospitalSelected: (HospitalFacility) -> Unit = {},
     onOffscreenSosChanged: (List<SosAlert>) -> Unit = {},
     onRouteCalculated: (
         steps: List<RouteStepInfo>,

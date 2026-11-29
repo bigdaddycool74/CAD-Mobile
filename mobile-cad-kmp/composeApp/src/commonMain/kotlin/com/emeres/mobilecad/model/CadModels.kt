@@ -248,8 +248,19 @@ data class FleetUnitMarker(
 )
 
 @Serializable
+data class HospitalFacility(
+    val id: String,
+    val name: String,
+    val designation: String,
+    val edStatus: String = "ED Open",
+    val lat: Double,
+    val lng: Double
+)
+
+@Serializable
 data class TacticalLayerConfig(
     val liveFleetUnits: Boolean = true,
+    val showAllAgencies: Boolean = false,
     val publicAeds: Boolean = false,
     val hospitalsTrauma: Boolean = false,
     val policePerimetersAlpr: Boolean = false,
@@ -274,29 +285,61 @@ data class TacticalLayerConfig(
             }
         }
 
-        fun defaultForUnit(unitId: String): TacticalLayerConfig {
+        fun disciplineDisplayName(agencyKey: String): String = when (agencyKey.trim().uppercase()) {
+            "POLICE" -> "Police"
+            "FIRE" -> "Fire"
+            else -> "EMS"
+        }
+
+        fun matchesDiscipline(unitId: String, agencyKey: String): Boolean {
             val u = unitId.trim().uppercase()
-            return when {
-                u.startsWith("CAR") || u.startsWith("PD") || u.startsWith("POL") -> TacticalLayerConfig(
+            return when (agencyKey.trim().uppercase()) {
+                "POLICE" -> u.startsWith("CAR") || u.startsWith("PD") || u.startsWith("POL")
+                "FIRE" -> u.startsWith("ENG") || u.startsWith("LAD") || u.startsWith("FIRE") || u.startsWith("POMP") || u.startsWith("CHEF")
+                else -> u.startsWith("AMB") || u.startsWith("MED")
+            }
+        }
+
+        fun defaultForDiscipline(agencyKey: String): TacticalLayerConfig {
+            return when (agencyKey.trim().uppercase()) {
+                "POLICE" -> TacticalLayerConfig(
                     liveFleetUnits = true,
+                    showAllAgencies = false,
+                    publicAeds = true,
+                    hospitalsTrauma = false,
                     policePerimetersAlpr = true,
                     sensitivePremises = true,
+                    fireHydrants = false,
+                    hazmatPreFire = false,
                     buildings3dTraffic = true
                 )
-                u.startsWith("ENG") || u.startsWith("LAD") || u.startsWith("FIRE") || u.startsWith("POMP") || u.startsWith("CHEF") -> TacticalLayerConfig(
+                "FIRE" -> TacticalLayerConfig(
                     liveFleetUnits = true,
+                    showAllAgencies = false,
+                    publicAeds = true,
+                    hospitalsTrauma = false,
+                    policePerimetersAlpr = false,
+                    sensitivePremises = false,
                     fireHydrants = true,
                     hazmatPreFire = true,
                     buildings3dTraffic = true
                 )
                 else -> TacticalLayerConfig(
                     liveFleetUnits = true,
+                    showAllAgencies = false,
                     publicAeds = true,
                     hospitalsTrauma = true,
+                    policePerimetersAlpr = false,
+                    sensitivePremises = false,
+                    fireHydrants = false,
+                    hazmatPreFire = false,
                     buildings3dTraffic = true
                 )
             }
         }
+
+        fun defaultForUnit(unitId: String): TacticalLayerConfig =
+            defaultForDiscipline(disciplineNameForUnit(unitId))
     }
 }
 

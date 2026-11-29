@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +93,7 @@ import androidx.compose.ui.window.Dialog
 import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.model.DroppedMapPin
 import com.emeres.mobilecad.model.FleetUnitMarker
+import com.emeres.mobilecad.model.HospitalFacility
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.ResponseIncident
@@ -195,10 +197,11 @@ fun MapScreen(
     droppedMapPin: DroppedMapPin? = null,
     activeSosAlerts: List<SosAlert> = emptyList(),
     fleetUnits: List<FleetUnitMarker> = emptyList(),
-    layerConfig: TacticalLayerConfig = TacticalLayerConfig.defaultForUnit(unitId),
+    layerConfig: TacticalLayerConfig = TacticalLayerConfig.defaultForDiscipline(unitAgency.name),
     onUpdateLayerConfig: ((TacticalLayerConfig) -> TacticalLayerConfig) -> Unit = {},
     onMessageFleetUnit: (FleetUnitMarker) -> Unit = {},
     onRouteToFleetUnit: (FleetUnitMarker) -> Unit = {},
+    onRouteToHospital: (HospitalFacility) -> Unit = {},
     onSosBeaconSelected: (SosAlert) -> Unit = {},
     onDismissDroppedPin: () -> Unit = {},
     onNavigateToDroppedPin: (DroppedMapPin) -> Unit = {},
@@ -223,6 +226,7 @@ fun MapScreen(
     var offscreenSosAlerts by remember { mutableStateOf<List<SosAlert>>(emptyList()) }
     var showLayersPopover by remember { mutableStateOf(false) }
     var inspectedFleetUnit by remember { mutableStateOf<FleetUnitMarker?>(null) }
+    var inspectedHospital by remember { mutableStateOf<HospitalFacility?>(null) }
     var inspectedPin by remember { mutableStateOf<ResponseIncident?>(null) }
     val selectedPin = inspectedPin ?: incidents.firstOrNull { it.isActive } ?: incidents.firstOrNull()
     var pinContextMenuTarget by remember { mutableStateOf<ResponseIncident?>(null) }
@@ -488,13 +492,20 @@ fun MapScreen(
             rerouteTrigger = rerouteTrigger,
             onIncidentPinSelected = { tapped ->
                 inspectedFleetUnit = null
+                inspectedHospital = null
                 inspectedPin = tapped
                 pinContextMenuTarget = tapped
             },
             onSosBeaconSelected = onSosBeaconSelected,
             onFleetUnitSelected = { tappedUnit ->
                 showLayersPopover = false
+                inspectedHospital = null
                 inspectedFleetUnit = tappedUnit
+            },
+            onHospitalSelected = { tappedHospital ->
+                showLayersPopover = false
+                inspectedFleetUnit = null
+                inspectedHospital = tappedHospital
             },
             onOffscreenSosChanged = { offscreen -> offscreenSosAlerts = offscreen },
             onRouteCalculated = { steps, dist, dur, fullPolyline ->
@@ -1224,10 +1235,20 @@ fun MapScreen(
             }
         }
 
-        // Dark-Glass "Map & Tactical Layers" Popover (Role-Aware Preset + Independent Toggles)
+        // Dark-Glass "Map & Tactical Layers" Popover with transparent tap-outside-to-dismiss scrim
         if (showLayersPopover) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showLayersPopover = false }
+                    )
+            )
             TacticalLayersPopover(
                 unitId = unitId,
+                unitAgency = unitAgency,
                 config = layerConfig,
                 onUpdate = onUpdateLayerConfig,
                 onDismiss = { showLayersPopover = false },
@@ -1254,6 +1275,25 @@ fun MapScreen(
                 onRouteToUnit = { target ->
                     inspectedFleetUnit = null
                     onRouteToFleetUnit(target)
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+            )
+        }
+
+        // Dark-Glass "Facility Inspector" Bottom Sheet when a hospital / trauma center pin is tapped
+        val activeInspectedHospital = inspectedHospital
+        if (activeInspectedHospital != null) {
+            HospitalFacilityInspectorSheet(
+                hospital = activeInspectedHospital,
+                fromLat = effectiveUnitLat,
+                fromLng = effectiveUnitLng,
+                hasActiveRoute = bestRouteActive,
+                onDismiss = { inspectedHospital = null },
+                onNavigateToHospital = { target ->
+                    inspectedHospital = null
+                    onRouteToHospital(target)
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1581,19 +1621,26 @@ private fun ExternalNavChooserDialog(
 @Composable
 private fun TacticalLayersPopover(
     unitId: String,
+    unitAgency: UnitAgency,
     config: TacticalLayerConfig,
     onUpdate: ((TacticalLayerConfig) -> TacticalLayerConfig) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val discipline = TacticalLayerConfig.disciplineNameForUnit(unitId)
+    val discipline = TacticalLayerConfig.disciplineDisplayName(unitAgency.name)
     val accentBlue = Color(0xFF3B82F6)
     Surface(
         color = Color(0xFF0F172A).copy(alpha = 0.94f),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, Color(0xFF334155)),
         shadowElevation = 12.dp,
-        modifier = modifier.width(256.dp)
+        modifier = modifier
+            .width(256.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(
@@ -1651,6 +1698,14 @@ private fun TacticalLayersPopover(
                     accentColor = accentBlue,
                     onCheckedChange = { checked -> onUpdate { it.copy(liveFleetUnits = checked) } }
                 )
+                if (config.liveFleetUnits) {
+                    TacticalLayerToggleRow(
+                        label = "↳ Show All Agencies",
+                        checked = config.showAllAgencies,
+                        accentColor = Color(0xFF38BDF8),
+                        onCheckedChange = { checked -> onUpdate { it.copy(showAllAgencies = checked) } }
+                    )
+                }
                 TacticalLayerToggleRow(
                     label = "Public Access AEDs",
                     checked = config.publicAeds,
@@ -1940,6 +1995,181 @@ private fun FleetUnitInspectorSheet(
                     Spacer(Modifier.width(7.dp))
                     Text("Route to Unit", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HospitalFacilityInspectorSheet(
+    hospital: HospitalFacility,
+    fromLat: Double,
+    fromLng: Double,
+    hasActiveRoute: Boolean,
+    onDismiss: () -> Unit,
+    onNavigateToHospital: (HospitalFacility) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val distMeters = haversineMeters(fromLat, fromLng, hospital.lat, hospital.lng)
+    val etaMins = ((distMeters / 11.5) / 60.0).roundToInt().coerceAtLeast(1)
+
+    Surface(
+        color = Color(0xFF111827).copy(alpha = 0.97f),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        border = BorderStroke(1.dp, Color(0xFF334155)),
+        shadowElevation = 14.dp,
+        modifier = modifier.pointerInput(Unit) {
+            detectVerticalDragGestures { _, dragAmount ->
+                if (dragAmount > 14f) onDismiss()
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF64748B).copy(alpha = 0.6f))
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = hospital.name,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = hospital.designation,
+                        color = Color(0xFF4ADE80),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    color = Color(0xFF052E16),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.65f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF22C55E))
+                        )
+                        Text(
+                            text = hospital.edStatus,
+                            color = Color(0xFFDCFCE7),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close Facility Inspector",
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Place,
+                        contentDescription = null,
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "${formatDistance(distMeters)} • $etaMins min",
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                if (hasActiveRoute) {
+                    Text(
+                        text = "Active route preserved until confirmed",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Button(
+                onClick = { onNavigateToHospital(hospital) },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF16A34A),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier.fillMaxWidth().height(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Navigation,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = if (hasActiveRoute) "Replace Route • Navigate to Hospital" else "Navigate to Hospital",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
     }

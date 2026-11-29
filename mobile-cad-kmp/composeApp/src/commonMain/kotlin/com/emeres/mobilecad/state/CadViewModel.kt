@@ -13,6 +13,7 @@ import com.emeres.mobilecad.model.DeliveryReceiptStatus
 import com.emeres.mobilecad.model.DroppedMapPin
 import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.HomeMode
+import com.emeres.mobilecad.model.HospitalFacility
 import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.MsiQueryResult
 import com.emeres.mobilecad.model.NavigationPreference
@@ -131,6 +132,7 @@ class CadViewModel(
             navigationPreference = savedNav,
             language = savedLang,
             vehicleAgency = savedVehicleAgency,
+            layerConfig = TacticalLayerConfig.defaultForDiscipline(savedVehicleAgency.name),
             locationSource = savedLocationSource,
             simulatedAddress = savedSimulatedAddress,
             voiceGuidanceMode = savedVoiceMode,
@@ -163,9 +165,19 @@ class CadViewModel(
             status = ResourceStatus.ON_SCENE,
             activeIncident = "260511-0002",
             crew = listOf("Ag. Tremblay", "Ag. Roy"),
-            lat = baseLat + 0.0022,
-            lng = baseLng + 0.0004,
+            lat = baseLat + 0.0042,
+            lng = baseLng + 0.0028,
             headingDegrees = 180f
+        ),
+        FleetUnitMarker(
+            unitId = "POL24",
+            agencyLabel = "Police Patrol (SPL)",
+            status = ResourceStatus.AVAILABLE,
+            activeIncident = null,
+            crew = listOf("Ag. Bouchard", "Ag. Pelletier"),
+            lat = baseLat - 0.0052,
+            lng = baseLng + 0.0046,
+            headingDegrees = 315f
         ),
         FleetUnitMarker(
             unitId = "ENG2",
@@ -173,9 +185,29 @@ class CadViewModel(
             status = ResourceStatus.EN_ROUTE,
             activeIncident = "260511-0002",
             crew = listOf("Capt. Gagnon", "Lt. Côté", "Pomp. Lavoie"),
-            lat = baseLat + 0.0014,
-            lng = baseLng + 0.0031,
+            lat = baseLat + 0.0036,
+            lng = baseLng + 0.0064,
             headingDegrees = 270f
+        ),
+        FleetUnitMarker(
+            unitId = "LAD4",
+            agencyLabel = "Fire Ladder (SSIL)",
+            status = ResourceStatus.AVAILABLE,
+            activeIncident = null,
+            crew = listOf("Lt. Bergeron", "Pomp. Morin"),
+            lat = baseLat - 0.0048,
+            lng = baseLng - 0.0058,
+            headingDegrees = 15f
+        ),
+        FleetUnitMarker(
+            unitId = "AMB3",
+            agencyLabel = "Urgences-santé (EMS)",
+            status = ResourceStatus.EN_ROUTE,
+            activeIncident = "260511-0002",
+            crew = listOf("P. Lefebvre", "M. Girard"),
+            lat = baseLat + 0.0050,
+            lng = baseLng - 0.0042,
+            headingDegrees = 135f
         ),
         FleetUnitMarker(
             unitId = "AMB2",
@@ -183,8 +215,8 @@ class CadViewModel(
             status = ResourceStatus.AVAILABLE,
             activeIncident = null,
             crew = listOf("Agent2", "Jack Browne"),
-            lat = baseLat - 0.0028,
-            lng = baseLng - 0.0026,
+            lat = baseLat - 0.0060,
+            lng = baseLng - 0.0032,
             headingDegrees = 45f
         )
     )
@@ -199,7 +231,7 @@ class CadViewModel(
                 _uiState.update { it.copy(elapsedTickerSeconds = it.elapsedTickerSeconds + 1) }
             }
         }
-        // Smooth 2.5s AVL fleet telemetry updates (re-anchors once if device GPS jumps > 2 km)
+        // Smooth 2.5s AVL fleet telemetry updates along realistic street vectors
         scope.launch {
             var tick = 0
             while (true) {
@@ -214,20 +246,35 @@ class CadViewModel(
                     fleetAnchorLng = curLng
                     _fleetUnits.value = seedFleetAround(curLat, curLng)
                 } else {
-                    val phase = (tick % 16)
-                    val dir = if (phase < 8) 1.0 else -1.0
+                    val phase = (tick % 20)
+                    val dir = if (phase < 10) 1.0 else -1.0
                     _fleetUnits.update { list ->
                         list.map { u ->
                             when (u.unitId) {
                                 "ENG2" -> u.copy(
-                                    lng = u.lng - 0.00022 * dir,
-                                    lat = u.lat + 0.00005 * dir,
-                                    headingDegrees = if (dir > 0) 270f else 90f
+                                    lng = u.lng - 0.00024 * dir,
+                                    lat = u.lat + 0.00004 * dir,
+                                    headingDegrees = if (dir > 0) 280f else 100f
+                                )
+                                "AMB3" -> u.copy(
+                                    lat = u.lat - 0.00018 * dir,
+                                    lng = u.lng + 0.00018 * dir,
+                                    headingDegrees = if (dir > 0) 135f else 315f
                                 )
                                 "AMB2" -> u.copy(
-                                    lat = u.lat + 0.00018 * dir,
-                                    lng = u.lng + 0.00012 * dir,
-                                    headingDegrees = if (dir > 0) 35f else 215f
+                                    lat = u.lat + 0.00016 * dir,
+                                    lng = u.lng + 0.00014 * dir,
+                                    headingDegrees = if (dir > 0) 40f else 220f
+                                )
+                                "POL24" -> u.copy(
+                                    lat = u.lat + 0.00020 * dir,
+                                    lng = u.lng - 0.00015 * dir,
+                                    headingDegrees = if (dir > 0) 325f else 145f
+                                )
+                                "LAD4" -> u.copy(
+                                    lat = u.lat + 0.00022 * dir,
+                                    lng = u.lng + 0.00006 * dir,
+                                    headingDegrees = if (dir > 0) 15f else 195f
                                 )
                                 else -> u // CAR10 is ON_SCENE
                             }
@@ -272,7 +319,12 @@ class CadViewModel(
 
     fun setVehicleAgency(agency: UnitAgency) {
         AppStorage.putString("pref_vehicle_agency", agency.name)
-        _uiState.update { it.copy(vehicleAgency = agency) }
+        _uiState.update {
+            it.copy(
+                vehicleAgency = agency,
+                layerConfig = TacticalLayerConfig.defaultForDiscipline(agency.name)
+            )
+        }
     }
 
     fun setLocationSource(source: LocationSource) {
@@ -394,7 +446,7 @@ class CadViewModel(
                 role = role.ifBlank { "Mobile CCS" },
                 resourceId = cleanUnit,
                 vehicleId = vehicleId.trim(),
-                layerConfig = TacticalLayerConfig.defaultForUnit(cleanUnit),
+                layerConfig = TacticalLayerConfig.defaultForDiscipline(it.vehicleAgency.name),
                 currentScreen = landing,
                 toastMessage = null
             )
@@ -640,6 +692,20 @@ class CadViewModel(
                 activeRouteAddress = unit.activeIncident?.let { inc -> "Incident #$inc" } ?: unit.agencyLabel,
                 currentScreen = CadScreen.MAP,
                 toastMessage = "Routing to ${unit.unitId}"
+            )
+        }
+    }
+
+    fun routeToHospital(hospital: HospitalFacility) {
+        val waypoints = gis.computeRouteWaypoints(currentLat.value, currentLng.value, hospital.lat, hospital.lng)
+        _uiState.update {
+            it.copy(
+                bestRouteActive = true,
+                routeWaypoints = waypoints,
+                activeRouteTitle = "${hospital.name} • ${hospital.designation}",
+                activeRouteAddress = hospital.edStatus,
+                currentScreen = CadScreen.MAP,
+                toastMessage = "Routing to ${hospital.name}"
             )
         }
     }

@@ -324,6 +324,7 @@ fun MobileCadApp() {
                                 onUpdateLayerConfig = viewModel::updateLayerConfig,
                                 onMessageFleetUnit = viewModel::messageFleetUnit,
                                 onRouteToFleetUnit = viewModel::routeToFleetUnit,
+                                onRouteToHospital = viewModel::routeToHospital,
                                 onSosBeaconSelected = viewModel::openSosAlertFor,
                                 onDismissDroppedPin = viewModel::dismissDroppedMapPin,
                                 onNavigateToDroppedPin = viewModel::navigateToDroppedPin,
