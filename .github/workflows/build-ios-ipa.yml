@@ -98,6 +98,69 @@ jobs:
           name: MobileCAD-${{ env.APP_VERSION }}.${{ env.APP_BUILD }}-ipa
           path: ${{ env.IPA_NAME }}
 
+      - name: Stage FlareStore Repo & IPA for Oracle VPS
+        env:
+          REPO_SECRET_PATH: ${{ secrets.REPO_SECRET_PATH }}
+        run: |
+          rm -rf ipa_meta vps-deploy
+          mkdir -p ipa_meta vps-deploy/ipas
+          unzip -q "${IPA_NAME}" "Payload/*.app/Info.plist" -d ipa_meta
+          PLIST=$(find ipa_meta/Payload -maxdepth 2 -name "Info.plist" | head -n 1)
+
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST")
+          SHORT_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
+          BUILD_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")
+          IPA_SIZE=$(stat -f%z "${IPA_NAME}")
+          FULL_VER="${SHORT_VER}.${BUILD_VER}"
+          STAGED_IPA="MobileCAD-${FULL_VER}.ipa"
+          ISO_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          cp "${IPA_NAME}" "vps-deploy/ipas/${STAGED_IPA}"
+
+          python3 - "$BUNDLE_ID" "$SHORT_VER" "$BUILD_VER" "$FULL_VER" "$STAGED_IPA" "$IPA_SIZE" "$ISO_DATE" << 'EOF'
+          import json, os, sys
+          bundle_id, short_ver, build_ver, full_ver, staged_ipa, ipa_size, iso_date = sys.argv[1:8]
+          secret_path = os.environ["REPO_SECRET_PATH"]
+          base_url = f"https://repo.bigdaddycool74.duckdns.org/{secret_path}"
+          repo = {
+              "name": "Fadi's iOS Builds",
+              "identifier": "com.bigdaddycool74.flarestore",
+              "sourceURL": f"{base_url}/repo.json",
+              "apps": [
+                  {
+                      "name": "MobileCAD",
+                      "bundleIdentifier": bundle_id,
+                      "developerName": "EMERES",
+                      "versions": [
+                          {
+                              "version": short_ver,
+                              "buildVersion": build_ver,
+                              "date": iso_date,
+                              "localizedDescription": f"Build {full_ver}",
+                              "downloadURL": f"{base_url}/ipas/{staged_ipa}",
+                              "size": int(ipa_size)
+                          }
+                      ]
+                  }
+              ]
+          }
+          with open("vps-deploy/repo.json", "w", encoding="utf-8") as f:
+              json.dump(repo, f, indent=2)
+          EOF
+          echo "Staged ${STAGED_IPA} (${IPA_SIZE} bytes) for ${BUNDLE_ID} v${SHORT_VER} (${BUILD_VER})"
+
+      - name: Deploy IPA & repo.json to Oracle VPS (FlareStore)
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
+          source: "vps-deploy/*"
+          target: "/opt/flarestore-repo/${{ secrets.REPO_SECRET_PATH }}"
+          strip_components: 1
+          overwrite: true
+
       - name: Attach IPA to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
