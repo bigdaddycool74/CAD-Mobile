@@ -11,9 +11,14 @@ import platform.CoreLocation.CLPlacemark
 import platform.CoreLocation.kCLLocationAccuracyBestForNavigation
 import platform.Foundation.NSError
 import platform.MapKit.MKCoordinateRegionMakeWithDistance
+import platform.MapKit.MKLocalSearch
 import platform.MapKit.MKLocalSearchCompleter
 import platform.MapKit.MKLocalSearchCompleterDelegateProtocol
+import platform.MapKit.MKLocalSearchCompleterResultTypeAddress
+import platform.MapKit.MKLocalSearchCompleterResultTypePointOfInterest
 import platform.MapKit.MKLocalSearchCompletion
+import platform.MapKit.MKLocalSearchRequest
+import platform.MapKit.MKMapItem
 import platform.UIKit.UIApplication
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
@@ -27,7 +32,7 @@ actual object PlatformLocationService {
     private var completer: MKLocalSearchCompleter? = null
     private var suggestionsCallback: ((List<AddressSuggestion>) -> Unit)? = null
 
-    private val completerDelegate = object : NSObject(), MKLocalSearchCompleterDelegateProtocol {
+    private class CompleterDelegate : NSObject(), MKLocalSearchCompleterDelegateProtocol {
         override fun completerDidUpdateResults(completer: MKLocalSearchCompleter) {
             val items = completer.results.mapNotNull { raw ->
                 val item = raw as? MKLocalSearchCompletion ?: return@mapNotNull null
@@ -46,6 +51,8 @@ actual object PlatformLocationService {
             }
         }
     }
+
+    private val completerDelegate = CompleterDelegate()
 
     private val delegate = object : NSObject(), CLLocationManagerDelegateProtocol {
         override fun locationManager(manager: CLLocationManager, didUpdateLocations: List<*>) {
@@ -131,11 +138,23 @@ actual object PlatformLocationService {
             return
         }
         CLGeocoder().geocodeAddressString(address) { placemarks, _ ->
-            dispatch_async(dispatch_get_main_queue()) {
-                val first = placemarks?.firstOrNull() as? CLPlacemark
-                val loc = first?.location
-                val coords = loc?.coordinate?.useContents { latitude to longitude }
-                onResult(coords)
+            val first = placemarks?.firstOrNull() as? CLPlacemark
+            val coords = first?.location?.coordinate?.useContents { latitude to longitude }
+            if (coords != null) {
+                dispatch_async(dispatch_get_main_queue()) { onResult(coords) }
+            } else {
+                dispatch_async(dispatch_get_main_queue()) {
+                    val req = MKLocalSearchRequest().apply {
+                        naturalLanguageQuery = address
+                        val center = manager?.location?.coordinate ?: CLLocationCoordinate2DMake(45.5285, -73.5842)
+                        region = MKCoordinateRegionMakeWithDistance(center, 50000.0, 50000.0)
+                    }
+                    MKLocalSearch(request = req).startWithCompletionHandler { response, _ ->
+                        val item = response?.mapItems?.firstOrNull() as? MKMapItem
+                        val poiCoords = item?.placemark?.location?.coordinate?.useContents { latitude to longitude }
+                        dispatch_async(dispatch_get_main_queue()) { onResult(poiCoords) }
+                    }
+                }
             }
         }
     }
@@ -170,12 +189,13 @@ actual object PlatformLocationService {
         suggestionsCallback = onResults
         dispatch_async(dispatch_get_main_queue()) {
             try {
+                val center = manager?.location?.coordinate ?: CLLocationCoordinate2DMake(45.5285, -73.5842)
                 val c = completer ?: MKLocalSearchCompleter().apply {
                     this.delegate = completerDelegate
-                    val center = manager?.location?.coordinate ?: CLLocationCoordinate2DMake(45.5285, -73.5842)
-                    setRegion(MKCoordinateRegionMakeWithDistance(center, 50000.0, 50000.0))
+                    this.resultTypes = MKLocalSearchCompleterResultTypeAddress or MKLocalSearchCompleterResultTypePointOfInterest
                     completer = this
                 }
+                c.region = MKCoordinateRegionMakeWithDistance(center, 50000.0, 50000.0)
                 c.queryFragment = trimmed
             } catch (_: Throwable) {
                 onResults(emptyList())
