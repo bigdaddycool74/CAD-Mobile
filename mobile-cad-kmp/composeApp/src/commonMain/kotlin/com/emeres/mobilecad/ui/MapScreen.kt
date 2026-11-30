@@ -90,7 +90,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.i18n.localizeIncidentStatus
 import com.emeres.mobilecad.model.DroppedMapPin
 import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.HospitalFacility
@@ -107,7 +109,9 @@ import com.emeres.mobilecad.platform.PlatformMapView
 import com.emeres.mobilecad.platform.PlatformVoiceGuidance
 import com.emeres.mobilecad.platform.openExternalNavigation
 import com.emeres.mobilecad.platform.resolveNavigationApp
+import com.emeres.mobilecad.theme.CadPriorityBadge
 import com.emeres.mobilecad.theme.LocalCadPalette
+import com.emeres.mobilecad.theme.formatDisplayAddress
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -177,6 +181,7 @@ private fun turnDirectionIcon(dir: TurnDirection): ImageVector = when (dir) {
 @Composable
 fun MapScreen(
     strings: CadStrings,
+    language: AppLanguage = AppLanguage.EN,
     incidents: List<ResponseIncident>,
     navigationPreference: NavigationPreference,
     unitId: String,
@@ -186,6 +191,7 @@ fun MapScreen(
     unitHeadingDegrees: Float = 0f,
     voiceGuidanceMode: VoiceGuidanceMode = VoiceGuidanceMode.AUTO_DEVICE,
     voiceMuted: Boolean = false,
+    showGpsTelemetry: Boolean = false,
     accuracyMeters: Float,
     altitudeMeters: Double,
     elapsedTickerSeconds: Int,
@@ -521,217 +527,218 @@ fun MapScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Top Banner: Apple-Maps-style Turn-by-Turn Maneuver Card when routing, or subtle AVL pill
-        if (bestRouteActive) {
-            val activeStep = if (arrivedAtIncident) {
-                RouteStepInfo("Arrived at Incident / Arrivé à l'incident", 0.0)
-            } else {
-                val baseStep = routeSteps.getOrNull(currentStepIndex)
-                    ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
-                val exactRem = simStepRemainingMeters
-                if (exactRem != null && routeSteps.isNotEmpty()) {
-                    baseStep.copy(distanceMeters = exactRem)
+        // Top HUD Stack: Turn-by-Turn Maneuver Card (or optional GPS debug pill) + Off-Screen SOS Pill
+        // Stacked vertically in a Column so AMB2 SOS never collides with the 3D Nav banner
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (bestRouteActive) {
+                val activeStep = if (arrivedAtIncident) {
+                    RouteStepInfo(strings.arrivedAtIncident, 0.0)
                 } else {
-                    baseStep
-                }
-            }
-            val nextStep = if (arrivedAtIncident) null else routeSteps.getOrNull(currentStepIndex + 1)
-
-            Surface(
-                color = Color(0xFF1C1C1E).copy(alpha = 0.96f),
-                shape = RoundedCornerShape(18.dp),
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .clickable {
-                        if (routeSteps.isNotEmpty()) {
-                            currentStepIndex = (currentStepIndex + 1) % routeSteps.size
-                        }
-                    }
-            ) {
-                Column {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (arrivedAtIncident) Icons.Rounded.CheckCircle else turnDirectionIcon(activeStep.direction),
-                                    contentDescription = null,
-                                    tint = if (arrivedAtIncident) palette.statusGreen else Color.White,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = formatDistance(activeStep.distanceMeters),
-                                    color = Color(0xFF38BDF8),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                                Text(
-                                    text = activeStep.instruction,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White.copy(alpha = 0.12f))
-                                    .clickable { onToggleVoiceMute() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
-                                        Icons.AutoMirrored.Rounded.VolumeOff
-                                    } else {
-                                        Icons.AutoMirrored.Rounded.VolumeUp
-                                    },
-                                    contentDescription = "Toggle Voice Guidance",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            if (routeSteps.size > 1) {
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = "Next Step",
-                                    tint = Color.White.copy(alpha = 0.7f)
-                                )
-                            }
-                        }
-                    }
-                    if (nextStep != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color(0xFF1C222B))
-                                .padding(horizontal = 16.dp, vertical = 7.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = turnDirectionIcon(nextStep.direction),
-                                    contentDescription = null,
-                                    tint = Color(0xFF94A3B8),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = nextStep.streetName.ifBlank { nextStep.instruction },
-                                    color = Color(0xFFE2E8F0),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                    val baseStep = routeSteps.getOrNull(currentStepIndex)
+                        ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
+                    val exactRem = simStepRemainingMeters
+                    if (exactRem != null && routeSteps.isNotEmpty()) {
+                        baseStep.copy(distanceMeters = exactRem)
+                    } else {
+                        baseStep
                     }
                 }
-            }
-        } else {
-            Surface(
-                color = palette.surface.copy(alpha = 0.90f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, palette.surfaceBorder),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp)
-            ) {
-                Text(
-                    text = "$unitId • ${unitLat.toString().take(7)}, ${unitLng.toString().take(8)} • ±${accuracyMeters}m",
-                    color = palette.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                )
-            }
-        }
+                val nextStep = if (arrivedAtIncident) null else routeSteps.getOrNull(currentStepIndex + 1)
 
-        // Off-Screen SOS Edge Bearing Pill (automatically hides once beacon enters visible viewport)
-        val primaryOffscreenSos = offscreenSosAlerts.firstOrNull()
-        if (primaryOffscreenSos != null) {
-            val distMeters = haversineMeters(effectiveUnitLat, effectiveUnitLng, primaryOffscreenSos.lat, primaryOffscreenSos.lng)
-            val bearing = bearingDegrees(effectiveUnitLat, effectiveUnitLng, primaryOffscreenSos.lat, primaryOffscreenSos.lng)
-            val bearingArrow = when (((bearing + 22.5f) % 360f) / 45f) {
-                in 0f..1f -> "↑"
-                in 1f..2f -> "↗"
-                in 2f..3f -> "→"
-                in 3f..4f -> "↘"
-                in 4f..5f -> "↓"
-                in 5f..6f -> "↙"
-                in 6f..7f -> "←"
-                else -> "↖"
-            }
-            val topOffset = if (bestRouteActive) 124.dp else 46.dp
-            Surface(
-                color = Color(0xFF991B1B).copy(alpha = 0.95f),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.5.dp, Color(0xFFFCA5A5)),
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = topOffset, start = 12.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable {
-                        isOverviewMode = true
-                        focusSosTarget = primaryOffscreenSos
-                        focusSosTrigger++
+                Surface(
+                    color = Color(0xFF1C1C1E).copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(18.dp),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (routeSteps.isNotEmpty()) {
+                                currentStepIndex = (currentStepIndex + 1) % routeSteps.size
+                            }
+                        }
+                ) {
+                    Column {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (arrivedAtIncident) Icons.Rounded.CheckCircle else turnDirectionIcon(activeStep.direction),
+                                        contentDescription = null,
+                                        tint = if (arrivedAtIncident) palette.statusGreen else Color.White,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = formatDistance(activeStep.distanceMeters),
+                                        color = Color(0xFF60A5FA),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                    Text(
+                                        text = activeStep.instruction,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .clickable { onToggleVoiceMute() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
+                                            Icons.AutoMirrored.Rounded.VolumeOff
+                                        } else {
+                                            Icons.AutoMirrored.Rounded.VolumeUp
+                                        },
+                                        contentDescription = "Toggle Voice Guidance",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                if (routeSteps.size > 1) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = "Next Step",
+                                        tint = Color.White.copy(alpha = 0.7f)
+                                    )
+                                }
+                            }
+                        }
+                        if (nextStep != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFF1C222B))
+                                    .padding(horizontal = 16.dp, vertical = 7.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = turnDirectionIcon(nextStep.direction),
+                                        contentDescription = null,
+                                        tint = Color(0xFFB0BED0),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = nextStep.streetName.ifBlank { nextStep.instruction },
+                                        color = Color(0xFFE2E8F0),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                }
+            } else if (showGpsTelemetry) {
+                Surface(
+                    color = palette.surface.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, palette.surfaceBorder)
                 ) {
                     Text(
-                        text = bearingArrow,
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = "${primaryOffscreenSos.unitId} SOS  •  ${formatDistance(distMeters)}",
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp,
+                        text = "$unitId • ${unitLat.toString().take(7)}, ${unitLng.toString().take(8)} • ±${accuracyMeters.roundToInt()}m",
+                        color = palette.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                     )
+                }
+            }
+
+            // Off-Screen SOS Edge Bearing Pill (high-contrast filled crimson, never collides with nav banner)
+            val primaryOffscreenSos = offscreenSosAlerts.firstOrNull()
+            if (primaryOffscreenSos != null) {
+                val distMeters = haversineMeters(effectiveUnitLat, effectiveUnitLng, primaryOffscreenSos.lat, primaryOffscreenSos.lng)
+                val bearing = bearingDegrees(effectiveUnitLat, effectiveUnitLng, primaryOffscreenSos.lat, primaryOffscreenSos.lng)
+                val bearingArrow = when (((bearing + 22.5f) % 360f) / 45f) {
+                    in 0f..1f -> "↑"
+                    in 1f..2f -> "↗"
+                    in 2f..3f -> "→"
+                    in 3f..4f -> "↘"
+                    in 4f..5f -> "↓"
+                    in 5f..6f -> "↙"
+                    in 6f..7f -> "←"
+                    else -> "↖"
+                }
+                Surface(
+                    color = Color(0xFFDC2626),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.85f)),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable {
+                            isOverviewMode = true
+                            focusSosTarget = primaryOffscreenSos
+                            focusSosTrigger++
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = bearingArrow,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = "${primaryOffscreenSos.unitId} ${strings.sos}  •  ${formatDistance(distMeters)}",
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
 
-        // Circular floating controls in thumb zone
+        // Circular floating controls in thumb zone (unified Strata Brand Blue)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 152.dp),
+                .padding(end = 12.dp, bottom = 162.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             MapFloatingCircleButton(
                 icon = Icons.Rounded.Layers,
-                contentDescription = "Map & Tactical Layers",
+                contentDescription = strings.mapLayersTitle,
                 tint = if (showLayersPopover || layerConfig.activeCount > 0) Color.White else palette.textPrimary,
-                containerColor = if (showLayersPopover) Color(0xFF0284C7) else palette.primaryAccent,
+                containerColor = if (showLayersPopover || layerConfig.activeCount > 0) palette.primaryAccent else palette.surface,
                 onClick = { showLayersPopover = !showLayersPopover }
             )
             if (bestRouteActive) {
@@ -837,8 +844,9 @@ fun MapScreen(
                                     .background(palette.textSecondary.copy(alpha = 0.4f))
                             )
                         }
+                        val isFrench = language == AppLanguage.FR
                         val destTitle = activeRouteTitle ?: "P${selectedPin.priority} • ${selectedPin.responseType}"
-                        val destAddr = activeRouteAddress ?: selectedPin.address
+                        val destAddr = formatDisplayAddress(activeRouteAddress ?: selectedPin.address)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -846,16 +854,17 @@ fun MapScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = destTitle,
-                                color = if (destTitle.startsWith("SOS")) palette.sosRed else palette.primaryAccent,
+                                text = destAddr,
+                                color = palette.textPrimary,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                fontSize = 15.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = destAddr,
-                                color = palette.textSecondary,
+                                text = destTitle,
+                                color = if (destTitle.startsWith("SOS")) palette.sosRed else palette.textSecondary,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -864,13 +873,13 @@ fun MapScreen(
                         if (sheetExpanded) {
                             HorizontalDivider(color = palette.surfaceBorder)
                             Text(
-                                text = "Priority P${selectedPin.priority} • Alarm ${selectedPin.alarmLevel} • ${selectedPin.status}",
+                                text = "P${selectedPin.priority} • ${strings.alarmPrefix} ${selectedPin.alarmLevel} • ${localizeIncidentStatus(selectedPin.status, isFrench)}",
                                 color = palette.textPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Units: ${selectedPin.dispatchedResources.joinToString(" • ")}",
+                                text = "${strings.unitsShort}: ${selectedPin.dispatchedResources.joinToString(" • ")}",
                                 color = palette.textSecondary,
                                 fontSize = 11.sp
                             )
@@ -881,10 +890,10 @@ fun MapScreen(
                             )
                             OutlinedButton(
                                 onClick = { onOpenDetails(selectedPin) },
-                                modifier = Modifier.fillMaxWidth().height(36.dp),
+                                modifier = Modifier.fillMaxWidth().height(38.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                             ) {
-                                Text("Open Full Incident Details", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(strings.openFullDetails, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Row(
@@ -895,11 +904,11 @@ fun MapScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text("$etaMinutes min", color = palette.statusGreen, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
-                                Text("ETA", color = palette.textSecondary, fontSize = 11.sp)
+                                Text(strings.etaLabel, color = palette.textSecondary, fontSize = 11.sp)
                             }
                             Column {
                                 Text(distText, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
-                                Text("Distance", color = palette.textSecondary, fontSize = 11.sp)
+                                Text(strings.distanceLabel, color = palette.textSecondary, fontSize = 11.sp)
                             }
                         }
 
@@ -983,7 +992,7 @@ fun MapScreen(
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = if (simulateDriveActive) "Pause" else "Simulate Drive",
+                                    text = if (simulateDriveActive) strings.pause else strings.simulateDrive,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -1053,6 +1062,7 @@ fun MapScreen(
                                     .background(palette.textSecondary.copy(alpha = 0.4f))
                             )
                         }
+                        val isFrench = language == AppLanguage.FR
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1064,23 +1074,11 @@ fun MapScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Surface(
-                                    color = priorityColor,
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "P${selectedPin.priority}",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
+                                CadPriorityBadge(priority = selectedPin.priority)
                                 Spacer(Modifier.width(8.dp))
+                                // Address-First Hero Line on Map bottom sheet
                                 Text(
-                                    text = selectedPin.responseType,
+                                    text = formatDisplayAddress(selectedPin.address),
                                     color = palette.textPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
@@ -1095,13 +1093,13 @@ fun MapScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Schedule,
                                     contentDescription = null,
-                                    tint = palette.primaryAccent,
+                                    tint = palette.textSecondary,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = elapsedStr,
-                                    color = palette.primaryAccent,
+                                    color = palette.textSecondary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
                                     maxLines = 1,
@@ -1110,10 +1108,16 @@ fun MapScreen(
                             }
                         }
 
+                        // Strong Secondary Title: Incident Nature (+ cross-street if present)
                         Text(
-                            text = "${selectedPin.address} • ${selectedPin.crossStreet}",
+                            text = if (selectedPin.crossStreet.isNotBlank()) {
+                                "${selectedPin.responseType} • ${selectedPin.crossStreet}"
+                            } else {
+                                selectedPin.responseType
+                            },
                             color = palette.textSecondary,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1121,13 +1125,13 @@ fun MapScreen(
                         if (sheetExpanded) {
                             HorizontalDivider(color = palette.surfaceBorder)
                             Text(
-                                text = "#${selectedPin.sequenceNumber} • Alarm ${selectedPin.alarmLevel} • ${selectedPin.status}",
+                                text = "#${selectedPin.sequenceNumber} • ${strings.alarmPrefix} ${selectedPin.alarmLevel} • ${localizeIncidentStatus(selectedPin.status, isFrench)}",
                                 color = palette.textPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Units: ${selectedPin.dispatchedResources.joinToString(" • ")}",
+                                text = "${strings.unitsShort}: ${selectedPin.dispatchedResources.joinToString(" • ")}",
                                 color = palette.textSecondary,
                                 fontSize = 11.sp
                             )
@@ -1153,17 +1157,17 @@ fun MapScreen(
                             MapQuickChip(
                                 label = "${strings.tabNotes} (${selectedPin.notes.size})",
                                 icon = Icons.AutoMirrored.Rounded.Notes,
-                                accent = palette.secondaryAccent,
+                                accent = palette.primaryAccent,
                                 filled = false,
                                 modifier = Modifier.weight(1.1f),
                                 onClick = { onOpenNotes(selectedPin) }
                             )
                             MapQuickChip(
-                                label = "Units",
+                                label = strings.unitsShort,
                                 icon = Icons.Rounded.Groups,
-                                accent = palette.textPrimary,
+                                accent = palette.primaryAccent,
                                 filled = false,
-                                modifier = Modifier.weight(0.9f),
+                                modifier = Modifier.weight(0.95f),
                                 onClick = { onOpenUnits(selectedPin) }
                             )
                             MapQuickChip(
@@ -1186,7 +1190,7 @@ fun MapScreen(
             Surface(
                 color = Color(0xFF111827).copy(alpha = 0.96f),
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.75f)),
+                border = BorderStroke(1.dp, palette.primaryAccent.copy(alpha = 0.75f)),
                 shadowElevation = 12.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1205,7 +1209,7 @@ fun MapScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = droppedMapPin.label,
-                                color = Color(0xFF38BDF8),
+                                color = Color(0xFF60A5FA),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
@@ -1221,7 +1225,7 @@ fun MapScreen(
                             val lngStr = ((droppedMapPin.lng * 10000.0).toInt() / 10000.0)
                             Text(
                                 text = if (bestRouteActive) "$latStr, $lngStr • Active route preserved until confirmed" else "$latStr, $lngStr",
-                                color = Color(0xFF94A3B8),
+                                color = Color(0xFFB0BED0),
                                 fontSize = 11.sp
                             )
                         }
@@ -1234,15 +1238,15 @@ fun MapScreen(
                             onClick = onDismissDroppedPin,
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, palette.surfaceBorder),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).height(44.dp)
                         ) {
-                            Text("Dismiss", color = palette.textSecondary, fontWeight = FontWeight.SemiBold)
+                            Text(strings.dismiss, color = palette.textSecondary, fontWeight = FontWeight.SemiBold)
                         }
                         Button(
                             onClick = { onNavigateToDroppedPin(droppedMapPin) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9)),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.4f)
+                            modifier = Modifier.weight(1.4f).height(44.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Navigation,
@@ -1252,7 +1256,7 @@ fun MapScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (bestRouteActive) "Replace Route" else "Navigate",
+                                text = if (bestRouteActive) strings.replaceRoute else strings.navigate,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1274,6 +1278,7 @@ fun MapScreen(
                     )
             )
             TacticalLayersPopover(
+                strings = strings,
                 unitId = unitId,
                 unitAgency = unitAgency,
                 config = layerConfig,
@@ -1281,7 +1286,7 @@ fun MapScreen(
                 onDismiss = { showLayersPopover = false },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 68.dp, bottom = 152.dp)
+                    .padding(end = 68.dp, bottom = 162.dp)
             )
         }
 
@@ -1498,13 +1503,14 @@ private fun MapQuickChip(
     onLongClick: (() -> Unit)? = null
 ) {
     val palette = LocalCadPalette.current
+    // Uniform 44dp touch-target pills with subtle fills for reliable vehicle tapping
     Surface(
         color = if (filled) accent else palette.surfaceElevated,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(11.dp),
         border = if (filled) null else BorderStroke(1.dp, palette.surfaceBorder),
         modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .height(44.dp)
+            .clip(RoundedCornerShape(11.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -1519,14 +1525,14 @@ private fun MapQuickChip(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (filled) Color.White else accent,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(15.dp)
             )
             Spacer(Modifier.width(4.dp))
             Text(
                 text = label,
                 color = if (filled) Color.White else palette.textPrimary,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -1647,6 +1653,7 @@ private fun ExternalNavChooserDialog(
 
 @Composable
 private fun TacticalLayersPopover(
+    strings: CadStrings,
     unitId: String,
     unitAgency: UnitAgency,
     config: TacticalLayerConfig,
@@ -1657,19 +1664,19 @@ private fun TacticalLayersPopover(
     val discipline = TacticalLayerConfig.disciplineDisplayName(unitAgency.name)
     val accentBlue = Color(0xFF3B82F6)
     Surface(
-        color = Color(0xFF0F172A).copy(alpha = 0.94f),
+        color = Color(0xFF0F172A).copy(alpha = 0.96f),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, Color(0xFF334155)),
         shadowElevation = 12.dp,
         modifier = modifier
-            .width(256.dp)
+            .width(276.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {}
             )
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1677,7 +1684,7 @@ private fun TacticalLayersPopover(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Map & Tactical Layers",
+                        text = strings.mapLayersTitle,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
@@ -1685,8 +1692,8 @@ private fun TacticalLayersPopover(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "$discipline Preset • $unitId",
-                        color = Color(0xFF94A3B8),
+                        text = "$discipline • $unitId",
+                        color = Color(0xFFB0BED0),
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1702,8 +1709,8 @@ private fun TacticalLayersPopover(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close Layers",
-                        tint = Color(0xFF94A3B8),
+                        contentDescription = strings.close,
+                        tint = Color(0xFFB0BED0),
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -1715,62 +1722,62 @@ private fun TacticalLayersPopover(
 
             Column(
                 modifier = Modifier
-                    .heightIn(max = 300.dp)
+                    .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 TacticalLayerToggleRow(
-                    label = "Live AVL Fleet Units",
+                    label = strings.layerFleetUnits,
                     checked = config.liveFleetUnits,
                     accentColor = accentBlue,
                     onCheckedChange = { checked -> onUpdate { it.copy(liveFleetUnits = checked) } }
                 )
                 if (config.liveFleetUnits) {
                     TacticalLayerToggleRow(
-                        label = "↳ Show All Agencies",
+                        label = strings.layerAllAgencies,
                         checked = config.showAllAgencies,
-                        accentColor = Color(0xFF38BDF8),
+                        accentColor = accentBlue,
                         onCheckedChange = { checked -> onUpdate { it.copy(showAllAgencies = checked) } }
                     )
                 }
                 TacticalLayerToggleRow(
-                    label = "Public Access AEDs",
+                    label = strings.layerPublicAeds,
                     checked = config.publicAeds,
                     accentColor = Color(0xFF10B981),
                     onCheckedChange = { checked -> onUpdate { it.copy(publicAeds = checked) } }
                 )
                 TacticalLayerToggleRow(
-                    label = "Hospitals & Trauma Centers",
+                    label = strings.layerHospitalsTrauma,
                     checked = config.hospitalsTrauma,
                     accentColor = Color(0xFF22C55E),
                     onCheckedChange = { checked -> onUpdate { it.copy(hospitalsTrauma = checked) } }
                 )
                 TacticalLayerToggleRow(
-                    label = "Police Perimeters & ALPR",
+                    label = strings.layerPolicePerimeters,
                     checked = config.policePerimetersAlpr,
                     accentColor = accentBlue,
                     onCheckedChange = { checked -> onUpdate { it.copy(policePerimetersAlpr = checked) } }
                 )
                 TacticalLayerToggleRow(
-                    label = "Sensitive Premises & Schools",
+                    label = strings.layerSensitivePremises,
                     checked = config.sensitivePremises,
                     accentColor = Color(0xFFF59E0B),
                     onCheckedChange = { checked -> onUpdate { it.copy(sensitivePremises = checked) } }
                 )
                 TacticalLayerToggleRow(
-                    label = "Fire Hydrants & Water Supply",
+                    label = strings.layerFireHydrants,
                     checked = config.fireHydrants,
-                    accentColor = Color(0xFF06B6D4),
+                    accentColor = accentBlue,
                     onCheckedChange = { checked -> onUpdate { it.copy(fireHydrants = checked) } }
                 )
                 TacticalLayerToggleRow(
-                    label = "HazMat & Pre-Fire Plans",
+                    label = strings.layerHazmatPreFire,
                     checked = config.hazmatPreFire,
-                    accentColor = Color(0xFFF97316),
+                    accentColor = Color(0xFFF59E0B),
                     onCheckedChange = { checked -> onUpdate { it.copy(hazmatPreFire = checked) } }
                 )
                 TacticalLayerToggleRow(
-                    label = "3D Buildings & Traffic",
+                    label = strings.layer3dBuildings,
                     checked = config.buildings3dTraffic,
                     accentColor = accentBlue,
                     onCheckedChange = { checked -> onUpdate { it.copy(buildings3dTraffic = checked) } }
@@ -1781,9 +1788,9 @@ private fun TacticalLayersPopover(
             HorizontalDivider(color = Color(0xFF1E293B))
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "$discipline Profile • ${config.activeCount} Layers Active",
-                color = Color(0xFF64748B),
-                fontSize = 10.sp,
+                text = "$discipline • ${config.activeCount}",
+                color = Color(0xFFB0BED0),
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -1813,7 +1820,7 @@ private fun TacticalLayerToggleRow(
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = 6.dp)
+            modifier = Modifier.weight(1f).padding(end = 4.dp)
         )
         Switch(
             checked = checked,
@@ -1822,9 +1829,9 @@ private fun TacticalLayerToggleRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = accentColor,
-                uncheckedThumbColor = Color(0xFFE2E8F0),
-                uncheckedTrackColor = Color(0xFF334155),
-                uncheckedBorderColor = Color(0xFF475569)
+                uncheckedThumbColor = Color(0xFFF1F5F9),
+                uncheckedTrackColor = Color(0xFF475569),
+                uncheckedBorderColor = Color(0xFF64748B)
             )
         )
     }
@@ -1846,7 +1853,7 @@ private fun FleetUnitInspectorSheet(
         ResourceStatus.ON_SCENE -> Color(0xFF3B82F6)
         ResourceStatus.EN_ROUTE -> Color(0xFFF59E0B)
         ResourceStatus.AVAILABLE -> Color(0xFF22C55E)
-        ResourceStatus.DISPATCHED -> Color(0xFF0EA5E9)
+        ResourceStatus.DISPATCHED -> Color(0xFF3B82F6)
         else -> Color(0xFF94A3B8)
     }
     val statusText = buildString {

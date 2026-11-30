@@ -39,12 +39,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.model.ShiftLogEntry
 import com.emeres.mobilecad.model.ShiftLogKind
 import com.emeres.mobilecad.theme.LocalCadPalette
 
 @Composable
 fun ShiftActivityLogScreen(
+    language: AppLanguage = AppLanguage.EN,
     unitId: String,
     callsHandled: Int,
     distanceKm: Double,
@@ -55,6 +57,7 @@ fun ShiftActivityLogScreen(
     onShowToast: (String) -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val isFrench = language == AppLanguage.FR
     val clipboardManager = LocalClipboardManager.current
 
     val activeTotalMinutes = (11 * 60 + 12) + (elapsedTickerSeconds / 60)
@@ -94,7 +97,7 @@ fun ShiftActivityLogScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "More",
+                        text = if (isFrench) "Plus" else "More",
                         color = palette.primaryAccent,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -104,7 +107,7 @@ fun ShiftActivityLogScreen(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Shift Activity Log",
+                    text = if (isFrench) "Journal de quart" else "Shift Activity Log",
                     color = palette.textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -121,7 +124,7 @@ fun ShiftActivityLogScreen(
                     .clip(RoundedCornerShape(10.dp))
                     .clickable {
                         clipboardManager.setText(AnnotatedString(onBuildCopySummary()))
-                        onShowToast("Shift summary copied to clipboard")
+                        onShowToast(if (isFrench) "Résumé copié dans le presse-papiers" else "Shift summary copied to clipboard")
                     }
             ) {
                 Row(
@@ -131,12 +134,12 @@ fun ShiftActivityLogScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Assignment,
-                        contentDescription = "Copy Summary",
+                        contentDescription = if (isFrench) "Copier le résumé" else "Copy Summary",
                         tint = palette.textPrimary,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Copy Summary",
+                        text = if (isFrench) "Copier" else "Copy Summary",
                         color = palette.textPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -152,6 +155,7 @@ fun ShiftActivityLogScreen(
             color = palette.surface,
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, palette.surfaceBorder),
+            shadowElevation = if (palette.isNightMode) 0.dp else 1.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -159,7 +163,7 @@ fun ShiftActivityLogScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Day Tour (07:00–19:00) • $unitId",
+                    text = if (isFrench) "Quart de jour (07:00–19:00) • $unitId" else "Day Tour (07:00–19:00) • $unitId",
                     color = palette.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -173,17 +177,17 @@ fun ShiftActivityLogScreen(
                 ) {
                     ShiftStatColumn(
                         value = "$callsHandled",
-                        label = "Calls Handled",
+                        label = if (isFrench) "Appels traités" else "Calls Handled",
                         modifier = Modifier.weight(1f)
                     )
                     ShiftStatColumn(
                         value = distLabel,
-                        label = "Distance Driven",
+                        label = if (isFrench) "Distance" else "Distance Driven",
                         modifier = Modifier.weight(1f)
                     )
                     ShiftStatColumn(
                         value = "${activeHours}h ${activeMins}m",
-                        label = "Active Time",
+                        label = if (isFrench) "Temps actif" else "Active Time",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -198,11 +202,11 @@ fun ShiftActivityLogScreen(
             itemsIndexed(entries, key = { _, item -> item.id }) { index, entry ->
                 val isLast = index == entries.lastIndex
                 val dotColor = when (entry.kind) {
-                    ShiftLogKind.LOGIN -> Color(0xFF22C55E)
-                    ShiftLogKind.DISPATCH -> if (index == entries.lastIndex) Color(0xFF3B82F6) else Color(0xFFF59E0B)
-                    ShiftLogKind.STATUS -> Color(0xFF38BDF8)
-                    ShiftLogKind.NOTE -> Color(0xFFA855F7)
-                    ShiftLogKind.CLEAR -> Color(0xFF64748B)
+                    ShiftLogKind.LOGIN -> palette.statusGreen
+                    ShiftLogKind.DISPATCH -> if (index == entries.lastIndex) palette.primaryAccent else palette.statusAmber
+                    ShiftLogKind.STATUS -> palette.primaryAccent
+                    ShiftLogKind.NOTE -> palette.secondaryAccent
+                    ShiftLogKind.CLEAR -> palette.statusGray
                 }
                 Row(
                     modifier = Modifier
@@ -266,11 +270,11 @@ fun ShiftActivityLogScreen(
                                     border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.7f))
                                 ) {
                                     Text(
-                                        text = "QUEUED",
+                                        text = if (isFrench) "EN ATTENTE" else "QUEUED",
                                         color = Color(0xFFFDE68A),
-                                        fontSize = 9.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             }

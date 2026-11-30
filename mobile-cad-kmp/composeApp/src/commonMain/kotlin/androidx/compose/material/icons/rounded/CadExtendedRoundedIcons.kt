@@ -1389,3 +1389,74 @@ val Icons.Rounded.UTurnLeft: ImageVector
 
 private var _uTurnLeft: ImageVector? = null
 
+val Icons.Rounded.GppMaybe: ImageVector
+    get() {
+        if (_gppMaybe != null) return _gppMaybe!!
+        _gppMaybe = materialIcon(name = "Rounded.GppMaybe", autoMirror = false) {
+            materialPath {
+                moveTo(11.3f, 2.26f)
+                lineToRelative(-6.0f, 2.25f)
+                curveTo(4.52f, 4.81f, 4.0f, 5.55f, 4.0f, 6.39f)
+                verticalLineToRelative(4.7f)
+                curveToRelative(0.0f, 4.83f, 3.13f, 9.37f, 7.43f, 10.75f)
+                curveToRelative(0.37f, 0.12f, 0.77f, 0.12f, 1.14f, 0.0f)
+                curveToRelative(4.3f, -1.38f, 7.43f, -5.91f, 7.43f, -10.75f)
+                verticalLineToRelative(-4.7f)
+                curveToRelative(0.0f, -0.83f, -0.52f, -1.58f, -1.3f, -1.87f)
+                lineToRelative(-6.0f, -2.25f)
+                curveTo(12.25f, 2.09f, 11.75f, 2.09f, 11.3f, 2.26f)
+                close()
+                moveTo(12.0f, 16.0f)
+                curveToRelative(-0.55f, 0.0f, -1.0f, -0.45f, -1.0f, -1.0f)
+                reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
+                reflectiveCurveToRelative(1.0f, 0.45f, 1.0f, 1.0f)
+                reflectiveCurveTo(12.55f, 16.0f, 12.0f, 16.0f)
+                close()
+                moveTo(12.0f, 12.0f)
+                curveToRelative(-0.55f, 0.0f, -1.0f, -0.45f, -1.0f, -1.0f)
+                verticalLineTo(8.0f)
+                curveToRelative(0.0f, -0.55f, 0.45f, -1.0f, 1.0f, -1.0f)
+                reflectiveCurveToRelative(1.0f, 0.45f, 1.0f, 1.0f)
+                verticalLineToRelative(3.0f)
+                curveTo(13.0f, 11.55f, 12.55f, 12.0f, 12.0f, 12.0f)
+                close()
+            }
+        }
+        return _gppMaybe!!
+    }
+
+private var _gppMaybe: ImageVector? = null
+
+val Icons.Rounded.VpnKey: ImageVector
+    get() {
+        if (_vpnKey != null) return _vpnKey!!
+        _vpnKey = materialIcon(name = "Rounded.VpnKey", autoMirror = false) {
+            materialPath {
+                moveTo(12.65f, 10.0f)
+                curveTo(11.83f, 7.67f, 9.61f, 6.0f, 7.0f, 6.0f)
+                curveToRelative(-3.31f, 0.0f, -6.0f, 2.69f, -6.0f, 6.0f)
+                reflectiveCurveToRelative(2.69f, 6.0f, 6.0f, 6.0f)
+                curveToRelative(2.61f, 0.0f, 4.83f, -1.67f, 5.65f, -4.0f)
+                horizontalLineTo(17.0f)
+                verticalLineToRelative(2.0f)
+                curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+                reflectiveCurveToRelative(2.0f, -0.9f, 2.0f, -2.0f)
+                verticalLineToRelative(-2.0f)
+                curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+                reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
+                horizontalLineTo(12.65f)
+                close()
+                moveTo(7.0f, 14.0f)
+                curveToRelative(-1.1f, 0.0f, -2.0f, -0.9f, -2.0f, -2.0f)
+                reflectiveCurveToRelative(0.9f, -2.0f, 2.0f, -2.0f)
+                reflectiveCurveToRelative(2.0f, 0.9f, 2.0f, 2.0f)
+                reflectiveCurveTo(8.1f, 14.0f, 7.0f, 14.0f)
+                close()
+            }
+        }
+        return _vpnKey!!
+    }
+
+private var _vpnKey: ImageVector? = null
+
+

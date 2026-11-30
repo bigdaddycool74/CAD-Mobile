@@ -164,7 +164,7 @@ private fun resolveUnitRoleStyle(id: String, title: String, isGroup: Boolean, is
         key.startsWith("ENG") || key.startsWith("LAD") || key.startsWith("CHEF") || " ENG" in key || " CHEF" in key ->
             UnitRoleStyle(Color(0xFFF97316), Icons.Rounded.LocalFireDepartment)
         key.startsWith("CTI") || key.startsWith("DISP") || "DISPATCH" in key ->
-            UnitRoleStyle(Color(0xFF06B6D4), ChatHeadsetIcon)
+            UnitRoleStyle(Color(0xFF3B82F6), ChatHeadsetIcon)
         else -> UnitRoleStyle(Color(0xFF6366F1), Icons.Rounded.Groups)
     }
 }
@@ -774,7 +774,7 @@ private fun SwipeableChatThreadRow(
                 SwipeCircleAction(
                     icon = Icons.AutoMirrored.Rounded.Chat,
                     label = if (thread.unreadCount > 0) "Read" else "Unread",
-                    containerColor = Color(0xFF0EA5E9),
+                    containerColor = Color(0xFF2563EB),
                     progress = leftProgress,
                     onClick = {
                         scope.launch { offsetX.animateTo(0f) }
@@ -1505,7 +1505,7 @@ private fun ThreadPreviewContextDialog(
                         ContextMenuActionRow(
                             label = if (thread.unreadCount > 0) "Mark as Read" else "Mark as Unread",
                             icon = Icons.AutoMirrored.Rounded.Chat,
-                            tint = Color(0xFF0EA5E9),
+                            tint = Color(0xFF2563EB),
                             onClick = onToggleRead
                         )
                         HorizontalDivider(color = palette.surfaceBorder.copy(alpha = 0.6f))
@@ -1527,7 +1527,7 @@ private fun ThreadPreviewContextDialog(
                             ContextMenuActionRow(
                                 label = "Share CAD Location",
                                 icon = Icons.Rounded.MyLocation,
-                                tint = Color(0xFF38BDF8),
+                                tint = Color(0xFF3B82F6),
                                 onClick = onShareCadLocation
                             )
                         }
@@ -1874,8 +1874,8 @@ private fun ChatThreadDetailView(
                 // Live Dictation Indicator Banner
                 if (isDictating) {
                     Surface(
-                        color = Color(0xFF0EA5E9).copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, Color(0xFF0EA5E9).copy(alpha = 0.6f)),
+                        color = Color(0xFF2563EB).copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, Color(0xFF2563EB).copy(alpha = 0.6f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1888,7 +1888,7 @@ private fun ChatThreadDetailView(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF38BDF8))
+                                        .background(Color(0xFF3B82F6))
                                 )
                                 Text(
                                     text = "Listening (Dictation)... tap mic to stop",
@@ -1899,7 +1899,7 @@ private fun ChatThreadDetailView(
                             }
                             Text(
                                 text = "Stop",
-                                color = Color(0xFF38BDF8),
+                                color = Color(0xFF3B82F6),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.clickable {
@@ -1935,7 +1935,7 @@ private fun ChatThreadDetailView(
                     items(quickReplies, key = { it.label }) { chip ->
                         val chipBorder = when {
                             chip.isUrgent -> Color(0xFFEF4444).copy(alpha = 0.78f)
-                            chip.isLiveEta -> Color(0xFF38BDF8).copy(alpha = 0.7f)
+                            chip.isLiveEta -> Color(0xFF3B82F6).copy(alpha = 0.7f)
                             else -> palette.surfaceBorder
                         }
                         val chipText = when {
@@ -2100,7 +2100,7 @@ private fun ChatThreadDetailView(
                         ) { showSend ->
                             if (showSend) {
                                 Surface(
-                                    color = if (isUrgent) Color(0xFFEF4444) else Color(0xFF0EA5E9),
+                                    color = if (isUrgent) Color(0xFFEF4444) else Color(0xFF2563EB),
                                     shape = CircleShape,
                                     modifier = Modifier
                                         .size(44.dp)
@@ -2128,7 +2128,7 @@ private fun ChatThreadDetailView(
                                 Surface(
                                     color = when {
                                         isRecordingAudio -> Color(0xFFEF4444)
-                                        isDictating -> Color(0xFF0EA5E9)
+                                        isDictating -> Color(0xFF2563EB)
                                         else -> Color(0xFF1E293B)
                                     },
                                     shape = CircleShape,
@@ -2284,10 +2284,10 @@ private fun ChatThreadDetailView(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF0EA5E9).copy(alpha = 0.2f)),
+                                .background(Color(0xFF2563EB).copy(alpha = 0.2f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = Color(0xFF3B82F6), modifier = Modifier.size(20.dp))
                         }
                         Column {
                             Text("Take Scene Photo", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
@@ -2386,7 +2386,7 @@ private fun ChatThreadDetailView(
                                 fontSize = 14.sp
                             )
                             val (statusLabel, color) = when (r.status) {
-                                DeliveryReceiptStatus.READ -> "Read ${r.timestamp ?: ""}".trim() to Color(0xFF38BDF8)
+                                DeliveryReceiptStatus.READ -> "Read ${r.timestamp ?: ""}".trim() to Color(0xFF3B82F6)
                                 DeliveryReceiptStatus.DELIVERED -> "Delivered" to palette.textSecondary
                                 DeliveryReceiptStatus.SENT -> "Sent" to palette.textSecondary.copy(alpha = 0.7f)
                             }
@@ -2435,7 +2435,7 @@ private fun ChatThreadDetailView(
                         Icon(
                             imageVector = Icons.Rounded.CameraAlt,
                             contentDescription = null,
-                            tint = Color(0xFF38BDF8),
+                            tint = Color(0xFF3B82F6),
                             modifier = Modifier.size(64.dp)
                         )
                         Text(
@@ -2575,7 +2575,7 @@ private fun ChatMessageBubble(
                                         Icon(
                                             imageVector = Icons.Rounded.CameraAlt,
                                             contentDescription = null,
-                                            tint = Color(0xFF38BDF8),
+                                            tint = Color(0xFF3B82F6),
                                             modifier = Modifier.size(30.dp)
                                         )
                                         Text(
@@ -2676,9 +2676,9 @@ private fun ChatMessageBubble(
                                 val chipBg = if (entity.isIncident) {
                                     Color(0xFFF59E0B).copy(alpha = 0.22f)
                                 } else {
-                                    Color(0xFF0EA5E9).copy(alpha = 0.24f)
+                                    Color(0xFF2563EB).copy(alpha = 0.24f)
                                 }
-                                val chipBorder = if (entity.isIncident) Color(0xFFF59E0B) else Color(0xFF38BDF8)
+                                val chipBorder = if (entity.isIncident) Color(0xFFF59E0B) else Color(0xFF3B82F6)
                                 val chipText = if (entity.isIncident) Color(0xFFFDE68A) else Color(0xFFBAE6FD)
                                 Surface(
                                     color = chipBg,
@@ -2735,7 +2735,7 @@ private fun ChatMessageBubble(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = "Read by $readCount/$totalCount units ▾",
-                    color = Color(0xFF38BDF8),
+                    color = Color(0xFF3B82F6),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
@@ -2750,7 +2750,7 @@ private fun ChatMessageBubble(
                     DeliveryReceiptStatus.READ -> "Read${msg.readAt?.let { " $it" } ?: ""}"
                 }
                 val receiptColor = if (msg.deliveryStatus == DeliveryReceiptStatus.READ) {
-                    Color(0xFF38BDF8)
+                    Color(0xFF3B82F6)
                 } else {
                     palette.textSecondary
                 }

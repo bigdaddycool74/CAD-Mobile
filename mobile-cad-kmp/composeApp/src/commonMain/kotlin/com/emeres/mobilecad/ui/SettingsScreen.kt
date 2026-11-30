@@ -39,6 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,6 +77,7 @@ fun SettingsScreen(
     vehicleAgency: UnitAgency,
     locationSource: LocationSource,
     simulatedAddress: String,
+    showMapGpsTelemetry: Boolean = false,
     voiceGuidanceMode: VoiceGuidanceMode,
     serverConfig: ServerConfig,
     onSelectTheme: (ThemePreference) -> Unit,
@@ -85,11 +88,16 @@ fun SettingsScreen(
     onSelectLocationSource: (LocationSource) -> Unit,
     onSimulatedAddressChange: (String) -> Unit,
     onApplySimulatedAddress: (String) -> Unit,
+    onToggleMapGpsTelemetry: (Boolean) -> Unit = {},
     onSelectVoiceGuidance: (VoiceGuidanceMode) -> Unit,
     onOpenServerConfig: () -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val isFrench = language == AppLanguage.FR
     var expandedSection by remember { mutableStateOf<String?>(null) }
+
+    // Unified brand-blue icon token so color stays reserved for operational status
+    val unifiedIconTint = palette.primaryAccent
 
     Column(
         modifier = Modifier
@@ -118,99 +126,110 @@ fun SettingsScreen(
 
         // 1. Appearance & Theme
         ExpandableSettingsCard(
-            title = "Appearance & Theme",
+            title = if (isFrench) "Apparence et thème" else "Appearance & Theme",
             subtitle = when (themePreference) {
-                ThemePreference.FOLLOW_DEVICE -> "Follow Device"
-                ThemePreference.DAYLIGHT -> "Daylight"
-                ThemePreference.TACTICAL_NIGHT -> "Tactical Night"
+                ThemePreference.FOLLOW_DEVICE -> if (isFrench) "Suivre l'appareil" else "Follow Device"
+                ThemePreference.DAYLIGHT -> if (isFrench) "Mode jour" else "Daylight"
+                ThemePreference.TACTICAL_NIGHT -> if (isFrench) "Nuit tactique" else "Tactical Night"
             },
             icon = Icons.Rounded.DarkMode,
-            iconTint = Color(0xFF8B5CF6),
+            iconTint = unifiedIconTint,
             expanded = expandedSection == "theme",
             onToggle = { expandedSection = if (expandedSection == "theme") null else "theme" }
         ) {
-            SettingsOptionRow("Follow Device (System)", themePreference == ThemePreference.FOLLOW_DEVICE) {
+            SettingsOptionRow(
+                if (isFrench) "Suivre l'appareil (Système)" else "Follow Device (System)",
+                themePreference == ThemePreference.FOLLOW_DEVICE
+            ) {
                 onSelectTheme(ThemePreference.FOLLOW_DEVICE)
             }
-            SettingsOptionRow("Tactical Night", themePreference == ThemePreference.TACTICAL_NIGHT) {
+            SettingsOptionRow(
+                if (isFrench) "Nuit tactique" else "Tactical Night",
+                themePreference == ThemePreference.TACTICAL_NIGHT
+            ) {
                 onSelectTheme(ThemePreference.TACTICAL_NIGHT)
             }
-            SettingsOptionRow("Daylight", themePreference == ThemePreference.DAYLIGHT) {
+            SettingsOptionRow(
+                if (isFrench) "Mode jour" else "Daylight",
+                themePreference == ThemePreference.DAYLIGHT
+            ) {
                 onSelectTheme(ThemePreference.DAYLIGHT)
             }
         }
 
         // 2. Operational Mode (Home Screen)
         ExpandableSettingsCard(
-            title = "Operational Mode (Home Screen)",
+            title = if (isFrench) "Mode opérationnel (Accueil)" else "Operational Mode (Home Screen)",
             subtitle = when (homeMode) {
-                HomeMode.CALLS_CENTRIC -> "Calls-Centric (Responses Default)"
-                HomeMode.MAP_CENTRIC -> "Map-Centric (Map Default)"
+                HomeMode.CALLS_CENTRIC -> if (isFrench) "Centré sur les appels" else "Calls-Centric (Responses Default)"
+                HomeMode.MAP_CENTRIC -> if (isFrench) "Centré sur la carte" else "Map-Centric (Map Default)"
             },
             icon = Icons.Rounded.Home,
-            iconTint = palette.primaryAccent,
+            iconTint = unifiedIconTint,
             expanded = expandedSection == "home",
             onToggle = { expandedSection = if (expandedSection == "home") null else "home" }
         ) {
-            SettingsOptionRow("Calls-Centric (Responses Default)", homeMode == HomeMode.CALLS_CENTRIC) {
+            SettingsOptionRow(
+                if (isFrench) "Centré sur les appels (Par défaut)" else "Calls-Centric (Responses Default)",
+                homeMode == HomeMode.CALLS_CENTRIC
+            ) {
                 onSelectHomeMode(HomeMode.CALLS_CENTRIC)
             }
-            SettingsOptionRow("Map-Centric (Map Default)", homeMode == HomeMode.MAP_CENTRIC) {
+            SettingsOptionRow(
+                if (isFrench) "Centré sur la carte" else "Map-Centric (Map Default)",
+                homeMode == HomeMode.MAP_CENTRIC
+            ) {
                 onSelectHomeMode(HomeMode.MAP_CENTRIC)
             }
         }
 
         // 2b. Vehicle Type (Demo / Simulation Marker)
         ExpandableSettingsCard(
-            title = "Vehicle Type",
+            title = if (isFrench) "Type de véhicule" else "Vehicle Type",
             subtitle = when (vehicleAgency) {
-                UnitAgency.EMS -> "EMS (Ambulance)"
-                UnitAgency.POLICE -> "Police (Cruiser)"
-                UnitAgency.FIRE -> "Fire (Engine)"
+                UnitAgency.EMS -> if (isFrench) "Ambulance (Urgences-santé)" else "EMS (Ambulance)"
+                UnitAgency.POLICE -> if (isFrench) "Police (Patrouille)" else "Police (Cruiser)"
+                UnitAgency.FIRE -> if (isFrench) "Incendie (Camion)" else "Fire (Engine)"
             },
             icon = Icons.Rounded.DirectionsCar,
-            iconTint = when (vehicleAgency) {
-                UnitAgency.EMS -> Color(0xFFEF4444)
-                UnitAgency.POLICE -> Color(0xFF3B82F6)
-                UnitAgency.FIRE -> Color(0xFFF97316)
-            },
+            iconTint = unifiedIconTint,
             expanded = expandedSection == "vehicle",
             onToggle = { expandedSection = if (expandedSection == "vehicle") null else "vehicle" }
         ) {
-            SettingsOptionRow("EMS (Ambulance)", vehicleAgency == UnitAgency.EMS) {
+            SettingsOptionRow(if (isFrench) "Ambulance (Urgences-santé)" else "EMS (Ambulance)", vehicleAgency == UnitAgency.EMS) {
                 onSelectVehicleAgency(UnitAgency.EMS)
             }
-            SettingsOptionRow("Police (Cruiser)", vehicleAgency == UnitAgency.POLICE) {
+            SettingsOptionRow(if (isFrench) "Police (Patrouille)" else "Police (Cruiser)", vehicleAgency == UnitAgency.POLICE) {
                 onSelectVehicleAgency(UnitAgency.POLICE)
             }
-            SettingsOptionRow("Fire (Engine)", vehicleAgency == UnitAgency.FIRE) {
+            SettingsOptionRow(if (isFrench) "Incendie (Camion)" else "Fire (Engine)", vehicleAgency == UnitAgency.FIRE) {
                 onSelectVehicleAgency(UnitAgency.FIRE)
             }
         }
 
-        // 2c. Location Source (Live Device GPS vs Simulated)
+        // 2c. Location Source (Live Device GPS vs Simulated) — developer class names stripped
         ExpandableSettingsCard(
-            title = "Location Source",
+            title = if (isFrench) "Source de localisation" else "Location Source",
             subtitle = if (locationSource == LocationSource.LIVE_GPS) {
-                "Live Device GPS (CLLocationManager)"
+                if (isFrench) "GPS de l'appareil en direct" else "Live Device GPS"
             } else {
-                "Simulated ($simulatedAddress)"
+                if (isFrench) "Simulée ($simulatedAddress)" else "Simulated ($simulatedAddress)"
             },
             icon = Icons.Rounded.MyLocation,
-            iconTint = Color(0xFF0EA5E9),
+            iconTint = unifiedIconTint,
             expanded = expandedSection == "location",
             onToggle = { expandedSection = if (expandedSection == "location") null else "location" }
         ) {
             SettingsOptionRow(
-                label = "Live Device GPS",
-                sublabel = "Stream real device coordinates & heading",
+                label = if (isFrench) "GPS de l'appareil en direct" else "Live Device GPS",
+                sublabel = if (isFrench) "Diffuser les coordonnées et le cap réels" else "Stream real device coordinates & heading",
                 selected = locationSource == LocationSource.LIVE_GPS
             ) {
                 onSelectLocationSource(LocationSource.LIVE_GPS)
             }
             SettingsOptionRow(
-                label = "Simulated",
-                sublabel = "Geocode a custom starting civic address",
+                label = if (isFrench) "Simulée" else "Simulated",
+                sublabel = if (isFrench) "Géocoder une adresse civique de départ" else "Geocode a custom starting civic address",
                 selected = locationSource == LocationSource.SIMULATED
             ) {
                 onSelectLocationSource(LocationSource.SIMULATED)
@@ -220,37 +239,70 @@ fun SettingsScreen(
                 AddressAutocompleteField(
                     value = simulatedAddress,
                     onValueChange = onSimulatedAddressChange,
-                    label = "Simulated Starting Address",
+                    label = if (isFrench) "Adresse de départ simulée" else "Simulated Starting Address",
                     onSuggestionSelected = { chosen -> onApplySimulatedAddress(chosen) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
                 )
                 Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = { onApplySimulatedAddress(simulatedAddress) },
-                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(42.dp)
                 ) {
-                    Text("Apply / Geocode", fontWeight = FontWeight.Bold)
+                    Text(if (isFrench) "Appliquer l'adresse" else "Apply Address", fontWeight = FontWeight.Bold)
                 }
+            }
+            HorizontalDivider(color = palette.surfaceBorder, modifier = Modifier.padding(top = 6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleMapGpsTelemetry(!showMapGpsTelemetry) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = if (isFrench) "Afficher télémétrie GPS sur la carte" else "Show Map GPS Telemetry",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = if (isFrench) "Superposition de diagnostic des coordonnées brutes" else "Diagnostic raw coordinate & accuracy overlay",
+                        color = palette.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+                Switch(
+                    checked = showMapGpsTelemetry,
+                    onCheckedChange = onToggleMapGpsTelemetry,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = palette.primaryAccent,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = if (palette.isNightMode) Color(0xFF475569) else Color(0xFF94A3B8)
+                    )
+                )
             }
         }
 
         // 2d. Voice Guidance (Turn-by-Turn Speech)
         ExpandableSettingsCard(
-            title = "Voice Guidance",
+            title = if (isFrench) "Guidage vocal" else "Voice Guidance",
             subtitle = when (voiceGuidanceMode) {
-                VoiceGuidanceMode.AUTO_DEVICE -> "Auto (Device Language)"
+                VoiceGuidanceMode.AUTO_DEVICE -> if (isFrench) "Auto (Langue de l'appareil)" else "Auto (Device Language)"
                 VoiceGuidanceMode.ENGLISH -> "English (en-CA)"
                 VoiceGuidanceMode.FRENCH -> "Français (fr-CA)"
-                VoiceGuidanceMode.OFF -> "Off (Muted)"
+                VoiceGuidanceMode.OFF -> if (isFrench) "Désactivé (Muet)" else "Off (Muted)"
             },
             icon = Icons.AutoMirrored.Rounded.VolumeUp,
-            iconTint = Color(0xFF10B981),
+            iconTint = unifiedIconTint,
             expanded = expandedSection == "voice",
             onToggle = { expandedSection = if (expandedSection == "voice") null else "voice" }
         ) {
             SettingsOptionRow(
-                label = "Auto (Device Language)",
-                sublabel = "Matches iPhone / Android system locale",
+                label = if (isFrench) "Auto (Langue de l'appareil)" else "Auto (Device Language)",
+                sublabel = if (isFrench) "Suit la langue système de l'appareil" else "Matches system device locale",
                 selected = voiceGuidanceMode == VoiceGuidanceMode.AUTO_DEVICE
             ) {
                 onSelectVoiceGuidance(VoiceGuidanceMode.AUTO_DEVICE)
@@ -261,7 +313,7 @@ fun SettingsScreen(
             SettingsOptionRow("Français", voiceGuidanceMode == VoiceGuidanceMode.FRENCH) {
                 onSelectVoiceGuidance(VoiceGuidanceMode.FRENCH)
             }
-            SettingsOptionRow("Off", voiceGuidanceMode == VoiceGuidanceMode.OFF) {
+            SettingsOptionRow(if (isFrench) "Désactivé" else "Off", voiceGuidanceMode == VoiceGuidanceMode.OFF) {
                 onSelectVoiceGuidance(VoiceGuidanceMode.OFF)
             }
         }
@@ -275,27 +327,27 @@ fun SettingsScreen(
             else -> "OpenStreetMap"
         }
         ExpandableSettingsCard(
-            title = "Navigation & Maps",
+            title = if (isFrench) "Navigation et cartes" else "Navigation & Maps",
             subtitle = when (navigationPreference) {
-                NavigationPreference.PLATFORM_DEFAULT -> "Platform Default (Auto → $resolvedLabel)"
-                NavigationPreference.OSM_IN_APP -> "OpenStreetMap [In-App Free]"
+                NavigationPreference.PLATFORM_DEFAULT -> if (isFrench) "Par défaut (Auto → $resolvedLabel)" else "Platform Default (Auto → $resolvedLabel)"
+                NavigationPreference.OSM_IN_APP -> "OpenStreetMap"
                 NavigationPreference.APPLE_MAPS -> "Apple Maps"
                 NavigationPreference.GOOGLE_MAPS -> "Google Maps"
                 NavigationPreference.WAZE -> "Waze"
             },
             icon = Icons.Rounded.Map,
-            iconTint = palette.statusGreen,
+            iconTint = unifiedIconTint,
             expanded = expandedSection == "nav",
             onToggle = { expandedSection = if (expandedSection == "nav") null else "nav" }
         ) {
             SettingsOptionRow(
-                label = "Platform Default (Auto)",
-                sublabel = "Apple Maps on iOS • Google Maps on Android • OpenStreetMap in Simulator (Now: $resolvedLabel)",
+                label = if (isFrench) "Par défaut (Auto)" else "Platform Default (Auto)",
+                sublabel = if (isFrench) "Application de navigation système ($resolvedLabel)" else "System default navigation app ($resolvedLabel)",
                 selected = navigationPreference == NavigationPreference.PLATFORM_DEFAULT
             ) {
                 onSelectNavigation(NavigationPreference.PLATFORM_DEFAULT)
             }
-            SettingsOptionRow("OpenStreetMap (In-App Free)", selected = navigationPreference == NavigationPreference.OSM_IN_APP) {
+            SettingsOptionRow("OpenStreetMap", selected = navigationPreference == NavigationPreference.OSM_IN_APP) {
                 onSelectNavigation(NavigationPreference.OSM_IN_APP)
             }
             SettingsOptionRow("Apple Maps", selected = navigationPreference == NavigationPreference.APPLE_MAPS) {
@@ -311,10 +363,10 @@ fun SettingsScreen(
 
         // 4. Language & Region
         ExpandableSettingsCard(
-            title = "Language & Region",
+            title = if (isFrench) "Langue et région" else "Language & Region",
             subtitle = if (language == AppLanguage.EN) "English (EN)" else "Français (FR)",
             icon = Icons.Rounded.Language,
-            iconTint = palette.secondaryAccent,
+            iconTint = unifiedIconTint,
             expanded = expandedSection == "lang",
             onToggle = { expandedSection = if (expandedSection == "lang") null else "lang" }
         ) {
@@ -332,6 +384,7 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .clickable { onOpenServerConfig() },
             colors = CardDefaults.cardColors(containerColor = palette.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = if (palette.isNightMode) 0.dp else 1.dp),
             border = BorderStroke(1.dp, palette.surfaceBorder),
             shape = RoundedCornerShape(14.dp)
         ) {
@@ -347,20 +400,20 @@ fun SettingsScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(palette.assignOrange.copy(alpha = 0.14f)),
+                            .background(unifiedIconTint.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Dns,
                             contentDescription = null,
-                            tint = palette.assignOrange,
+                            tint = unifiedIconTint,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Server & CAD Connection",
+                            text = if (isFrench) "Serveur et connexion CAD" else "Server & CAD Connection",
                             color = palette.textPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp

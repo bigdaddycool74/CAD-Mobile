@@ -87,6 +87,7 @@ data class CadUiState(
     val activeSosChatEtaMinutes: Int = 4,
     val unreadSosCount: Int = 1,
     val showPolygons: Boolean = true,
+    val showMapGpsTelemetry: Boolean = false,
     val layerConfig: TacticalLayerConfig = TacticalLayerConfig.defaultForUnit("AMB1"),
     val bestRouteActive: Boolean = false,
     val routeWaypoints: List<Pair<Double, Double>> = emptyList(),
@@ -173,6 +174,7 @@ class CadViewModel(
         val savedVoiceMode = AppStorage.getString("pref_voice_mode")?.let {
             runCatching { VoiceGuidanceMode.valueOf(it) }.getOrNull()
         } ?: VoiceGuidanceMode.AUTO_DEVICE
+        val savedShowGpsTelemetry = AppStorage.getString("pref_show_gps_telemetry")?.toBooleanStrictOrNull() ?: false
         val savedServer = AppStorage.getString("pref_server_config")?.let {
             runCatching { json.decodeFromString<ServerConfig>(it) }.getOrNull()
         } ?: ServerConfig()
@@ -190,6 +192,7 @@ class CadViewModel(
             locationSource = savedLocationSource,
             simulatedAddress = savedSimulatedAddress,
             voiceGuidanceMode = savedVoiceMode,
+            showMapGpsTelemetry = savedShowGpsTelemetry,
             currentScreen = landing,
             serverConfig = savedServer,
             cachedBiometricSession = savedSession,
@@ -721,20 +724,26 @@ class CadViewModel(
         }.trimEnd()
     }
 
+    fun setShowMapGpsTelemetry(enabled: Boolean) {
+        AppStorage.putString("pref_show_gps_telemetry", enabled.toString())
+        _uiState.update { it.copy(showMapGpsTelemetry = enabled) }
+    }
+
     fun changeResourceStatus(status: ResourceStatus) {
         val state = _uiState.value
+        val isFrench = state.language == AppLanguage.FR
         val unitId = state.resourceId
         val prevStatus = state.unitStatus
         val ts = currentShiftTimeLabel()
         val activeSeq = state.selectedIncidentSeq ?: incidents.value.firstOrNull { it.isActive }?.sequenceNumber
         val statusText = when (status) {
-            ResourceStatus.EN_ROUTE -> "Unit En Route"
-            ResourceStatus.ON_SCENE -> "Unit On Scene"
-            ResourceStatus.TRANSPORTING -> "Unit Transporting to Hospital"
-            ResourceStatus.AT_HOSPITAL -> "Unit At Hospital"
-            ResourceStatus.AVAILABLE -> "Unit Clear / Available"
-            ResourceStatus.DISPATCHED -> "Unit Dispatched"
-            ResourceStatus.OUT_OF_SERVICE -> "Unit Out of Service"
+            ResourceStatus.EN_ROUTE -> if (isFrench) "Unité en route" else "Unit En Route"
+            ResourceStatus.ON_SCENE -> if (isFrench) "Unité sur les lieux" else "Unit On Scene"
+            ResourceStatus.TRANSPORTING -> if (isFrench) "Transport vers l'hôpital" else "Unit Transporting to Hospital"
+            ResourceStatus.AT_HOSPITAL -> if (isFrench) "Unité à l'hôpital" else "Unit At Hospital"
+            ResourceStatus.AVAILABLE -> if (isFrench) "Unité disponible" else "Unit Available"
+            ResourceStatus.DISPATCHED -> if (isFrench) "Unité répartie" else "Unit Dispatched"
+            ResourceStatus.OUT_OF_SERVICE -> if (isFrench) "Unité hors service" else "Unit Out of Service"
         }
         val isOffline = state.simulateDeadZone || !isConnected.value
         val nowEpoch = currentEpochMillis()
@@ -742,7 +751,7 @@ class CadViewModel(
             id = "SL-ST-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
             timestamp = ts,
             epochMillis = nowEpoch,
-            title = "${prevStatus.label(false)} → ${status.label(false)}",
+            title = "${prevStatus.label(isFrench)} → ${status.label(isFrench)}",
             subtitle = activeSeq?.let { "Incident #$it • $statusText" } ?: statusText,
             kind = if (status == ResourceStatus.AVAILABLE) ShiftLogKind.CLEAR else ShiftLogKind.STATUS,
             queuedOffline = isOffline

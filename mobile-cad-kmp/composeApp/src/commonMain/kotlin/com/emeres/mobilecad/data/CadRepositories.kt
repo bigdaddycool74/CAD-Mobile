@@ -169,7 +169,7 @@ class MockCadBusRepository : CadBusRepository {
                         isActive = true,
                         isAssignedToMe = true,
                         isWaiting = false,
-                        status = "Dispatched / Réparti"
+                        status = "Dispatched"
                     )
                     inc.isAssignedToMe && inc.isActive -> inc.copy(isActive = false)
                     else -> inc
@@ -510,7 +510,7 @@ class MockCadBusRepository : CadBusRepository {
             sequenceNumber = "260511-0002",
             responseType = "Accident avec blessé",
             priority = 1,
-            status = "Dispatched / Réparti",
+            status = "Dispatched",
             address = "1000 AV LAURIER E PMR MTL",
             crossStreet = "Ru Boyer / Av Christophe-Colomb",
             alarmLevel = 5,
@@ -565,7 +565,7 @@ class MockCadBusRepository : CadBusRepository {
             sequenceNumber = "260107-0001",
             responseType = "Malaise cardiaque",
             priority = 2,
-            status = "Stacked / En attente",
+            status = "Stacked",
             address = "8000 BD DÉCARIE MTL",
             crossStreet = "Ru de la Savane / Ru Ferrier",
             alarmLevel = 3,

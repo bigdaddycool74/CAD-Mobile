@@ -175,57 +175,41 @@ actual fun PlatformMapView(
 
         val pillWidth = (currentUnitId.length * 9.0 + 42.0).coerceIn(76.0, 118.0)
         val pillX = (120.0 - pillWidth) / 2.0
-        val pillView = UIView(frame = CGRectMake(pillX, 58.0, pillWidth, 26.0)).apply {
-            tag = 1002L
-            layer.cornerRadius = 13.0
-            layer.borderWidth = 1.5
-            layer.shadowColor = UIColor.blackColor.CGColor
-            layer.shadowOpacity = 0.45f
-            layer.shadowRadius = 4.0
-            layer.masksToBounds = false
-        }
 
-        val (topColor, bottomColor, rimColor, symbolName, symbolTint) = when (agency) {
+        val (capsuleBg, rimColor, symbolName, symbolTint) = when (agency) {
             UnitAgency.EMS -> listOf(
-                UIColor.colorWithRed(0.42, 0.06, 0.09, 0.86),
-                UIColor.colorWithRed(0.17, 0.02, 0.04, 0.94),
-                UIColor.colorWithRed(1.0, 0.42, 0.42, 0.72),
+                UIColor.colorWithRed(0.14, 0.04, 0.06, 0.94),
+                UIColor.colorWithRed(0.97, 0.44, 0.44, 0.85),
                 "heart.fill",
                 UIColor.colorWithRed(1.0, 0.48, 0.48, 1.0)
             )
             UnitAgency.POLICE -> listOf(
-                UIColor.colorWithRed(0.05, 0.18, 0.40, 0.86),
-                UIColor.colorWithRed(0.02, 0.08, 0.20, 0.94),
-                UIColor.colorWithRed(0.38, 0.65, 0.98, 0.72),
+                UIColor.colorWithRed(0.06, 0.11, 0.22, 0.94),
+                UIColor.colorWithRed(0.38, 0.65, 0.98, 0.85),
                 "shield.fill",
-                UIColor.colorWithRed(0.49, 0.83, 0.99, 1.0)
+                UIColor.colorWithRed(0.58, 0.77, 0.99, 1.0)
             )
             UnitAgency.FIRE -> listOf(
-                UIColor.colorWithRed(0.47, 0.08, 0.10, 0.86),
-                UIColor.colorWithRed(0.20, 0.02, 0.03, 0.94),
-                UIColor.colorWithRed(0.98, 0.44, 0.52, 0.72),
+                UIColor.colorWithRed(0.18, 0.05, 0.05, 0.94),
+                UIColor.colorWithRed(0.98, 0.57, 0.24, 0.85),
                 "flame.fill",
                 UIColor.colorWithRed(0.98, 0.57, 0.24, 1.0)
             )
         }
 
-        pillView.layer.borderColor = (rimColor as UIColor).CGColor
-        val bgLayer = CAGradientLayer().apply {
-            setFrame(CGRectMake(0.0, 0.0, pillWidth, 26.0))
-            cornerRadius = 13.0
-            colors = listOf((topColor as UIColor).CGColor, (bottomColor as UIColor).CGColor)
+        // High-contrast dark capsule backdrop rendered explicitly via UIView.backgroundColor
+        // so white callsign text stays crisp over bright daytime Light Mode map tiles
+        val pillView = UIView(frame = CGRectMake(pillX, 58.0, pillWidth, 26.0)).apply {
+            tag = 1002L
+            backgroundColor = capsuleBg as UIColor
+            layer.cornerRadius = 13.0
+            layer.borderWidth = 1.5
+            layer.borderColor = (rimColor as UIColor).CGColor
+            layer.shadowColor = UIColor.blackColor.CGColor
+            layer.shadowOpacity = 0.50f
+            layer.shadowRadius = 4.0
+            layer.masksToBounds = false
         }
-        pillView.layer.insertSublayer(bgLayer, atIndex = 0u)
-
-        val glossLayer = CAGradientLayer().apply {
-            setFrame(CGRectMake(3.0, 1.0, pillWidth - 6.0, 10.0))
-            cornerRadius = 5.0
-            colors = listOf(
-                UIColor.whiteColor.colorWithAlphaComponent(0.30).CGColor,
-                UIColor.clearColor.CGColor
-            )
-        }
-        pillView.layer.addSublayer(glossLayer)
 
         val iconView = UIImageView(frame = CGRectMake(9.0, 6.0, 14.0, 14.0)).apply {
             image = UIImage.systemImageNamed(symbolName as String)

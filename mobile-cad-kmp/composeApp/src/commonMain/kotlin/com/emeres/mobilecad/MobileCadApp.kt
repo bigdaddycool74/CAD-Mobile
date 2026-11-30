@@ -303,6 +303,7 @@ fun MobileCadApp() {
                         when (state.currentScreen) {
                             CadScreen.HOME, CadScreen.RESPONSES -> ResponsesListScreen(
                                 strings = strings,
+                                language = state.language,
                                 incidents = incidents,
                                 selectedFilter = state.selectedFilter,
                                 elapsedTickerSeconds = state.elapsedTickerSeconds,
@@ -333,6 +334,7 @@ fun MobileCadApp() {
 
                             CadScreen.MAP -> MapScreen(
                                 strings = strings,
+                                language = state.language,
                                 incidents = incidents,
                                 navigationPreference = state.navigationPreference,
                                 unitId = state.resourceId,
@@ -342,6 +344,7 @@ fun MobileCadApp() {
                                 unitHeadingDegrees = state.unitHeadingDegrees,
                                 voiceGuidanceMode = state.voiceGuidanceMode,
                                 voiceMuted = state.voiceMuted,
+                                showGpsTelemetry = state.showMapGpsTelemetry,
                                 accuracyMeters = state.liveAccuracyMeters ?: accuracy,
                                 altitudeMeters = altitude,
                                 elapsedTickerSeconds = state.elapsedTickerSeconds,
@@ -463,6 +466,7 @@ fun MobileCadApp() {
                                 vehicleAgency = state.vehicleAgency,
                                 locationSource = state.locationSource,
                                 simulatedAddress = state.simulatedAddress,
+                                showMapGpsTelemetry = state.showMapGpsTelemetry,
                                 voiceGuidanceMode = state.voiceGuidanceMode,
                                 serverConfig = state.serverConfig,
                                 onSelectTheme = viewModel::setThemePreference,
@@ -473,11 +477,13 @@ fun MobileCadApp() {
                                 onSelectLocationSource = viewModel::setLocationSource,
                                 onSimulatedAddressChange = viewModel::setSimulatedAddress,
                                 onApplySimulatedAddress = viewModel::applySimulatedAddress,
+                                onToggleMapGpsTelemetry = viewModel::setShowMapGpsTelemetry,
                                 onSelectVoiceGuidance = viewModel::setVoiceGuidanceMode,
                                 onOpenServerConfig = { viewModel.openServerSettings(true) }
                             )
 
                             CadScreen.SHIFT_LOG -> ShiftActivityLogScreen(
+                                language = state.language,
                                 unitId = state.resourceId,
                                 callsHandled = state.shiftCallsHandled,
                                 distanceKm = state.shiftDistanceKm,
@@ -498,10 +504,12 @@ fun MobileCadApp() {
                     ModalBottomSheet(
                         onDismissRequest = { showMoreSheet = false },
                         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                        containerColor = palette.surface
+                        containerColor = palette.surface,
+                        scrimColor = Color.Black.copy(alpha = if (effectiveNightMode) 0.45f else 0.28f)
                     ) {
                         MoreToolsSheetContent(
                             strings = strings,
+                            isFrench = state.language == com.emeres.mobilecad.i18n.AppLanguage.FR,
                             isOnline = isConnected && !state.simulateDeadZone,
                             syncedEventCount = state.syncedEventCount,
                             lastSyncedTime = state.lastSyncedTime,
@@ -547,7 +555,7 @@ fun MobileCadApp() {
                                     onClick = { viewModel.openLoginSettingsModal(false) },
                                     modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = palette.textPrimary)
+                                    Icon(Icons.Rounded.Close, contentDescription = strings.close, tint = palette.textPrimary)
                                 }
                             }
                             Box(modifier = Modifier.weight(1f)) {
@@ -560,6 +568,7 @@ fun MobileCadApp() {
                                     vehicleAgency = state.vehicleAgency,
                                     locationSource = state.locationSource,
                                     simulatedAddress = state.simulatedAddress,
+                                    showMapGpsTelemetry = state.showMapGpsTelemetry,
                                     voiceGuidanceMode = state.voiceGuidanceMode,
                                     serverConfig = state.serverConfig,
                                     onSelectTheme = viewModel::setThemePreference,
@@ -570,6 +579,7 @@ fun MobileCadApp() {
                                     onSelectLocationSource = viewModel::setLocationSource,
                                     onSimulatedAddressChange = viewModel::setSimulatedAddress,
                                     onApplySimulatedAddress = viewModel::applySimulatedAddress,
+                                    onToggleMapGpsTelemetry = viewModel::setShowMapGpsTelemetry,
                                     onSelectVoiceGuidance = viewModel::setVoiceGuidanceMode,
                                     onOpenServerConfig = { viewModel.openServerSettings(true) }
                                 )
@@ -687,7 +697,7 @@ fun MobileCadApp() {
                             .background(
                                 Brush.radialGradient(
                                     colors = listOf(
-                                        Color(0xFF0EA5E9).copy(alpha = 0.22f),
+                                        Color(0xFF2563EB).copy(alpha = 0.24f),
                                         Color(0xFF1D4ED8).copy(alpha = 0.08f),
                                         Color.Transparent
                                     )
@@ -727,6 +737,7 @@ private data class MoreMenuItem(
 @Composable
 private fun MoreToolsSheetContent(
     strings: CadStrings,
+    isFrench: Boolean,
     isOnline: Boolean,
     syncedEventCount: Int,
     lastSyncedTime: String,
@@ -742,15 +753,16 @@ private fun MoreToolsSheetContent(
     var showSyncPopover by remember { mutableStateOf(false) }
     val queuedEventCount = offlineQueue.size
 
+    // Unified brand-blue / monochrome icon set (semantic red reserved strictly for Log Out)
     val items = listOf(
-        MoreMenuItem(strings.createResponse, Icons.Rounded.AddAlert, palette.assignOrange) { onSelectScreen(CadScreen.SIA) },
-        MoreMenuItem(strings.queries, Icons.Rounded.Search, Color(0xFF7C3AED)) { onSelectScreen(CadScreen.QUERIES) },
+        MoreMenuItem(strings.createResponse, Icons.Rounded.AddAlert, palette.primaryAccent) { onSelectScreen(CadScreen.SIA) },
+        MoreMenuItem(strings.queries, Icons.Rounded.Search, palette.primaryAccent) { onSelectScreen(CadScreen.QUERIES) },
         MoreMenuItem(strings.myUnits, Icons.Rounded.Groups, palette.primaryAccent) { onSelectScreen(CadScreen.UNITS) },
-        MoreMenuItem(strings.proximity, Icons.Rounded.Radar, palette.statusAmber) { onSelectScreen(CadScreen.PROXIMITY) },
-        MoreMenuItem(strings.myDetails, Icons.Rounded.Badge, palette.secondaryAccent) { onSelectScreen(CadScreen.MY_DETAILS) },
+        MoreMenuItem(strings.proximity, Icons.Rounded.Radar, palette.primaryAccent) { onSelectScreen(CadScreen.PROXIMITY) },
+        MoreMenuItem(strings.myDetails, Icons.Rounded.Badge, palette.primaryAccent) { onSelectScreen(CadScreen.MY_DETAILS) },
         MoreMenuItem(strings.settings, Icons.Rounded.Settings, palette.textSecondary) { onSelectScreen(CadScreen.SETTINGS) },
         MoreMenuItem(strings.logOut, Icons.AutoMirrored.Rounded.ExitToApp, palette.sosRed) { onLogout() },
-        MoreMenuItem("Shift Log", Icons.Rounded.Schedule, Color(0xFF14B8A6)) { onSelectScreen(CadScreen.SHIFT_LOG) }
+        MoreMenuItem(strings.shiftLog, Icons.Rounded.Schedule, palette.primaryAccent) { onSelectScreen(CadScreen.SHIFT_LOG) }
     )
 
     Column(
@@ -1070,7 +1082,7 @@ private fun CadSyncPopoverDialog(
                     onClick = onForceSyncNow,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (offlineQueue.isNotEmpty()) Color(0xFFF59E0B) else Color(0xFF0EA5E9),
+                        containerColor = if (offlineQueue.isNotEmpty()) Color(0xFFF59E0B) else Color(0xFF2563EB),
                         contentColor = Color.White
                     ),
                     modifier = Modifier.fillMaxWidth().height(42.dp)

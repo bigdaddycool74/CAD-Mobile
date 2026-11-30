@@ -82,6 +82,7 @@ import com.emeres.mobilecad.platform.PlatformBrandLogo
 import com.emeres.mobilecad.platform.getAppVersionName
 import com.emeres.mobilecad.theme.LocalCadPalette
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(
     strings: CadStrings,
@@ -98,6 +99,7 @@ fun LoginScreen(
     onLogin: (username: String, password: String, role: String, resourceId: String, vehicleId: String) -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val isFrench = language == AppLanguage.FR
     var username by remember(cachedSession) { mutableStateOf(cachedSession?.username ?: "mobile1") }
     var password by remember(cachedSession) { mutableStateOf(cachedSession?.password ?: "18") }
     var role by remember(cachedSession) { mutableStateOf(cachedSession?.role ?: "Mobile CCS") }
@@ -119,7 +121,7 @@ fun LoginScreen(
     val inputBg = if (nightMode) Color(0xFF0B111E) else palette.surfaceElevated
     val inputBorder = if (nightMode) Color(0xFF1E293B) else palette.surfaceBorder
     val utilBg = if (nightMode) Color(0xFF131B2E).copy(alpha = 0.92f) else palette.surfaceElevated
-    val ctaCyan = Color(0xFF0EA5E9)
+    val ctaBrandBlue = palette.primaryAccent
 
     Box(
         modifier = Modifier
@@ -253,8 +255,8 @@ fun LoginScreen(
                             .background(
                                 Brush.radialGradient(
                                     colors = listOf(
-                                        Color(0xFF0EA5E9).copy(alpha = 0.24f),
-                                        Color(0xFF2563EB).copy(alpha = 0.08f),
+                                        Color(0xFF2563EB).copy(alpha = 0.24f),
+                                        Color(0xFF1D4ED8).copy(alpha = 0.08f),
                                         Color.Transparent
                                     )
                                 )
@@ -274,38 +276,38 @@ fun LoginScreen(
                 )
             }
             Text(
-                text = "Mobile CAD • Emergency Response Client",
-                color = if (nightMode) Color(0xFF94A3B8) else palette.textSecondary,
+                text = if (isFrench) "CAD Mobile • Client d'intervention d'urgence" else "Mobile CAD • Emergency Response Client",
+                color = palette.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
 
             Spacer(Modifier.height(16.dp))
 
-            // Borderless Dark-Glass Sign-In Card
+            // Borderless Sign-In Card
             Surface(
                 color = cardBg,
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, cardBorder),
+                shadowElevation = if (nightMode) 0.dp else 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
-                    // Single-row horizontal Quick Demo Profiles strip
+                    // Wrapping Quick Demo Profiles strip (prevents right-edge clipping on CHEF1)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Quick Demo Profiles",
-                            color = if (nightMode) Color(0xFF94A3B8) else palette.textSecondary,
+                            text = if (isFrench) "Profils de démonstration" else "Quick Demo Profiles",
+                            color = palette.textSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             DemoProfilePill(
                                 label = "AMB1 [mobile1]",
@@ -404,14 +406,14 @@ fun LoginScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Text(
-                                text = "Unit & Role Assignment",
-                                color = if (nightMode) Color(0xFF94A3B8) else palette.textSecondary,
+                                text = if (isFrench) "Affectation unité et rôle" else "Unit & Role Assignment",
+                                color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = if (assignmentExpanded) "▴" else "▾",
-                                color = if (nightMode) Color(0xFF94A3B8) else palette.textSecondary,
+                                color = palette.textSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -422,7 +424,7 @@ fun LoginScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CompactLoginField(
-                                    label = "${strings.vehicleId} (Optional)",
+                                    label = strings.vehicleId,
                                     value = vehicleId,
                                     onValueChange = { vehicleId = it },
                                     leadingIcon = null,
@@ -443,7 +445,7 @@ fun LoginScreen(
                         }
                     }
 
-                    // Smart Adaptive Primary Cyan CTA
+                    // Primary Strata Brand Blue CTA
                     Button(
                         onClick = {
                             if (canUseFaceId) {
@@ -457,18 +459,18 @@ fun LoginScreen(
                             .height(48.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ctaCyan,
-                            contentColor = Color(0xFF041322)
+                            containerColor = ctaBrandBlue,
+                            contentColor = Color.White
                         )
                     ) {
                         if (canUseFaceId) {
                             FaceIdVectorIcon(
-                                tint = Color(0xFF041322),
+                                tint = Color.White,
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Sign In with Face ID",
+                                text = if (isFrench) "Connexion avec Face ID" else "Sign In with Face ID",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -488,8 +490,8 @@ fun LoginScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Use Password / Switch Profile",
-                                color = if (nightMode) Color(0xFF94A3B8) else palette.textSecondary,
+                                text = if (isFrench) "Mot de passe / Changer de profil" else "Use Password / Switch Profile",
+                                color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier
@@ -506,8 +508,8 @@ fun LoginScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Server Configuration",
-                            color = if (nightMode) Color(0xFF94A3B8) else palette.primaryAccent,
+                            text = strings.serverSettings,
+                            color = palette.primaryAccent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             textDecoration = TextDecoration.Underline,
@@ -558,22 +560,22 @@ private fun DemoProfilePill(
     nightMode: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = LocalCadPalette.current
     val bg = when {
-        selected && nightMode -> Color(0xFF1E3A5F).copy(alpha = 0.85f)
-        selected -> Color(0xFF0EA5E9).copy(alpha = 0.16f)
+        selected && nightMode -> palette.primaryAccent.copy(alpha = 0.24f)
+        selected -> palette.primaryAccent.copy(alpha = 0.12f)
         nightMode -> Color(0xFF0E1627)
-        else -> Color(0xFFF1F5F9)
+        else -> palette.surfaceElevated
     }
     val border = when {
-        selected -> Color(0xFF38BDF8)
+        selected -> palette.primaryAccent
         nightMode -> Color(0xFF23324D)
-        else -> Color(0xFFCBD5E1)
+        else -> palette.surfaceBorder
     }
     val textColor = when {
         selected && nightMode -> Color.White
-        selected -> Color(0xFF0369A1)
-        nightMode -> Color(0xFF94A3B8)
-        else -> Color(0xFF475569)
+        selected -> palette.primaryAccent
+        else -> palette.textSecondary
     }
     Surface(
         color = bg,
@@ -657,7 +659,7 @@ private fun CompactLoginField(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        cursorBrush = SolidColor(Color(0xFF38BDF8)),
+                        cursorBrush = SolidColor(palette.primaryAccent),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

@@ -139,9 +139,9 @@ fun SiaCreateResponseScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var address by remember { mutableStateOf("8000 BD DÉCARIE MTL") }
-    var selectedType by remember { mutableStateOf("Traffic Stop / Interception") }
+    var selectedType by remember { mutableStateOf("Traffic Stop") }
     var priority by remember { mutableStateOf(2) }
-    val types = listOf("Traffic Stop / Interception", "Medical Assist", "Suspicious Activity", "Accident avec blessé")
+    val types = listOf("Traffic Stop", "Medical Assist", "Suspicious Activity", "Accident avec blessé")
 
     Column(
         modifier = Modifier
