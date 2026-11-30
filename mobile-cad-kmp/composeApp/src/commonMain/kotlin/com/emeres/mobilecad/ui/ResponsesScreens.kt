@@ -602,16 +602,23 @@ private fun SelfInitiateOnViewSheet(
                     }
                 }
                 if (isEditingAddress) {
-                    OutlinedTextField(
+                    AddressAutocompleteField(
                         value = resolvedAddress,
                         onValueChange = {
                             resolvedAddress = it
                             lockedLat = null
                             lockedLng = null
                         },
-                        placeholder = { Text(dict.get("SIA_ADDRESS_HINT"), fontSize = 13.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
+                        label = dict.get("SIA_ADDRESS_HINT"),
+                        onSuggestionSelected = { chosen ->
+                            resolvedAddress = chosen
+                            PlatformLocationService.geocodeAddress(chosen) { coords ->
+                                if (coords != null) {
+                                    lockedLat = coords.first
+                                    lockedLng = coords.second
+                                }
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
