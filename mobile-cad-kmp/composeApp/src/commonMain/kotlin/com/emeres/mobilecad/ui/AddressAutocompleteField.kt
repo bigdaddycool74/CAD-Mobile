@@ -59,19 +59,16 @@ fun AddressAutocompleteField(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var suggestions by remember { mutableStateOf<List<AddressSuggestion>>(emptyList()) }
-    var suppressNextQuery by remember { mutableStateOf(true) }
+    var userEdited by remember { mutableStateOf(false) }
 
-    LaunchedEffect(value) {
-        if (suppressNextQuery) {
-            suppressNextQuery = false
-            return@LaunchedEffect
-        }
+    LaunchedEffect(value, userEdited) {
+        if (!userEdited) return@LaunchedEffect
         val q = value.trim()
-        if (q.length < 3) {
+        if (q.length < 2) {
             suggestions = emptyList()
             return@LaunchedEffect
         }
-        delay(200L)
+        delay(250L)
         PlatformLocationService.searchAddressSuggestions(q) { results ->
             suggestions = results
         }
@@ -81,7 +78,7 @@ fun AddressAutocompleteField(
         OutlinedTextField(
             value = value,
             onValueChange = {
-                suppressNextQuery = false
+                userEdited = true
                 onValueChange(it)
             },
             label = { Text(label) },
@@ -89,7 +86,7 @@ fun AddressAutocompleteField(
             trailingIcon = {
                 if (value.isNotEmpty()) {
                     IconButton(onClick = {
-                        suppressNextQuery = true
+                        userEdited = false
                         suggestions = emptyList()
                         onValueChange("")
                     }) {
@@ -102,10 +99,18 @@ fun AddressAutocompleteField(
                     }
                 }
             },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(
+                onSearch = {
+                    val q = value.trim()
+                    if (q.length >= 2) {
+                        PlatformLocationService.searchAddressSuggestions(q) { results ->
+                            suggestions = results
+                        }
+                    }
+                    keyboardController?.hide()
+                },
                 onDone = {
-                    suggestions = emptyList()
                     focusManager.clearFocus()
                     keyboardController?.hide()
                 }
@@ -128,7 +133,7 @@ fun AddressAutocompleteField(
                                 .fillMaxWidth()
                                 .clickable {
                                     val chosen = item.fullAddress
-                                    suppressNextQuery = true
+                                    userEdited = false
                                     suggestions = emptyList()
                                     onValueChange(chosen)
                                     onSuggestionSelected(chosen)

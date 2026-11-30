@@ -30,10 +30,47 @@ actual object PlatformLocationService {
     private var liveCallback: ((DeviceLocationReading) -> Unit)? = null
     private var singleCallback: ((DeviceLocationReading?) -> Unit)? = null
     private var completer: MKLocalSearchCompleter? = null
+    private var activeQuery: String = ""
+    private var activeSearch: MKLocalSearch? = null
     private var suggestionsCallback: ((List<AddressSuggestion>) -> Unit)? = null
+
+    private fun runFuzzyMapSearch(query: String) {
+        activeSearch?.cancel()
+        val center = manager?.location?.coordinate ?: CLLocationCoordinate2DMake(45.5285, -73.5842)
+        val req = MKLocalSearchRequest().apply {
+            naturalLanguageQuery = query
+            region = MKCoordinateRegionMakeWithDistance(center, 50000.0, 50000.0)
+        }
+        val search = MKLocalSearch(request = req)
+        activeSearch = search
+        search.startWithCompletionHandler { response, _ ->
+            if (activeQuery != query) return@startWithCompletionHandler
+            val items = response?.mapItems?.mapNotNull { raw ->
+                val mapItem = raw as? MKMapItem ?: return@mapNotNull null
+                val pm = mapItem.placemark
+                val title = (mapItem.name ?: pm.name)?.trim().orEmpty()
+                val street = listOfNotNull(
+                    pm.subThoroughfare?.takeIf { it.isNotBlank() },
+                    pm.thoroughfare?.takeIf { it.isNotBlank() }
+                ).joinToString(" ")
+                val city = pm.locality?.takeIf { it.isNotBlank() }
+                val subtitle = listOfNotNull(
+                    street.takeIf { it.isNotBlank() && !title.equals(it, ignoreCase = true) },
+                    city
+                ).joinToString(", ")
+                if (title.isNotEmpty()) AddressSuggestion(title = title, subtitle = subtitle) else null
+            }?.take(6).orEmpty()
+            dispatch_async(dispatch_get_main_queue()) {
+                if (activeQuery == query) {
+                    suggestionsCallback?.invoke(items)
+                }
+            }
+        }
+    }
 
     private class CompleterDelegate : NSObject(), MKLocalSearchCompleterDelegateProtocol {
         override fun completerDidUpdateResults(completer: MKLocalSearchCompleter) {
+            val query = activeQuery
             val items = completer.results.mapNotNull { raw ->
                 val item = raw as? MKLocalSearchCompletion ?: return@mapNotNull null
                 val t = item.title.trim()
@@ -41,13 +78,24 @@ actual object PlatformLocationService {
                 if (t.isNotEmpty()) AddressSuggestion(title = t, subtitle = s) else null
             }.take(6)
             dispatch_async(dispatch_get_main_queue()) {
-                suggestionsCallback?.invoke(items)
+                if (items.isNotEmpty()) {
+                    suggestionsCallback?.invoke(items)
+                } else if (query.length >= 3) {
+                    runFuzzyMapSearch(query)
+                } else {
+                    suggestionsCallback?.invoke(emptyList())
+                }
             }
         }
 
         override fun completer(completer: MKLocalSearchCompleter, didFailWithError: NSError) {
+            val query = activeQuery
             dispatch_async(dispatch_get_main_queue()) {
-                suggestionsCallback?.invoke(emptyList())
+                if (query.length >= 3) {
+                    runFuzzyMapSearch(query)
+                } else {
+                    suggestionsCallback?.invoke(emptyList())
+                }
             }
         }
     }
@@ -183,9 +231,11 @@ actual object PlatformLocationService {
     actual fun searchAddressSuggestions(query: String, onResults: (List<AddressSuggestion>) -> Unit) {
         val trimmed = query.trim()
         if (trimmed.length < 2) {
+            activeQuery = ""
             onResults(emptyList())
             return
         }
+        activeQuery = trimmed
         suggestionsCallback = onResults
         dispatch_async(dispatch_get_main_queue()) {
             try {
@@ -198,7 +248,7 @@ actual object PlatformLocationService {
                 c.region = MKCoordinateRegionMakeWithDistance(center, 50000.0, 50000.0)
                 c.queryFragment = trimmed
             } catch (_: Throwable) {
-                onResults(emptyList())
+                runFuzzyMapSearch(trimmed)
             }
         }
     }
