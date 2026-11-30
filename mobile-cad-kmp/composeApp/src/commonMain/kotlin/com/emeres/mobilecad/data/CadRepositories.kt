@@ -608,7 +608,7 @@ class MockCadBusRepository : CadBusRepository {
         ),
         ResponseIncident(
             sequenceNumber = "260512-0009",
-            responseType = "Incendie bâtiment / Structure Fire",
+            responseType = "Incendie bâtiment",
             priority = 1,
             status = "Waiting Dispatch",
             address = "1058 BD DES LAURENTIDES PTV LAV",
@@ -642,7 +642,7 @@ class MockCadBusRepository : CadBusRepository {
         UnitResource("AMB1", ResourceStatus.DISPATCHED, "Urgences-santé", "MTL-NORD", "Centre Opérationnel Nord", listOf("mobile1", "Khan"), "260511-0002", 45.5120, -73.6150),
         UnitResource("AMB2", ResourceStatus.EN_ROUTE, "Urgences-santé", "MTL-NORD", "Centre Opérationnel Nord", listOf("Agent2", "Jack Browne"), "POL:2026:05:12:0001", 45.5410, -73.6310),
         UnitResource("AMB7", ResourceStatus.AVAILABLE, "Urgences-santé", "MTL-NORD", "Caserne 21", listOf("agent11", "jeanchef"), null, 45.4977, -73.6593),
-        UnitResource("CHEF1", ResourceStatus.ON_SCENE, "SIM / Fire", "MTL-NORD", "Caserne 21", listOf("jeanchef"), "260512-0009", 45.5838, -73.6881)
+        UnitResource("CHEF1", ResourceStatus.ON_SCENE, "SIM", "MTL-NORD", "Caserne 21", listOf("jeanchef"), "260512-0009", 45.5838, -73.6881)
     )
 
     private fun initialChats(): List<ChatThread> = listOf(

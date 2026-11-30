@@ -2,424 +2,169 @@ package com.emeres.mobilecad.i18n
 
 enum class AppLanguage { EN, FR }
 
-data class CadStrings(
-    val appName: String,
-    val loginTitle: String,
-    val username: String,
-    val password: String,
-    val role: String,
-    val resourceId: String,
-    val vehicleId: String,
-    val logIn: String,
-    val serverSettings: String,
-    val serverSettingsSubtitle: String,
-    val presets: String,
-    val rabbitHost: String,
-    val rabbitPort: String,
-    val rabbitExchange: String,
-    val publishRoutingKey: String,
-    val avlHost: String,
-    val avlPort: String,
-    val exportConfigJson: String,
-    val importConfigJson: String,
-    val applyAndClose: String,
-    val cancel: String,
-    val save: String,
-    val connected: String,
-    val reconnecting: String,
-    val navCalls: String,
-    val navMap: String,
-    val navChat: String,
-    val navMore: String,
-    val settings: String,
-    val home: String,
-    val responses: String,
-    val map: String,
-    val myUnits: String,
-    val chat: String,
-    val myDetails: String,
-    val proximity: String,
-    val sos: String,
-    val createResponse: String,
-    val queries: String,
-    val logOut: String,
-    val filterMyResponses: String,
-    val filterWaiting: String,
-    val filterAll: String,
-    val assign: String,
-    val activeTag: String,
-    val stackedTag: String,
-    val tabDetails: String,
-    val tabNotes: String,
-    val tabUnitsTasks: String,
-    val tabInvolved: String,
-    val tabFinalize: String,
-    val address: String,
-    val type: String,
-    val priority: String,
-    val status: String,
-    val alarmLevel: String,
-    val origin: String,
-    val dispatchGroup: String,
-    val agency: String,
-    val addNoteHint: String,
-    val send: String,
-    val attachPhoto: String,
-    val attachVoice: String,
-    val tasks: String,
-    val dispatchedResources: String,
-    val persons: String,
-    val vehicles: String,
-    val callers: String,
-    val finalizeCodes: String,
-    val finalizeAction: String,
-    val bestRoute: String,
-    val stopRoute: String,
-    val recalculate: String,
-    val polygonsToggle: String,
-    val triggerSosTest: String,
-    val sosAlertTitle: String,
-    val ignore: String,
-    val navigate: String,
-    val siaLocation: String,
-    val siaValidate: String,
-    val siaCreate: String,
-    val queryPerson: String,
-    val queryVehicle: String,
-    val queryProperty: String,
-    val runQuery: String,
-    val exportToNotes: String,
-    val chatUsers: String,
-    val chatGroups: String,
-    val chatConversations: String,
-    val typeMessage: String,
-    val testModeBanner: String,
-    // Extended strict single-language UI chrome
-    val holdIndicator: String,
-    val incidentPrefix: String,
-    val noActiveIncident: String,
-    val shiftLog: String,
-    val filterMyShort: String,
-    val selfInitiate: String,
-    val nextStatusLabel: String,
-    val unitsShort: String,
-    val priorHistory: String,
-    val callsWord: String,
-    val narrativeTimelineTitle: String,
-    val addFieldNoteHint: String,
-    val listeningHint: String,
-    val noAssignedTasks: String,
-    val noneRecorded: String,
-    val alarmPrefix: String,
-    val arrivedAtIncident: String,
-    val mapLayersTitle: String,
-    val layerFleetUnits: String,
-    val layerAllAgencies: String,
-    val layerPublicAeds: String,
-    val layerHospitalsTrauma: String,
-    val layerPolicePerimeters: String,
-    val layerSensitivePremises: String,
-    val layerFireHydrants: String,
-    val layerHazmatPreFire: String,
-    val layer3dBuildings: String,
-    val simulateDrive: String,
-    val pause: String,
-    val etaLabel: String,
-    val distanceLabel: String,
-    val openFullDetails: String,
-    val dismiss: String,
-    val replaceRoute: String,
-    val messageUnit: String,
-    val routeToUnit: String,
-    val navigateToHospital: String,
-    val close: String
-)
+/**
+ * Dictionary-backed accessor for canonical UI chrome strings.
+ * Every property resolves live through [CadDictionary] so agency Configurator
+ * overrides (`pref_agency_dictionary_json`) take effect immediately without rebuilding.
+ */
+class CadStrings(private val lang: AppLanguage) {
+    fun get(labelId: String, vararg args: Any): String =
+        CadDictionary.getForLanguage(lang, labelId, *args)
 
-val EnStrings = CadStrings(
-    appName = "Mobile CAD",
-    loginTitle = "Responder Sign In",
-    username = "Username",
-    password = "Password",
-    role = "Role",
-    resourceId = "Resource ID",
-    vehicleId = "Vehicle ID (Optional)",
-    logIn = "Log In",
-    serverSettings = "Server Configuration",
-    serverSettingsSubtitle = "RabbitMQ AMQP & AVL Telemetry",
-    presets = "Quick Presets",
-    rabbitHost = "RabbitMQ Host / IP",
-    rabbitPort = "RabbitMQ Port",
-    rabbitExchange = "Exchange",
-    publishRoutingKey = "Publish Routing Key",
-    avlHost = "AVL Server IP",
-    avlPort = "AVL Port (Airlink)",
-    exportConfigJson = "Export JSON",
-    importConfigJson = "Import JSON",
-    applyAndClose = "Save & Apply",
-    cancel = "Cancel",
-    save = "Save",
-    connected = "CAD LIVE",
-    reconnecting = "SYNCING",
-    navCalls = "Calls",
-    navMap = "Map",
-    navChat = "Chat",
-    navMore = "More",
-    settings = "Settings",
-    home = "Home",
-    responses = "Responses",
-    map = "Map",
-    myUnits = "My Units",
-    chat = "Chat",
-    myDetails = "My Details",
-    proximity = "Proximity",
-    sos = "SOS",
-    createResponse = "Self-Initiate",
-    queries = "Queries",
-    logOut = "Log out",
-    filterMyResponses = "My Responses",
-    filterWaiting = "Waiting",
-    filterAll = "All",
-    assign = "ASSIGN",
-    activeTag = "ACTIVE",
-    stackedTag = "STACKED",
-    tabDetails = "Details",
-    tabNotes = "Notes",
-    tabUnitsTasks = "Units / Tasks",
-    tabInvolved = "Involved",
-    tabFinalize = "Finalize",
-    address = "Address",
-    type = "Type",
-    priority = "Priority",
-    status = "Status",
-    alarmLevel = "Alarm Level",
-    origin = "Origin",
-    dispatchGroup = "Dispatch Group",
-    agency = "Agency",
-    addNoteHint = "Enter response note or observation...",
-    send = "Send",
-    attachPhoto = "Photo",
-    attachVoice = "Voice Note",
-    tasks = "Assigned Tasks",
-    dispatchedResources = "Dispatched Resources",
-    persons = "Persons / Patients",
-    vehicles = "Vehicles",
-    callers = "Callers",
-    finalizeCodes = "Finalization Codes",
-    finalizeAction = "Finalize & Clear Response",
-    bestRoute = "Best Route",
-    stopRoute = "Stop",
-    recalculate = "Recalculate",
-    polygonsToggle = "Dynamic Polygons",
-    triggerSosTest = "Test SOS",
-    sosAlertTitle = "SOS ALERT",
-    ignore = "Ignore",
-    navigate = "Navigate",
-    siaLocation = "Incident Location",
-    siaValidate = "Validate",
-    siaCreate = "Create Response",
-    queryPerson = "Person",
-    queryVehicle = "Vehicle",
-    queryProperty = "Property",
-    runQuery = "Execute SOAP Query",
-    exportToNotes = "Export to Active Notes",
-    chatUsers = "Logged-On Users",
-    chatGroups = "My Groups",
-    chatConversations = "Conversations",
-    typeMessage = "Message...",
-    testModeBanner = "SIMULATOR MODE • Mock CAD Bus",
-    holdIndicator = "Hold",
-    incidentPrefix = "INCIDENT",
-    noActiveIncident = "NO ACTIVE INCIDENT",
-    shiftLog = "Shift Log",
-    filterMyShort = "My",
-    selfInitiate = "Self-Initiate",
-    nextStatusLabel = "NEXT",
-    unitsShort = "Units",
-    priorHistory = "Prior History",
-    callsWord = "Calls",
-    narrativeTimelineTitle = "CAD NARRATIVE & TIMELINE",
-    addFieldNoteHint = "Add field note or dictate...",
-    listeningHint = "Listening...",
-    noAssignedTasks = "No assigned tasks.",
-    noneRecorded = "None recorded",
-    alarmPrefix = "Alarm",
-    arrivedAtIncident = "Arrived at Incident",
-    mapLayersTitle = "Map & Tactical Layers",
-    layerFleetUnits = "Live AVL Fleet Units",
-    layerAllAgencies = "↳ Show All Agencies",
-    layerPublicAeds = "Public Access AEDs",
-    layerHospitalsTrauma = "Hospitals & Trauma",
-    layerPolicePerimeters = "Police Perimeters",
-    layerSensitivePremises = "Sensitive Premises",
-    layerFireHydrants = "Fire Hydrants",
-    layerHazmatPreFire = "HazMat & Pre-Fire",
-    layer3dBuildings = "3D Buildings & Traffic",
-    simulateDrive = "Simulate Drive",
-    pause = "Pause",
-    etaLabel = "ETA",
-    distanceLabel = "Distance",
-    openFullDetails = "Open Full Incident Details",
-    dismiss = "Dismiss",
-    replaceRoute = "Replace Route",
-    messageUnit = "Message Unit",
-    routeToUnit = "Route to Unit",
-    navigateToHospital = "Navigate to Hospital",
-    close = "Close"
-)
-
-val FrStrings = CadStrings(
-    appName = "Mobile CAD",
-    loginTitle = "Connexion Intervenant",
-    username = "Nom d'utilisateur",
-    password = "Mot de passe",
-    role = "Rôle",
-    resourceId = "Ressource",
-    vehicleId = "Véhicule (Optionnel)",
-    logIn = "Se connecter",
-    serverSettings = "Configuration Serveur",
-    serverSettingsSubtitle = "RabbitMQ AMQP & Télémétrie AVL",
-    presets = "Préréglages",
-    rabbitHost = "IP / Hôte RabbitMQ",
-    rabbitPort = "Port RabbitMQ",
-    rabbitExchange = "Échange (Exchange)",
-    publishRoutingKey = "Clé de routage",
-    avlHost = "IP Serveur AVL",
-    avlPort = "Port AVL (Airlink)",
-    exportConfigJson = "Exporter JSON",
-    importConfigJson = "Importer JSON",
-    applyAndClose = "Enregistrer",
-    cancel = "Annuler",
-    save = "Enregistrer",
-    connected = "CAD EN LIGNE",
-    reconnecting = "SYNCHRO",
-    navCalls = "Appels",
-    navMap = "Carte",
-    navChat = "Clavardage",
-    navMore = "Plus",
-    settings = "Paramètres",
-    home = "Accueil",
-    responses = "Cartes d'appels",
-    map = "Carte",
-    myUnits = "Mes unités",
-    chat = "Clavardage",
-    myDetails = "Mes détails",
-    proximity = "Proximité",
-    sos = "SOS",
-    createResponse = "Auto-initier",
-    queries = "Consultations",
-    logOut = "Déconnexion",
-    filterMyResponses = "Mes réponses",
-    filterWaiting = "En attente",
-    filterAll = "Tout",
-    assign = "Affecter",
-    activeTag = "ACTIF",
-    stackedTag = "EN ATTENTE",
-    tabDetails = "Détails",
-    tabNotes = "Notes",
-    tabUnitsTasks = "Unités / Tâches",
-    tabInvolved = "Impliqués",
-    tabFinalize = "Finaliser",
-    address = "Adresse",
-    type = "Type",
-    priority = "Priorité",
-    status = "Statut",
-    alarmLevel = "Niveau d'alarme",
-    origin = "Origine",
-    dispatchGroup = "Groupe de répartition",
-    agency = "Agence",
-    addNoteHint = "Entrez une note ou observation...",
-    send = "Envoyer",
-    attachPhoto = "Photo",
-    attachVoice = "Note vocale",
-    tasks = "Tâches assignées",
-    dispatchedResources = "Ressources réparties",
-    persons = "Personnes / Patients",
-    vehicles = "Véhicules",
-    callers = "Appelants",
-    finalizeCodes = "Codes de finalisation",
-    finalizeAction = "Finaliser la carte",
-    bestRoute = "Meilleur itinéraire",
-    stopRoute = "Arrêter",
-    recalculate = "Recalculer",
-    polygonsToggle = "Polygones dynamiques",
-    triggerSosTest = "Test SOS",
-    sosAlertTitle = "ALERTE SOS",
-    ignore = "Ignorer",
-    navigate = "Naviguer",
-    siaLocation = "Emplacement de l'événement",
-    siaValidate = "Valider",
-    siaCreate = "Créer la carte",
-    queryPerson = "Personne",
-    queryVehicle = "Véhicule",
-    queryProperty = "Bien",
-    runQuery = "Exécuter requête SOAP",
-    exportToNotes = "Exporter vers notes",
-    chatUsers = "Utilisateurs connectés",
-    chatGroups = "Mes groupes",
-    chatConversations = "Conversations",
-    typeMessage = "Message...",
-    testModeBanner = "MODE SIMULATEUR • Bus CAD simulé",
-    holdIndicator = "Maintenir",
-    incidentPrefix = "INCIDENT",
-    noActiveIncident = "AUCUN INCIDENT ACTIF",
-    shiftLog = "Journal de quart",
-    filterMyShort = "Mes",
-    selfInitiate = "Auto-initier",
-    nextStatusLabel = "SUIVANT",
-    unitsShort = "Unités",
-    priorHistory = "Historique",
-    callsWord = "appels",
-    narrativeTimelineTitle = "CHRONOLOGIE & NOTES CAD",
-    addFieldNoteHint = "Ajouter une note ou dicter...",
-    listeningHint = "Écoute en cours...",
-    noAssignedTasks = "Aucune tâche assignée.",
-    noneRecorded = "Aucun élément enregistré",
-    alarmPrefix = "Alarme",
-    arrivedAtIncident = "Arrivé sur les lieux",
-    mapLayersTitle = "Carte et couches tactiques",
-    layerFleetUnits = "Unités AVL en direct",
-    layerAllAgencies = "↳ Toutes les agences",
-    layerPublicAeds = "DEA publics",
-    layerHospitalsTrauma = "Hôpitaux & Trauma",
-    layerPolicePerimeters = "Périmètres police",
-    layerSensitivePremises = "Lieux sensibles",
-    layerFireHydrants = "Bornes-fontaines",
-    layerHazmatPreFire = "Matières dang. & Pré-feu",
-    layer3dBuildings = "Bâtiments 3D & Trafic",
-    simulateDrive = "Simuler trajet",
-    pause = "Pause",
-    etaLabel = "HPA",
-    distanceLabel = "Distance",
-    openFullDetails = "Voir les détails complets",
-    dismiss = "Fermer",
-    replaceRoute = "Remplacer trajet",
-    messageUnit = "Message unité",
-    routeToUnit = "Itinéraire unité",
-    navigateToHospital = "Naviguer vers l'hôpital",
-    close = "Fermer"
-)
-
-fun stringsFor(lang: AppLanguage): CadStrings = when (lang) {
-    AppLanguage.EN -> EnStrings
-    AppLanguage.FR -> FrStrings
+    val appName: String get() = get("APP_NAME")
+    val loginTitle: String get() = get("LOGIN_TITLE")
+    val username: String get() = get("LBL_USERNAME")
+    val password: String get() = get("LBL_PASSWORD")
+    val role: String get() = get("LBL_ROLE")
+    val resourceId: String get() = get("LBL_RESOURCE_ID")
+    val vehicleId: String get() = get("LBL_VEHICLE_ID_OPT")
+    val logIn: String get() = get("BTN_LOG_IN")
+    val serverSettings: String get() = get("SERVER_SETTINGS")
+    val serverSettingsSubtitle: String get() = get("SERVER_SETTINGS_SUBTITLE")
+    val presets: String get() = get("SERVER_PRESETS")
+    val rabbitHost: String get() = get("SERVER_RABBIT_HOST")
+    val rabbitPort: String get() = get("SERVER_RABBIT_PORT")
+    val rabbitExchange: String get() = get("SERVER_RABBIT_EXCHANGE")
+    val publishRoutingKey: String get() = get("SERVER_PUBLISH_ROUTING_KEY")
+    val avlHost: String get() = get("SERVER_AVL_HOST")
+    val avlPort: String get() = get("SERVER_AVL_PORT")
+    val exportConfigJson: String get() = get("BTN_EXPORT_CONFIG_JSON")
+    val importConfigJson: String get() = get("BTN_IMPORT_CONFIG_JSON")
+    val applyAndClose: String get() = get("BTN_APPLY_AND_CLOSE")
+    val cancel: String get() = get("BTN_CANCEL")
+    val save: String get() = get("BTN_SAVE")
+    val connected: String get() = get("STATUS_CONNECTED")
+    val reconnecting: String get() = get("STATUS_RECONNECTING")
+    val navCalls: String get() = get("NAV_CALLS")
+    val navMap: String get() = get("NAV_MAP")
+    val navChat: String get() = get("NAV_CHAT")
+    val navMore: String get() = get("NAV_MORE")
+    val settings: String get() = get("NAV_SETTINGS")
+    val home: String get() = get("NAV_HOME")
+    val responses: String get() = get("NAV_RESPONSES")
+    val map: String get() = get("NAV_MAP")
+    val myUnits: String get() = get("NAV_MY_UNITS")
+    val chat: String get() = get("NAV_CHAT")
+    val myDetails: String get() = get("NAV_MY_DETAILS")
+    val proximity: String get() = get("NAV_PROXIMITY")
+    val sos: String get() = get("NAV_SOS")
+    val createResponse: String get() = get("NAV_CREATE_RESPONSE")
+    val queries: String get() = get("NAV_QUERIES")
+    val logOut: String get() = get("NAV_LOG_OUT")
+    val filterMyResponses: String get() = get("FILTER_MY_RESPONSES")
+    val filterWaiting: String get() = get("FILTER_WAITING")
+    val filterAll: String get() = get("FILTER_ALL")
+    val assign: String get() = get("BTN_ASSIGN")
+    val activeTag: String get() = get("TAG_ACTIVE")
+    val stackedTag: String get() = get("TAG_STACKED")
+    val tabDetails: String get() = get("TAB_DETAILS")
+    val tabNotes: String get() = get("TAB_NOTES")
+    val tabUnitsTasks: String get() = get("TAB_UNITS_TASKS")
+    val tabInvolved: String get() = get("TAB_INVOLVED")
+    val tabFinalize: String get() = get("TAB_FINALIZE")
+    val address: String get() = get("LBL_ADDRESS")
+    val type: String get() = get("LBL_TYPE")
+    val priority: String get() = get("LBL_PRIORITY")
+    val status: String get() = get("LBL_STATUS")
+    val alarmLevel: String get() = get("LBL_ALARM_LEVEL")
+    val origin: String get() = get("LBL_ORIGIN")
+    val dispatchGroup: String get() = get("LBL_DISPATCH_GROUP")
+    val agency: String get() = get("LBL_AGENCY")
+    val addNoteHint: String get() = get("HINT_ADD_NOTE")
+    val send: String get() = get("BTN_SEND")
+    val attachPhoto: String get() = get("BTN_ATTACH_PHOTO")
+    val attachVoice: String get() = get("BTN_ATTACH_VOICE")
+    val tasks: String get() = get("LBL_TASKS")
+    val dispatchedResources: String get() = get("LBL_DISPATCHED_RESOURCES")
+    val persons: String get() = get("LBL_PERSONS")
+    val vehicles: String get() = get("LBL_VEHICLES")
+    val callers: String get() = get("LBL_CALLERS")
+    val finalizeCodes: String get() = get("LBL_FINALIZE_CODES")
+    val finalizeAction: String get() = get("BTN_FINALIZE_ACTION")
+    val bestRoute: String get() = get("BTN_BEST_ROUTE")
+    val stopRoute: String get() = get("BTN_STOP_ROUTE")
+    val recalculate: String get() = get("BTN_RECALCULATE")
+    val polygonsToggle: String get() = get("LBL_POLYGONS_TOGGLE")
+    val triggerSosTest: String get() = get("BTN_TRIGGER_SOS_TEST")
+    val sosAlertTitle: String get() = get("SOS_ALERT_TITLE")
+    val ignore: String get() = get("BTN_IGNORE")
+    val navigate: String get() = get("BTN_NAVIGATE")
+    val siaLocation: String get() = get("SIA_LOCATION")
+    val siaValidate: String get() = get("SIA_VALIDATE")
+    val siaCreate: String get() = get("SIA_CREATE")
+    val queryPerson: String get() = get("QRY_PERSON")
+    val queryVehicle: String get() = get("QRY_VEHICLE")
+    val queryProperty: String get() = get("QRY_PROPERTY")
+    val runQuery: String get() = get("QRY_RUN")
+    val exportToNotes: String get() = get("QRY_EXPORT_NOTES")
+    val chatUsers: String get() = get("CHAT_USERS")
+    val chatGroups: String get() = get("CHAT_GROUPS")
+    val chatConversations: String get() = get("CHAT_CONVERSATIONS")
+    val typeMessage: String get() = get("CHAT_TYPE_MESSAGE")
+    val testModeBanner: String get() = get("BANNER_TEST_MODE")
+    val holdIndicator: String get() = get("LBL_HOLD_INDICATOR")
+    val incidentPrefix: String get() = get("LBL_INCIDENT_PREFIX")
+    val noActiveIncident: String get() = get("LBL_NO_ACTIVE_INCIDENT")
+    val shiftLog: String get() = get("NAV_SHIFT_LOG")
+    val filterMyShort: String get() = get("FILTER_MY_SHORT")
+    val selfInitiate: String get() = get("LBL_SELF_INITIATE")
+    val nextStatusLabel: String get() = get("LBL_NEXT_STATUS")
+    val unitsShort: String get() = get("LBL_UNITS_SHORT")
+    val priorHistory: String get() = get("LBL_PRIOR_HISTORY")
+    val callsWord: String get() = get("LBL_CALLS_WORD")
+    val narrativeTimelineTitle: String get() = get("LBL_NARRATIVE_TIMELINE")
+    val addFieldNoteHint: String get() = get("HINT_ADD_FIELD_NOTE")
+    val listeningHint: String get() = get("HINT_LISTENING")
+    val noAssignedTasks: String get() = get("LBL_NO_ASSIGNED_TASKS")
+    val noneRecorded: String get() = get("LBL_NONE_RECORDED")
+    val alarmPrefix: String get() = get("LBL_ALARM_PREFIX")
+    val arrivedAtIncident: String get() = get("LBL_ARRIVED_AT_INCIDENT")
+    val mapLayersTitle: String get() = get("MAP_LAYERS_TITLE")
+    val layerFleetUnits: String get() = get("MAP_LAYER_FLEET_UNITS")
+    val layerAllAgencies: String get() = get("MAP_LAYER_ALL_AGENCIES")
+    val layerPublicAeds: String get() = get("MAP_LAYER_PUBLIC_AEDS")
+    val layerHospitalsTrauma: String get() = get("MAP_LAYER_HOSPITALS")
+    val layerPolicePerimeters: String get() = get("MAP_LAYER_POLICE_PERIMETERS")
+    val layerSensitivePremises: String get() = get("MAP_LAYER_SENSITIVE_PREMISES")
+    val layerFireHydrants: String get() = get("MAP_LAYER_FIRE_HYDRANTS")
+    val layerHazmatPreFire: String get() = get("MAP_LAYER_HAZMAT_PREFIRE")
+    val layer3dBuildings: String get() = get("MAP_LAYER_3D_BUILDINGS")
+    val simulateDrive: String get() = get("BTN_SIMULATE_DRIVE")
+    val pause: String get() = get("BTN_PAUSE")
+    val etaLabel: String get() = get("LBL_ETA")
+    val distanceLabel: String get() = get("LBL_DISTANCE")
+    val openFullDetails: String get() = get("BTN_OPEN_FULL_DETAILS")
+    val dismiss: String get() = get("BTN_DISMISS")
+    val replaceRoute: String get() = get("BTN_REPLACE_ROUTE")
+    val messageUnit: String get() = get("BTN_MESSAGE_UNIT")
+    val routeToUnit: String get() = get("BTN_ROUTE_TO_UNIT")
+    val navigateToHospital: String get() = get("BTN_NAVIGATE_HOSPITAL")
+    val close: String get() = get("BTN_CLOSE")
 }
 
+fun stringsFor(lang: AppLanguage): CadStrings = CadStrings(lang)
+
 /**
- * Renders incident operational status strictly in the active app language,
- * stripping any legacy slash-separated bilingual values.
+ * Renders incident operational status via [CadDictionary] in the active language,
+ * allowing agency overrides (e.g., `STATUS_DISPATCHED`) and stripping legacy bilingual values.
  */
 fun localizeIncidentStatus(rawStatus: String, isFrench: Boolean): String {
+    val lang = if (isFrench) AppLanguage.FR else AppLanguage.EN
     val normalized = rawStatus.trim()
     val lower = normalized.lowercase()
     return when {
-        "dispatched" in lower || "réparti" in lower -> if (isFrench) "Réparti" else "Dispatched"
-        "en route" in lower -> if (isFrench) "En route" else "En Route"
-        "on scene" in lower || "sur les lieux" in lower -> if (isFrench) "Sur les lieux" else "On Scene"
-        "stacked" in lower || "en attente" in lower -> if (isFrench) "En attente" else "Stacked"
-        "waiting" in lower -> if (isFrench) "En attente de répartition" else "Waiting Dispatch"
-        "transporting" in lower -> if (isFrench) "Transport" else "Transporting"
-        "at hospital" in lower || "hôpital" in lower -> if (isFrench) "À l'hôpital" else "At Hospital"
-        lower.startsWith("cleared") -> if (isFrench) normalized.replaceFirst("Cleared", "Finalisé", ignoreCase = true) else normalized
+        "dispatched" in lower || "réparti" in lower -> CadDictionary.getForLanguage(lang, "STATUS_DISPATCHED")
+        "en route" in lower -> CadDictionary.getForLanguage(lang, "STATUS_EN_ROUTE")
+        "on scene" in lower || "sur les lieux" in lower -> CadDictionary.getForLanguage(lang, "STATUS_ON_SCENE")
+        "stacked" in lower || "en attente" in lower -> CadDictionary.getForLanguage(lang, "STATUS_STACKED")
+        "waiting" in lower -> CadDictionary.getForLanguage(lang, "STATUS_WAITING")
+        "transporting" in lower -> CadDictionary.getForLanguage(lang, "STATUS_TRANSPORTING")
+        "at hospital" in lower || "hôpital" in lower -> CadDictionary.getForLanguage(lang, "STATUS_AT_HOSPITAL")
+        lower.startsWith("cleared") -> normalized.replaceFirst(
+            "Cleared",
+            CadDictionary.getForLanguage(lang, "STATUS_CLEARED"),
+            ignoreCase = true
+        )
         else -> normalized
     }
 }

@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.i18n.LocalCadDictionary
 import com.emeres.mobilecad.model.ChatThread
 import com.emeres.mobilecad.model.MsiQueryResult
 import com.emeres.mobilecad.model.ResponseIncident
@@ -77,6 +78,8 @@ import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.UnitResource
 import com.emeres.mobilecad.platform.PlatformLocationService
 import com.emeres.mobilecad.theme.LocalCadPalette
+import com.emeres.mobilecad.theme.formatDisplayAddress
+import kotlin.math.roundToLong
 
 @Composable
 fun UnitsScreen(
@@ -221,11 +224,17 @@ fun QueriesMsiScreen(
             }
         }
 
+        val dict = LocalCadDictionary.current
+        val queryFieldLabel = when (category) {
+            "Vehicle" -> dict.get("QRY_LABEL_VEHICLE")
+            "Property" -> dict.get("QRY_LABEL_PROPERTY")
+            else -> dict.get("QRY_LABEL_PERSON")
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                label = { Text("$category Query") },
+                label = { Text(queryFieldLabel) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -260,6 +269,15 @@ fun QueriesMsiScreen(
     }
 }
 
+private fun formatCoord5(value: Double): String {
+    val scaled = (value * 100000.0).roundToLong()
+    val sign = if (scaled < 0L) "-" else ""
+    val absScaled = kotlin.math.abs(scaled)
+    val whole = absScaled / 100000L
+    val frac = (absScaled % 100000L).toString().padStart(5, '0')
+    return "$sign$whole.$frac"
+}
+
 @Composable
 fun MyDetailsAndProximityScreen(
     title: String,
@@ -274,6 +292,7 @@ fun MyDetailsAndProximityScreen(
     onSelfAssign: (String) -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val dict = LocalCadDictionary.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -290,11 +309,21 @@ fun MyDetailsAndProximityScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Unit ID: $resourceId", color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                    Text("Primary Agent: $username ($role)", color = palette.textPrimary)
-                    Text("Vehicle: ${vehicleId.ifBlank { "Unassigned" }}", color = palette.textSecondary)
-                    Text("Dispatch Group: MTL-NORD • Station: Centre Opérationnel Nord", color = palette.textSecondary)
-                    Text("Current AVL Position: $lat, $lng", color = palette.primaryAccent, fontWeight = FontWeight.Medium)
+                    Text("${dict.get("LBL_UNIT_ID")}: $resourceId", color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                    Text("${dict.get("LBL_PRIMARY_AGENT")}: $username ($role)", color = palette.textPrimary)
+                    Text(
+                        "${dict.get("LBL_VEHICLE")}: ${vehicleId.ifBlank { dict.get("LBL_UNASSIGNED") }}",
+                        color = palette.textSecondary
+                    )
+                    Text(
+                        "${dict.get("LBL_DISPATCH_GROUP")}: MTL-NORD • ${dict.get("LBL_STATION")}: Centre Opérationnel Nord",
+                        color = palette.textSecondary
+                    )
+                    Text(
+                        "${dict.get("LBL_CURRENT_AVL_POSITION")}: ${formatCoord5(lat)}, ${formatCoord5(lng)}",
+                        color = palette.primaryAccent,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         } else {
@@ -302,22 +331,50 @@ fun MyDetailsAndProximityScreen(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = palette.surface),
                     border = BorderStroke(1.dp, palette.surfaceBorder),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${inc.sequenceNumber} • ${inc.responseType}", color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                            Text(inc.address, color = palette.textSecondary, fontSize = 13.sp)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            // Address-First Hierarchy
+                            Text(
+                                text = formatDisplayAddress(inc.address),
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${inc.responseType} • #${inc.sequenceNumber}",
+                                color = palette.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Button(
                             onClick = { onSelfAssign(inc.sequenceNumber) },
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.assignOrange)
+                            shape = RoundedCornerShape(20.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.primaryAccent,
+                                contentColor = Color.White
+                            )
                         ) {
-                            Text("Self-Dispatch")
+                            Text(
+                                text = dict.get("BTN_SELF_DISPATCH"),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }

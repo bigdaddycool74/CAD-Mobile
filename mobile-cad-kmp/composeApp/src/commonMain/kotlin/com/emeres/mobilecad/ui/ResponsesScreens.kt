@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.i18n.LocalCadDictionary
 import com.emeres.mobilecad.i18n.localizeIncidentStatus
 import com.emeres.mobilecad.model.PremiseCaution
 import com.emeres.mobilecad.model.PremiseCautionSeverity
@@ -375,7 +376,8 @@ fun ResponsesListScreen(
                             Spacer(Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (!inc.isActive) {
                                     // Restrained secondary/outlined Assign control so stacked P2 cards never out-shout active P1
@@ -386,12 +388,14 @@ fun ResponsesListScreen(
                                             contentColor = palette.textPrimary
                                         ),
                                         border = BorderStroke(1.dp, palette.surfaceBorder),
-                                        shape = RoundedCornerShape(9.dp),
-                                        modifier = Modifier.weight(1f).height(40.dp)
+                                        shape = RoundedCornerShape(20.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(36.dp)
                                     ) {
                                         Text(strings.assign, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                     }
                                 }
+                                // Compact right-aligned Best Route pill
                                 OutlinedButton(
                                     onClick = { onNavigateMap(inc) },
                                     colors = ButtonDefaults.outlinedButtonColors(
@@ -399,8 +403,9 @@ fun ResponsesListScreen(
                                         contentColor = palette.primaryAccent
                                     ),
                                     border = BorderStroke(1.dp, if (inc.isActive) palette.primaryAccent else palette.surfaceBorder),
-                                    shape = RoundedCornerShape(9.dp),
-                                    modifier = Modifier.weight(1f).height(40.dp)
+                                    shape = RoundedCornerShape(20.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(36.dp)
                                 ) {
                                     Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(5.dp))
@@ -465,18 +470,20 @@ private fun SelfInitiateOnViewSheet(
     onCreate: (address: String, callType: String, observation: String, lat: Double?, lng: Double?) -> Unit
 ) {
     val palette = LocalCadPalette.current
-    var resolvedAddress by remember { mutableStateOf("Locating civic address...") }
+    val dict = LocalCadDictionary.current
+    val locatingText = dict.get("SIA_LOCATING_ADDRESS")
+    var resolvedAddress by remember { mutableStateOf(locatingText) }
     var isEditingAddress by remember { mutableStateOf(false) }
     var accuracyMeters by remember { mutableFloatStateOf(4f) }
     var lockedLat by remember { mutableStateOf<Double?>(fallbackLat) }
     var lockedLng by remember { mutableStateOf<Double?>(fallbackLng) }
     var gpsLocked by remember { mutableStateOf(false) }
-    var selectedType by remember { mutableStateOf("Traffic Stop") }
+    var selectedTypeKey by remember { mutableStateOf("SIA_TYPE_TRAFFIC_STOP") }
     var observation by remember { mutableStateOf("") }
 
     fun refreshGpsAddress() {
         gpsLocked = false
-        resolvedAddress = "Locating civic address..."
+        resolvedAddress = locatingText
         PlatformLocationService.requestSingleDeviceLocation { reading ->
             val lat = reading?.lat ?: fallbackLat
             val lng = reading?.lng ?: fallbackLng
@@ -508,7 +515,7 @@ private fun SelfInitiateOnViewSheet(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Self-Initiate Call (On-View)",
+                text = dict.get("SIA_SHEET_TITLE"),
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
@@ -522,7 +529,7 @@ private fun SelfInitiateOnViewSheet(
                     .clickable(onClick = onDismiss)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Close, contentDescription = dict.get("BTN_CLOSE"), tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -568,7 +575,11 @@ private fun SelfInitiateOnViewSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (gpsLocked) "GPS Locked • ±${accuracyMeters.toInt()}m • Tap to edit" else "Acquiring GPS civic address...",
+                            text = if (gpsLocked) {
+                                dict.get("SIA_GPS_LOCKED", accuracyMeters.toInt())
+                            } else {
+                                dict.get("SIA_GPS_ACQUIRING")
+                            },
                             color = Color(0xFF86EFAC),
                             fontSize = 11.sp
                         )
@@ -582,7 +593,7 @@ private fun SelfInitiateOnViewSheet(
                             .clickable { refreshGpsAddress() }
                     ) {
                         Text(
-                            text = "Refresh GPS",
+                            text = dict.get("SIA_REFRESH_GPS"),
                             color = Color(0xFF60A5FA),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -598,7 +609,7 @@ private fun SelfInitiateOnViewSheet(
                             lockedLat = null
                             lockedLng = null
                         },
-                        placeholder = { Text("Enter civic address...", fontSize = 13.sp) },
+                        placeholder = { Text(dict.get("SIA_ADDRESS_HINT"), fontSize = 13.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -610,7 +621,7 @@ private fun SelfInitiateOnViewSheet(
         // CALL TYPE 2x2 Grid
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "CALL TYPE",
+                text = dict.get("SIA_SECTION_CALL_TYPE"),
                 color = Color(0xFF94A3B8),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -618,38 +629,38 @@ private fun SelfInitiateOnViewSheet(
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OnViewCallTypeTile(
-                    label = "Traffic Stop",
+                    label = dict.get("SIA_TYPE_TRAFFIC_STOP"),
                     icon = Icons.Rounded.Shield,
                     iconTint = Color(0xFF93C5FD),
-                    selected = selectedType == "Traffic Stop",
+                    selected = selectedTypeKey == "SIA_TYPE_TRAFFIC_STOP",
                     modifier = Modifier.weight(1f),
-                    onClick = { selectedType = "Traffic Stop" }
+                    onClick = { selectedTypeKey = "SIA_TYPE_TRAFFIC_STOP" }
                 )
                 OnViewCallTypeTile(
-                    label = "Medical Assist",
+                    label = dict.get("SIA_TYPE_MEDICAL_ASSIST"),
                     icon = Icons.Rounded.Favorite,
                     iconTint = Color(0xFFEF4444),
-                    selected = selectedType == "Medical Assist",
+                    selected = selectedTypeKey == "SIA_TYPE_MEDICAL_ASSIST",
                     modifier = Modifier.weight(1f),
-                    onClick = { selectedType = "Medical Assist" }
+                    onClick = { selectedTypeKey = "SIA_TYPE_MEDICAL_ASSIST" }
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OnViewCallTypeTile(
-                    label = "Suspicious Vehicle",
+                    label = dict.get("SIA_TYPE_SUSPICIOUS_VEHICLE"),
                     icon = Icons.Rounded.DirectionsCar,
                     iconTint = Color(0xFFCBD5E1),
-                    selected = selectedType == "Suspicious Vehicle",
+                    selected = selectedTypeKey == "SIA_TYPE_SUSPICIOUS_VEHICLE",
                     modifier = Modifier.weight(1f),
-                    onClick = { selectedType = "Suspicious Vehicle" }
+                    onClick = { selectedTypeKey = "SIA_TYPE_SUSPICIOUS_VEHICLE" }
                 )
                 OnViewCallTypeTile(
-                    label = "Road Hazard",
+                    label = dict.get("SIA_TYPE_ROAD_HAZARD"),
                     icon = Icons.Rounded.Warning,
                     iconTint = Color(0xFFF59E0B),
-                    selected = selectedType == "Road Hazard",
+                    selected = selectedTypeKey == "SIA_TYPE_ROAD_HAZARD",
                     modifier = Modifier.weight(1f),
-                    onClick = { selectedType = "Road Hazard" }
+                    onClick = { selectedTypeKey = "SIA_TYPE_ROAD_HAZARD" }
                 )
             }
         }
@@ -657,7 +668,7 @@ private fun SelfInitiateOnViewSheet(
         // INITIAL OBSERVATION
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = "INITIAL OBSERVATION",
+                text = dict.get("SIA_SECTION_OBSERVATION"),
                 color = Color(0xFF94A3B8),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -666,7 +677,7 @@ private fun SelfInitiateOnViewSheet(
             OutlinedTextField(
                 value = observation,
                 onValueChange = { observation = it },
-                placeholder = { Text("Plate / Initial Observation...", fontSize = 13.sp) },
+                placeholder = { Text(dict.get("SIA_OBSERVATION_HINT"), fontSize = 13.sp) },
                 minLines = 2,
                 maxLines = 4,
                 shape = RoundedCornerShape(12.dp),
@@ -677,12 +688,12 @@ private fun SelfInitiateOnViewSheet(
         // Primary CTA Button
         Button(
             onClick = {
-                val finalAddr = if (resolvedAddress.startsWith("Locating")) {
+                val finalAddr = if (!gpsLocked && resolvedAddress == locatingText) {
                     "1420 Boul. de la Concorde E, Laval, QC"
                 } else {
                     resolvedAddress
                 }
-                onCreate(finalAddr, selectedType, observation, lockedLat, lockedLng)
+                onCreate(finalAddr, dict.get(selectedTypeKey), observation, lockedLat, lockedLng)
             },
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
             shape = RoundedCornerShape(12.dp),
@@ -698,7 +709,7 @@ private fun SelfInitiateOnViewSheet(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Create Call & Set ON SCENE",
+                text = dict.get("SIA_BTN_CREATE_ON_SCENE"),
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp
@@ -835,17 +846,23 @@ fun ResponseDetailsScreen(
                             }
                             Spacer(Modifier.width(4.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                // Address-First Hero Line
+                                // Address-First Hero Line with Priority Badge
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CadPriorityBadge(priority = incident.priority)
+                                    Text(
+                                        text = formatDisplayAddress(incident.address),
+                                        color = palette.textPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Text(
-                                    text = formatDisplayAddress(incident.address),
-                                    color = palette.textPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${incident.responseType} • #${incident.sequenceNumber}",
+                                    text = incident.responseType,
                                     color = palette.textSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
@@ -1008,44 +1025,20 @@ private fun DetailsTab(
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-        // Prominent Address-First Incident Card with Unified Priority Badge
-        Surface(
-            color = palette.surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, palette.surfaceBorder),
-            shadowElevation = if (palette.isNightMode) 0.dp else 1.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CadPriorityBadge(priority = incident.priority)
-                    Text(
-                        text = formatDisplayAddress(incident.address),
-                        color = palette.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    text = incident.responseType,
-                    color = palette.textPrimary.copy(alpha = 0.90f),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
-                )
-                Text(
-                    text = "${incident.crossStreet}  •  ${strings.unitsShort}: ${incident.dispatchedResources.joinToString(", ")}",
-                    color = palette.textSecondary,
-                    fontSize = 12.sp
-                )
-            }
+        // Compact Cross-Street & Dispatched Units Metadata Strip (duplicate address card removed)
+        if (incident.crossStreet.isNotBlank() || incident.dispatchedResources.isNotEmpty()) {
+            Text(
+                text = listOfNotNull(
+                    incident.crossStreet.takeIf { it.isNotBlank() },
+                    incident.dispatchedResources.takeIf { it.isNotEmpty() }?.let {
+                        "${strings.unitsShort}: ${it.joinToString(", ")}"
+                    }
+                ).joinToString("  •  "),
+                color = palette.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
         }
 
         // Premise Caution & Hazard Badges with Distinct Domain Iconography
@@ -1554,11 +1547,43 @@ private fun InvolvedTab(strings: CadStrings, incident: ResponseIncident) {
         if (incident.persons.isEmpty()) {
             Text(strings.noneRecorded, color = palette.textSecondary, fontSize = 13.sp)
         } else {
+            val dict = LocalCadDictionary.current
             incident.persons.forEach { p ->
-                DetailFieldCard(
-                    "${p.fullName} (${p.involvement}, ${p.age}y)",
-                    "Medicare: ${p.medicareNumber ?: "N/A"} • Dest: ${p.destinationHospital ?: "TBD"}"
-                )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = p.fullName,
+                                color = palette.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${p.involvement} • ${p.age}y",
+                                color = palette.primaryAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "${dict.get("LBL_MEDICARE")}: ${p.medicareNumber ?: "N/A"} • ${dict.get("LBL_DEST")}: ${p.destinationHospital ?: "TBD"}",
+                            color = palette.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
             }
         }
 

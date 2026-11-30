@@ -155,6 +155,9 @@ actual fun PlatformMapView(
             setFrame(CGRectMake(0.0, 0.0, 120.0, 102.0))
             setCenterOffset(CGPointMake(0.0, 12.0))
             backgroundColor = UIColor.clearColor
+            displayPriority = MKFeatureDisplayPriorityRequired
+            zPriority = MKAnnotationViewZPriorityMax
+            layer.zPosition = 1000.0
         }
 
         val agency = currentUnitAgency

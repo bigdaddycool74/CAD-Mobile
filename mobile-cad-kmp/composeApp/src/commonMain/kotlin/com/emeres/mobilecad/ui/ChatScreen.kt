@@ -116,7 +116,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.i18n.LocalCadDictionary
 import com.emeres.mobilecad.model.ChatMessage
 import com.emeres.mobilecad.model.ChatThread
 import com.emeres.mobilecad.model.DeliveryReceiptStatus
@@ -348,6 +350,7 @@ private fun ChatConversationListView(
     onShowToast: (String) -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val dict = LocalCadDictionary.current
     val clipboardManager = LocalClipboardManager.current
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(ChatFilter.ALL) }
@@ -415,7 +418,7 @@ private fun ChatConversationListView(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (search.isEmpty()) {
                             Text(
-                                text = "Search responders or groups...",
+                                text = dict.get("CHAT_SEARCH_PLACEHOLDER"),
                                 color = palette.textSecondary,
                                 fontSize = 14.sp,
                                 maxLines = 1,
@@ -480,22 +483,23 @@ private fun ChatConversationListView(
             }
         }
 
-        // Single-Row 4-Chip Filter Strip: All, Unread, Groups, BOLOs (unacknowledged count)
+        // Single-Row 4-Chip Filter Strip: All, Unread, Groups, BOLOs (unified Strata Brand Blue / semantic palette)
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item {
                 ChatCompactFilterPill(
-                    label = "All (${threads.count { !it.isBolo }})",
+                    label = "${dict.get("CHAT_FILTER_ALL")} (${threads.count { !it.isBolo }})",
                     selected = filter == ChatFilter.ALL,
                     accent = palette.primaryAccent,
                     onClick = { filter = ChatFilter.ALL }
                 )
             }
             item {
+                val unreadLabel = dict.get("CHAT_FILTER_UNREAD")
                 ChatCompactFilterPill(
-                    label = if (unreadCount > 0) "Unread ($unreadCount)" else "Unread",
+                    label = if (unreadCount > 0) "$unreadLabel ($unreadCount)" else unreadLabel,
                     selected = filter == ChatFilter.UNREAD,
                     accent = palette.primaryAccent,
                     onClick = { filter = ChatFilter.UNREAD }
@@ -503,17 +507,18 @@ private fun ChatConversationListView(
             }
             item {
                 ChatCompactFilterPill(
-                    label = "Groups",
+                    label = dict.get("CHAT_FILTER_GROUPS"),
                     selected = filter == ChatFilter.GROUPS,
-                    accent = Color(0xFF6366F1),
+                    accent = palette.primaryAccent,
                     onClick = { filter = ChatFilter.GROUPS }
                 )
             }
             item {
+                val boloLabel = dict.get("CHAT_FILTER_BOLOS")
                 ChatCompactFilterPill(
-                    label = if (unackBoloCount > 0) "BOLOs ($unackBoloCount)" else "BOLOs",
+                    label = if (unackBoloCount > 0) "$boloLabel ($unackBoloCount)" else boloLabel,
                     selected = filter == ChatFilter.BOLOS,
-                    accent = Color(0xFFF59E0B),
+                    accent = palette.primaryAccent,
                     highlightBorder = unackBoloCount > 0,
                     onClick = { filter = ChatFilter.BOLOS }
                 )
@@ -817,11 +822,11 @@ private fun SwipeableChatThreadRow(
             }
         }
 
-        // Foreground Thread Card
+        // Foreground Thread Card (unified Strata Brand Blue & semantic palette borders)
         val cardBorderColor = when {
-            thread.isBolo && !thread.isAcknowledged -> Color(0xFFF59E0B).copy(alpha = 0.78f)
-            thread.hasUnreadUrgent -> Color(0xFFEF4444).copy(alpha = 0.72f)
-            thread.isPinned -> Color(0xFF22C55E).copy(alpha = 0.48f)
+            thread.isBolo && !thread.isAcknowledged -> palette.statusAmber.copy(alpha = 0.72f)
+            thread.hasUnreadUrgent -> palette.sosRed.copy(alpha = 0.72f)
+            thread.isPinned -> palette.primaryAccent.copy(alpha = 0.55f)
             else -> palette.surfaceBorder
         }
         Card(
@@ -1399,14 +1404,15 @@ private fun ThreadPreviewContextDialog(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp
                                 )
+                                val previewDict = LocalCadDictionary.current
                                 Text(
                                     text = buildString {
                                         append(
                                             when {
-                                                thread.isBolo -> thread.boloCategory ?: "BOLO Bulletin"
-                                                thread.isGroup -> "Tactical Group"
-                                                thread.online -> "Online • XMPP"
-                                                else -> "Offline"
+                                                thread.isBolo -> thread.boloCategory ?: previewDict.get("CHAT_FILTER_BOLOS")
+                                                thread.isGroup -> previewDict.get("CHAT_FILTER_GROUPS")
+                                                thread.online -> previewDict.get("CHAT_STATUS_ONLINE")
+                                                else -> previewDict.get("CHAT_STATUS_OFFLINE")
                                             }
                                         )
                                         if (thread.isPinned) append(" • Pinned")
@@ -1584,15 +1590,6 @@ private data class TacticalQuickReply(
     val isLiveEta: Boolean = false
 )
 
-private val tacticalQuickReplies = listOf(
-    TacticalQuickReply("En Route", "En route to scene."),
-    TacticalQuickReply("On Scene", "On scene, establishing size-up."),
-    TacticalQuickReply("Copy", "Copy, acknowledged."),
-    TacticalQuickReply("Staging", "At staging area, standing by."),
-    TacticalQuickReply("Need PD Backup", "Requesting immediate PD backup at scene.", isUrgent = true),
-    TacticalQuickReply("Send Live ETA", "", isLiveEta = true)
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatThreadDetailView(
@@ -1756,12 +1753,14 @@ private fun ChatThreadDetailView(
                                 )
                             }
                         }
+                        val detailDict = LocalCadDictionary.current
+                        val isFrench = detailDict.language == AppLanguage.FR
                         val statusText = when {
-                            thread.isBolo -> "${thread.boloCategory ?: "DISPATCH BULLETIN"} • Read-Only Broadcast"
-                            thread.isGroup -> "Tactical Group • XMPP"
-                            unitStatus != null -> "${unitStatus.label(false)} • XMPP"
-                            thread.online -> "Online • XMPP"
-                            else -> "Offline"
+                            thread.isBolo -> "${thread.boloCategory ?: detailDict.get("CHAT_FILTER_BOLOS")} • Broadcast"
+                            thread.isGroup -> "${detailDict.get("CHAT_FILTER_GROUPS")} • XMPP"
+                            unitStatus != null -> "${unitStatus.label(isFrench)} • XMPP"
+                            thread.online -> detailDict.get("CHAT_STATUS_ONLINE")
+                            else -> detailDict.get("CHAT_STATUS_OFFLINE")
                         }
                         Text(
                             text = statusText,
@@ -1912,16 +1911,24 @@ private fun ChatThreadDetailView(
                 }
 
                 // One-Tap Tactical Quick-Reply Chips (4 SOS Emergency Chips when responding to an active SOS)
-                val quickReplies = remember(isSosEmergencyThread, sosEtaMinutes) {
+                val quickDict = LocalCadDictionary.current
+                val quickReplies = remember(isSosEmergencyThread, sosEtaMinutes, quickDict) {
                     if (isSosEmergencyThread) {
                         listOf(
                             TacticalQuickReply("Responding • ETA $sosEtaMinutes min", "Responding to your SOS beacon — ETA $sosEtaMinutes min.", isUrgent = true),
                             TacticalQuickReply("Are you safe to speak?", "Are you safe to speak? Confirm status.", isUrgent = true),
                             TacticalQuickReply("Staging 1 block out", "Staging 1 block out, awaiting clear.", isUrgent = true),
-                            TacticalQuickReply("Need PD Backup", "Requesting immediate PD backup at SOS location.", isUrgent = true)
+                            TacticalQuickReply(quickDict.get("CHAT_QUICK_NEED_PD"), "Requesting immediate PD backup at SOS location.", isUrgent = true)
                         )
                     } else {
-                        tacticalQuickReplies
+                        listOf(
+                            TacticalQuickReply(quickDict.get("CHAT_QUICK_EN_ROUTE"), quickDict.get("CHAT_QUICK_EN_ROUTE")),
+                            TacticalQuickReply(quickDict.get("CHAT_QUICK_ON_SCENE"), quickDict.get("CHAT_QUICK_ON_SCENE")),
+                            TacticalQuickReply(quickDict.get("CHAT_QUICK_COPY"), quickDict.get("CHAT_QUICK_COPY")),
+                            TacticalQuickReply(quickDict.get("CHAT_QUICK_STAGING"), quickDict.get("CHAT_QUICK_STAGING")),
+                            TacticalQuickReply(quickDict.get("CHAT_QUICK_NEED_PD"), quickDict.get("CHAT_QUICK_NEED_PD"), isUrgent = true),
+                            TacticalQuickReply(quickDict.get("CHAT_ACTION_SEND_LIVE_ETA"), "", isLiveEta = true)
+                        )
                     }
                 }
                 LazyRow(
@@ -2385,10 +2392,11 @@ private fun ChatThreadDetailView(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
                             )
+                            val auditDict = LocalCadDictionary.current
                             val (statusLabel, color) = when (r.status) {
-                                DeliveryReceiptStatus.READ -> "Read ${r.timestamp ?: ""}".trim() to Color(0xFF3B82F6)
+                                DeliveryReceiptStatus.READ -> "${auditDict.get("CHAT_STATUS_READ")} ${r.timestamp ?: ""}".trim() to palette.primaryAccent
                                 DeliveryReceiptStatus.DELIVERED -> "Delivered" to palette.textSecondary
-                                DeliveryReceiptStatus.SENT -> "Sent" to palette.textSecondary.copy(alpha = 0.7f)
+                                DeliveryReceiptStatus.SENT -> auditDict.get("CHAT_STATUS_SENT") to palette.textSecondary.copy(alpha = 0.7f)
                             }
                             Text(
                                 text = statusLabel,
@@ -2495,7 +2503,7 @@ private fun ChatMessageBubble(
         else -> palette.surface
     }
     val bubbleBorder = when {
-        msg.isUrgent -> BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.85f))
+        msg.isUrgent -> BorderStroke(1.dp, palette.sosRed.copy(alpha = 0.85f))
         msg.isFromMe -> null
         else -> BorderStroke(1.dp, palette.surfaceBorder)
     }
@@ -2729,13 +2737,14 @@ private fun ChatMessageBubble(
 
         // Audit-Ready Delivery & Read Receipts under Outgoing Messages
         if (msg.isFromMe) {
+            val receiptDict = LocalCadDictionary.current
             if (isGroupThread && msg.groupReceipts.isNotEmpty()) {
                 val readCount = msg.groupReceipts.count { it.status == DeliveryReceiptStatus.READ }
                 val totalCount = msg.groupReceipts.size
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = "Read by $readCount/$totalCount units ▾",
-                    color = Color(0xFF3B82F6),
+                    text = receiptDict.get("CHAT_STATUS_READ_BY", readCount, totalCount),
+                    color = palette.primaryAccent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
@@ -2745,12 +2754,12 @@ private fun ChatMessageBubble(
             } else if (!isGroupThread && isLatestOutgoing) {
                 Spacer(Modifier.height(3.dp))
                 val receiptText = when (msg.deliveryStatus) {
-                    DeliveryReceiptStatus.SENT -> "Sent"
+                    DeliveryReceiptStatus.SENT -> receiptDict.get("CHAT_STATUS_SENT")
                     DeliveryReceiptStatus.DELIVERED -> "Delivered"
-                    DeliveryReceiptStatus.READ -> "Read${msg.readAt?.let { " $it" } ?: ""}"
+                    DeliveryReceiptStatus.READ -> "${receiptDict.get("CHAT_STATUS_READ")}${msg.readAt?.let { " $it" } ?: ""}"
                 }
                 val receiptColor = if (msg.deliveryStatus == DeliveryReceiptStatus.READ) {
-                    Color(0xFF3B82F6)
+                    palette.primaryAccent
                 } else {
                     palette.textSecondary
                 }

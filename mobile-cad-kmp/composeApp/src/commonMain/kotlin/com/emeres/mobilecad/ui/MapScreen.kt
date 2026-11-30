@@ -197,6 +197,7 @@ fun MapScreen(
     elapsedTickerSeconds: Int,
     showPolygons: Boolean,
     bestRouteActive: Boolean,
+    simulatorModeEnabled: Boolean = false,
     routeWaypoints: List<Pair<Double, Double>>,
     activeRouteTitle: String? = null,
     activeRouteAddress: String? = null,
@@ -257,6 +258,12 @@ fun MapScreen(
     var simProgress by remember { mutableStateOf(0f) }
     var simStepRemainingMeters by remember { mutableStateOf<Double?>(null) }
     var arrivedAtIncident by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(simulatorModeEnabled) {
+        if (!simulatorModeEnabled) {
+            simulateDriveActive = false
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(bestRouteActive) {
         PlatformLocationService.setKeepScreenAwake(bestRouteActive)
@@ -903,7 +910,14 @@ fun MapScreen(
                         ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column {
-                                Text("$etaMinutes min", color = palette.statusGreen, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
+                                Text(
+                                    text = "$etaMinutes min",
+                                    color = if (palette.isNightMode) palette.statusGreen else Color(0xFF15803D),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                                 Text(strings.etaLabel, color = palette.textSecondary, fontSize = 11.sp)
                             }
                             Column {
@@ -913,101 +927,109 @@ fun MapScreen(
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (simulateDriveActive) {
-                                Box {
-                                    Surface(
-                                        color = palette.surfaceElevated,
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, palette.surfaceBorder),
-                                        modifier = Modifier
-                                            .height(40.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .combinedClickable(
-                                                onClick = {
-                                                    val speeds = listOf(1, 2, 4, 8, 16)
-                                                    val nextIdx = (speeds.indexOf(simSpeedMultiplier) + 1) % speeds.size
-                                                    simSpeedMultiplier = speeds[nextIdx]
-                                                },
-                                                onLongClick = { showSpeedMenu = true }
-                                            )
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 10.dp)
+                            if (simulatorModeEnabled) {
+                                if (simulateDriveActive) {
+                                    Box {
+                                        Surface(
+                                            color = palette.surfaceElevated,
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, palette.surfaceBorder),
+                                            modifier = Modifier
+                                                .height(40.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        val speeds = listOf(1, 2, 4, 8, 16)
+                                                        val nextIdx = (speeds.indexOf(simSpeedMultiplier) + 1) % speeds.size
+                                                        simSpeedMultiplier = speeds[nextIdx]
+                                                    },
+                                                    onLongClick = { showSpeedMenu = true }
+                                                )
                                         ) {
-                                            Text(
-                                                text = "${simSpeedMultiplier}x",
-                                                color = palette.primaryAccent,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.padding(horizontal = 10.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${simSpeedMultiplier}x",
+                                                    color = palette.primaryAccent,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
                                         }
-                                    }
-                                    DropdownMenu(
-                                        expanded = showSpeedMenu,
-                                        onDismissRequest = { showSpeedMenu = false }
-                                    ) {
-                                        listOf(1 to "1x (Real-Time)", 2 to "2x", 4 to "4x", 8 to "8x", 16 to "16x").forEach { (spd, label) ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = label,
-                                                        fontWeight = if (simSpeedMultiplier == spd) FontWeight.Bold else FontWeight.Normal
-                                                    )
-                                                },
-                                                onClick = {
-                                                    simSpeedMultiplier = spd
-                                                    showSpeedMenu = false
-                                                }
-                                            )
+                                        DropdownMenu(
+                                            expanded = showSpeedMenu,
+                                            onDismissRequest = { showSpeedMenu = false }
+                                        ) {
+                                            listOf(1 to "1x (Real-Time)", 2 to "2x", 4 to "4x", 8 to "8x", 16 to "16x").forEach { (spd, label) ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = label,
+                                                            fontWeight = if (simSpeedMultiplier == spd) FontWeight.Bold else FontWeight.Normal
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        simSpeedMultiplier = spd
+                                                        showSpeedMenu = false
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
+                                Button(
+                                    onClick = {
+                                        if (arrivedAtIncident) {
+                                            arrivedAtIncident = false
+                                            simLat = null
+                                            simLng = null
+                                            simProgress = 0f
+                                            currentStepIndex = 0
+                                        }
+                                        isOverviewMode = false
+                                        simulateDriveActive = !simulateDriveActive
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (simulateDriveActive) palette.statusAmber else palette.primaryAccent
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.height(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (simulateDriveActive) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = strings.simulateDrive,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = if (simulateDriveActive) strings.pause else strings.simulateDrive,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
-                            Button(
-                                onClick = {
-                                    if (arrivedAtIncident) {
-                                        arrivedAtIncident = false
-                                        simLat = null
-                                        simLng = null
-                                        simProgress = 0f
-                                        currentStepIndex = 0
-                                    }
-                                    isOverviewMode = false
-                                    simulateDriveActive = !simulateDriveActive
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (simulateDriveActive) palette.statusAmber else palette.primaryAccent
-                                ),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (simulateDriveActive) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = "Simulate Drive",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = if (simulateDriveActive) strings.pause else strings.simulateDrive,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                            Button(
+                            // Restrained dark-crimson outlined Stop control (solid red strictly reserved for SOS)
+                            val stopCrimson = if (palette.isNightMode) Color(0xFFFCA5A5) else Color(0xFF991B1B)
+                            OutlinedButton(
                                 onClick = {
                                     simulateDriveActive = false
                                     onStopRoute()
                                     routeSteps = emptyList()
                                     currentStepIndex = 0
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.sosRed),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color(0xFF991B1B).copy(alpha = if (palette.isNightMode) 0.18f else 0.08f),
+                                    contentColor = stopCrimson
+                                ),
+                                border = BorderStroke(1.dp, Color(0xFF991B1B)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.height(40.dp)
                             ) {
@@ -1108,19 +1130,27 @@ fun MapScreen(
                             }
                         }
 
-                        // Strong Secondary Title: Incident Nature (+ cross-street if present)
-                        Text(
-                            text = if (selectedPin.crossStreet.isNotBlank()) {
-                                "${selectedPin.responseType} • ${selectedPin.crossStreet}"
-                            } else {
-                                selectedPin.responseType
-                            },
-                            color = palette.textSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        // 2-Line Subtitle: Incident Nature on line 1, Cross-Streets on line 2 (matching 3D Nav card)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = selectedPin.responseType,
+                                color = palette.textPrimary.copy(alpha = 0.88f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (selectedPin.crossStreet.isNotBlank()) {
+                                Text(
+                                    text = selectedPin.crossStreet,
+                                    color = palette.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
 
                         if (sheetExpanded) {
                             HorizontalDivider(color = palette.surfaceBorder)

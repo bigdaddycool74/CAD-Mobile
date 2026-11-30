@@ -45,17 +45,21 @@ data class ServerPreset(
 enum class ResourceStatus(
     val code: Long,
     val labelEn: String,
-    val labelFr: String
+    val labelFr: String,
+    val labelId: String
 ) {
-    AVAILABLE(1L, "Available", "Disponible"),
-    DISPATCHED(2L, "Dispatched", "Réparti"),
-    EN_ROUTE(3L, "En Route", "En route"),
-    ON_SCENE(4L, "On Scene", "Sur les lieux"),
-    TRANSPORTING(5L, "Transporting", "Transport"),
-    AT_HOSPITAL(6L, "At Hospital", "À l'hôpital"),
-    OUT_OF_SERVICE(7L, "Out of Service", "Hors service");
+    AVAILABLE(1L, "Available", "Disponible", "STATUS_AVAILABLE"),
+    DISPATCHED(2L, "Dispatched", "Réparti", "STATUS_DISPATCHED"),
+    EN_ROUTE(3L, "En Route", "En route", "STATUS_EN_ROUTE"),
+    ON_SCENE(4L, "On Scene", "Sur les lieux", "STATUS_ON_SCENE"),
+    TRANSPORTING(5L, "Transporting", "Transport", "STATUS_TRANSPORTING"),
+    AT_HOSPITAL(6L, "At Hospital", "À l'hôpital", "STATUS_AT_HOSPITAL"),
+    OUT_OF_SERVICE(7L, "Out of Service", "Hors service", "STATUS_OUT_OF_SERVICE");
 
-    fun label(isFrench: Boolean): String = if (isFrench) labelFr else labelEn
+    fun label(isFrench: Boolean): String {
+        val lang = if (isFrench) com.emeres.mobilecad.i18n.AppLanguage.FR else com.emeres.mobilecad.i18n.AppLanguage.EN
+        return com.emeres.mobilecad.i18n.CadDictionary.getForLanguage(lang, labelId)
+    }
 }
 
 enum class ThemePreference {

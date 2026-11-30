@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -82,16 +83,21 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.emeres.mobilecad.i18n.CadDictionarySnapshot
 import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.i18n.LocalCadDictionary
 import com.emeres.mobilecad.i18n.stringsFor
 import com.emeres.mobilecad.model.CadScreen
+import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.QueuedCadEvent
 import com.emeres.mobilecad.model.ResponseDetailTab
 import com.emeres.mobilecad.model.ShiftLogEntry
@@ -136,7 +142,15 @@ fun MobileCadApp() {
     val accuracy by viewModel.accuracyMeters.collectAsState()
     val altitude by viewModel.altitudeMeters.collectAsState()
 
-    val strings = stringsFor(state.language)
+    val strings = remember(state.language, state.dictionaryRevision) { stringsFor(state.language) }
+    val dictionarySnapshot = remember(state.language, state.dictionaryRevision, state.isRtlLocale) {
+        CadDictionarySnapshot(
+            language = state.language,
+            revision = state.dictionaryRevision,
+            isRtl = state.isRtlLocale
+        )
+    }
+    val simulatorModeEnabled = state.locationSource == LocationSource.SIMULATED || state.serverConfig.avlDebugMode
     val activeIncident = incidents.firstOrNull { it.isActive }
     val selectedIncident = incidents.firstOrNull { it.sequenceNumber == state.selectedIncidentSeq } ?: activeIncident
     var showMoreSheet by remember { mutableStateOf(false) }
@@ -154,6 +168,10 @@ fun MobileCadApp() {
         ThemePreference.TACTICAL_NIGHT -> true
     }
 
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (state.isRtlLocale) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        LocalCadDictionary provides dictionarySnapshot
+    ) {
     MobileCadTheme(nightMode = effectiveNightMode) {
         val palette = LocalCadPalette.current
         val focusManager = LocalFocusManager.current
@@ -350,6 +368,7 @@ fun MobileCadApp() {
                                 elapsedTickerSeconds = state.elapsedTickerSeconds,
                                 showPolygons = state.showPolygons,
                                 bestRouteActive = state.bestRouteActive,
+                                simulatorModeEnabled = simulatorModeEnabled,
                                 routeWaypoints = state.routeWaypoints,
                                 activeRouteTitle = state.activeRouteTitle,
                                 activeRouteAddress = state.activeRouteAddress,
@@ -515,6 +534,7 @@ fun MobileCadApp() {
                             lastSyncedTime = state.lastSyncedTime,
                             offlineQueue = state.offlineQueue,
                             recentShiftEntries = state.shiftLogEntries,
+                            simulatorModeEnabled = simulatorModeEnabled,
                             simulateDeadZone = state.simulateDeadZone,
                             onToggleSimulateDeadZone = viewModel::toggleSimulateDeadZone,
                             onForceSyncNow = viewModel::forceSyncNow,
@@ -725,6 +745,7 @@ fun MobileCadApp() {
             }
         }
     }
+    }
 }
 
 private data class MoreMenuItem(
@@ -743,6 +764,7 @@ private fun MoreToolsSheetContent(
     lastSyncedTime: String,
     offlineQueue: List<QueuedCadEvent>,
     recentShiftEntries: List<ShiftLogEntry>,
+    simulatorModeEnabled: Boolean,
     simulateDeadZone: Boolean,
     onToggleSimulateDeadZone: (Boolean) -> Unit,
     onForceSyncNow: () -> Unit,
@@ -750,6 +772,7 @@ private fun MoreToolsSheetContent(
     onLogout: () -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val dict = LocalCadDictionary.current
     var showSyncPopover by remember { mutableStateOf(false) }
     val queuedEventCount = offlineQueue.size
 
@@ -809,7 +832,7 @@ private fun MoreToolsSheetContent(
                                 .background(Color(0xFF22C55E))
                         )
                         Text(
-                            text = "CAD Synced ($syncedEventCount)",
+                            text = dict.get("SYNC_STATUS_CONNECTED", syncedEventCount),
                             color = pillText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -819,12 +842,12 @@ private fun MoreToolsSheetContent(
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.Warning,
-                            contentDescription = "Offline Queue",
+                            contentDescription = dict.get("SYNC_OFFLINE_BANNER"),
                             tint = Color(0xFFF59E0B),
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "Offline • $queuedEventCount Queued",
+                            text = dict.get("SYNC_STATUS_OFFLINE_QUEUED", queuedEventCount),
                             color = pillText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -849,19 +872,19 @@ private fun MoreToolsSheetContent(
                         border = BorderStroke(1.dp, palette.surfaceBorder),
                         modifier = Modifier
                             .weight(1f)
-                            .height(54.dp)
+                            .height(56.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { item.onClick() }
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(30.dp)
                                     .clip(CircleShape)
                                     .background(item.accent.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
@@ -870,16 +893,18 @@ private fun MoreToolsSheetContent(
                                     imageVector = item.icon,
                                     contentDescription = item.title,
                                     tint = item.accent,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = item.title,
                                 color = palette.textPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
-                                maxLines = 1
+                                lineHeight = 15.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -899,6 +924,7 @@ private fun MoreToolsSheetContent(
             lastSyncedTime = lastSyncedTime,
             offlineQueue = offlineQueue,
             recentShiftEntries = recentShiftEntries,
+            simulatorModeEnabled = simulatorModeEnabled,
             simulateDeadZone = simulateDeadZone,
             onToggleSimulateDeadZone = onToggleSimulateDeadZone,
             onForceSyncNow = onForceSyncNow,
@@ -914,11 +940,13 @@ private fun CadSyncPopoverDialog(
     lastSyncedTime: String,
     offlineQueue: List<QueuedCadEvent>,
     recentShiftEntries: List<ShiftLogEntry>,
+    simulatorModeEnabled: Boolean,
     simulateDeadZone: Boolean,
     onToggleSimulateDeadZone: (Boolean) -> Unit,
     onForceSyncNow: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val dict = LocalCadDictionary.current
     val accent = if (isOnline) Color(0xFF10B981) else Color(0xFFF59E0B)
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -941,7 +969,7 @@ private fun CadSyncPopoverDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "CAD Sync & Offline Queue",
+                        text = dict.get("SYNC_POPOVER_TITLE"),
                         color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
@@ -956,14 +984,14 @@ private fun CadSyncPopoverDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close",
+                            contentDescription = dict.get("BTN_CLOSE"),
                             tint = Color(0xFF94A3B8),
                             modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
-                // Connection status + Last synced HH:mm
+                // Connection status + Last synced HH:mm with clean horizontal spacing
                 Surface(
                     color = if (isOnline) Color(0xFF064E3B).copy(alpha = 0.55f) else Color(0xFF451A03).copy(alpha = 0.72f),
                     shape = RoundedCornerShape(12.dp),
@@ -973,11 +1001,12 @@ private fun CadSyncPopoverDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
@@ -989,10 +1018,12 @@ private fun CadSyncPopoverDialog(
                                         .background(Color(0xFF22C55E))
                                 )
                                 Text(
-                                    text = "Online • CAD Connected",
+                                    text = dict.get("SYNC_ONLINE_BANNER"),
                                     color = Color(0xFFA7F3D0),
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             } else {
                                 Icon(
@@ -1002,18 +1033,22 @@ private fun CadSyncPopoverDialog(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "Offline • Dead Zone",
+                                    text = dict.get("SYNC_OFFLINE_BANNER"),
                                     color = Color(0xFFFDE68A),
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                         Text(
-                            text = "Last synced $lastSyncedTime",
+                            text = dict.get("SYNC_LAST_SYNCED", lastSyncedTime),
                             color = Color(0xFFCBD5E1),
                             fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -1022,9 +1057,9 @@ private fun CadSyncPopoverDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = if (offlineQueue.isNotEmpty()) {
-                            "Queue & Recent Events (${offlineQueue.size} pending)"
+                            dict.get("SYNC_PENDING_HEADER", offlineQueue.size)
                         } else {
-                            "Recent Synced Events ($syncedEventCount total)"
+                            dict.get("SYNC_RECENT_HEADER", syncedEventCount)
                         },
                         color = Color(0xFF94A3B8),
                         fontSize = 11.sp,
@@ -1038,11 +1073,13 @@ private fun CadSyncPopoverDialog(
                     ) {
                         Column(
                             modifier = Modifier
-                                .heightIn(max = 156.dp)
+                                .heightIn(max = 172.dp)
                                 .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .padding(horizontal = 11.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val queuedTag = dict.get("SYNC_TAG_QUEUED")
+                            val syncedTag = dict.get("SYNC_TAG_SYNCED")
                             offlineQueue.asReversed().forEach { q ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1050,9 +1087,10 @@ private fun CadSyncPopoverDialog(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "${q.timestamp} — ${q.summary} (Queued)",
+                                        text = "${q.timestamp} — ${q.summary} ($queuedTag)",
                                         color = Color(0xFFFDE68A),
                                         fontSize = 11.sp,
+                                        lineHeight = 16.sp,
                                         fontFamily = FontFamily.Monospace,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
@@ -1065,9 +1103,10 @@ private fun CadSyncPopoverDialog(
                                 .asReversed()
                                 .forEach { entry ->
                                     Text(
-                                        text = "${entry.timestamp} — ${entry.title} (Synced)",
+                                        text = "${entry.timestamp} — ${entry.title} ($syncedTag)",
                                         color = Color(0xFFCBD5E1),
                                         fontSize = 11.sp,
+                                        lineHeight = 16.sp,
                                         fontFamily = FontFamily.Monospace,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
@@ -1089,50 +1128,52 @@ private fun CadSyncPopoverDialog(
                 ) {
                     Text(
                         text = if (offlineQueue.isNotEmpty()) {
-                            "Force Sync Now (${offlineQueue.size} Queued)"
+                            dict.get("SYNC_BTN_FORCE_QUEUED", offlineQueue.size)
                         } else {
-                            "Force Sync Now"
+                            dict.get("SYNC_BTN_FORCE")
                         },
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
                 }
 
-                HorizontalDivider(color = Color(0xFF1E293B))
+                if (simulatorModeEnabled) {
+                    HorizontalDivider(color = Color(0xFF1E293B))
 
-                // Simulate Dead Zone toggle switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    // Simulate Dead Zone toggle switch (Simulator Mode only)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "Simulate Dead Zone",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Queue status changes & notes offline",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 11.sp
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = dict.get("SYNC_SIMULATE_DEAD_ZONE"),
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = dict.get("SYNC_SIMULATE_DEAD_ZONE_SUB"),
+                                color = Color(0xFF94A3B8),
+                                fontSize = 11.sp
+                            )
+                        }
+                        Switch(
+                            checked = simulateDeadZone,
+                            onCheckedChange = onToggleSimulateDeadZone,
+                            modifier = Modifier.scale(0.82f),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = Color(0xFFF59E0B),
+                                uncheckedThumbColor = Color(0xFFE2E8F0),
+                                uncheckedTrackColor = Color(0xFF334155)
+                            )
                         )
                     }
-                    Switch(
-                        checked = simulateDeadZone,
-                        onCheckedChange = onToggleSimulateDeadZone,
-                        modifier = Modifier.scale(0.82f),
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFFF59E0B),
-                            uncheckedThumbColor = Color(0xFFE2E8F0),
-                            uncheckedTrackColor = Color(0xFF334155)
-                        )
-                    )
                 }
             }
         }

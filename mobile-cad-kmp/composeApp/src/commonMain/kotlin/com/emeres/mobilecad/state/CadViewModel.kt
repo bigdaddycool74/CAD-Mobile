@@ -8,6 +8,8 @@ import com.emeres.mobilecad.data.MockCadBusRepository
 import com.emeres.mobilecad.data.MockGisRepository
 import com.emeres.mobilecad.data.defaultSosAlert
 import com.emeres.mobilecad.i18n.AppLanguage
+import com.emeres.mobilecad.i18n.CadDictionary
+import com.emeres.mobilecad.i18n.CadSync
 import com.emeres.mobilecad.model.CachedBiometricSession
 import com.emeres.mobilecad.model.CadScreen
 import com.emeres.mobilecad.model.DeliveryReceiptStatus
@@ -57,6 +59,8 @@ data class CadUiState(
     val homeMode: HomeMode = HomeMode.CALLS_CENTRIC,
     val navigationPreference: NavigationPreference = NavigationPreference.PLATFORM_DEFAULT,
     val language: AppLanguage = AppLanguage.EN,
+    val dictionaryRevision: Int = 0,
+    val isRtlLocale: Boolean = false,
     val currentScreen: CadScreen = CadScreen.RESPONSES,
     val returnToTab: CadScreen = CadScreen.RESPONSES,
     val selectedDetailTab: ResponseDetailTab = ResponseDetailTab.DETAILS,
@@ -182,11 +186,15 @@ class CadViewModel(
             runCatching { json.decodeFromString<CachedBiometricSession>(it) }.getOrNull()
         }
         val landing = if (savedHomeMode == HomeMode.MAP_CENTRIC) CadScreen.MAP else CadScreen.RESPONSES
+        CadDictionary.setLanguage(savedLang)
+        CadDictionary.loadPersistedOverrides()
         return CadUiState(
             themePreference = savedTheme,
             homeMode = savedHomeMode,
             navigationPreference = savedNav,
             language = savedLang,
+            dictionaryRevision = CadDictionary.revision,
+            isRtlLocale = CadDictionary.isRtlLocale,
             vehicleAgency = savedVehicleAgency,
             layerConfig = TacticalLayerConfig.defaultForDiscipline(savedVehicleAgency.name),
             locationSource = savedLocationSource,
@@ -281,6 +289,15 @@ class CadViewModel(
     )
 
     init {
+        scope.launch {
+            CadDictionary.hydrateFromResources()
+            _uiState.update {
+                it.copy(
+                    dictionaryRevision = CadDictionary.revision,
+                    isRtlLocale = CadDictionary.isRtlLocale
+                )
+            }
+        }
         if (_uiState.value.locationSource == LocationSource.LIVE_GPS) {
             startLiveGpsTracking()
         }
@@ -373,7 +390,41 @@ class CadViewModel(
 
     fun setLanguage(lang: AppLanguage) {
         AppStorage.putString("pref_lang", lang.name)
-        _uiState.update { it.copy(language = lang) }
+        CadDictionary.setLanguage(lang)
+        _uiState.update {
+            it.copy(
+                language = lang,
+                dictionaryRevision = CadDictionary.revision,
+                isRtlLocale = CadDictionary.isRtlLocale
+            )
+        }
+    }
+
+    /**
+     * Applies an agency Configurator JSON language pack at runtime, persisting
+     * overrides in [AppStorage] (`pref_agency_dictionary_json`) and refreshing UI/RTL.
+     */
+    fun loadAgencyDictionary(jsonPayload: String): Boolean {
+        val ok = CadSync.loadAgencyDictionary(jsonPayload)
+        if (ok) {
+            _uiState.update {
+                it.copy(
+                    dictionaryRevision = CadDictionary.revision,
+                    isRtlLocale = CadDictionary.isRtlLocale
+                )
+            }
+        }
+        return ok
+    }
+
+    fun clearAgencyDictionary() {
+        CadDictionary.clearAgencyDictionary()
+        _uiState.update {
+            it.copy(
+                dictionaryRevision = CadDictionary.revision,
+                isRtlLocale = CadDictionary.isRtlLocale
+            )
+        }
     }
 
     fun setVehicleAgency(agency: UnitAgency) {
@@ -459,7 +510,12 @@ class CadViewModel(
         _uiState.update {
             val next = if (it.language == AppLanguage.EN) AppLanguage.FR else AppLanguage.EN
             AppStorage.putString("pref_lang", next.name)
-            it.copy(language = next)
+            CadDictionary.setLanguage(next)
+            it.copy(
+                language = next,
+                dictionaryRevision = CadDictionary.revision,
+                isRtlLocale = CadDictionary.isRtlLocale
+            )
         }
     }
 

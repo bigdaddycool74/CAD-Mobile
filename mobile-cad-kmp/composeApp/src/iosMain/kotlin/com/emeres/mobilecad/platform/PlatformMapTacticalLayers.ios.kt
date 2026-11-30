@@ -1,5 +1,6 @@
 package com.emeres.mobilecad.platform
 
+import com.emeres.mobilecad.i18n.CadDictionary
 import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.HospitalFacility
 import com.emeres.mobilecad.model.ResourceStatus
@@ -66,6 +67,14 @@ internal class TacticalMapLayersController {
     private var anchorLat: Double = 45.5632
     private var anchorLng: Double = -73.7013
     private var hasAnchor: Boolean = false
+    private var showSecondaryPoiLabels: Boolean = false
+
+    private val secondaryLabelStyles = setOf(
+        TacticalPoiStyle.AED,
+        TacticalPoiStyle.ALPR,
+        TacticalPoiStyle.SENSITIVE,
+        TacticalPoiStyle.HYDRANT
+    )
 
     fun fleetUnitForCallsign(callsign: String): FleetUnitMarker? = fleetCache[callsign]
 
@@ -179,6 +188,9 @@ internal class TacticalMapLayersController {
         }
         val isZoomedWithin2Km = hasLayoutBounds && latDelta > 0.0 && latDelta < 0.02
         val isZoomedWithin1500m = hasLayoutBounds && latDelta > 0.0 && latDelta < 0.015
+        val closeLabelsNow = hasLayoutBounds && latDelta > 0.0 && latDelta < 0.010
+        val labelModeChanged = closeLabelsNow != showSecondaryPoiLabels
+        showSecondaryPoiLabels = closeLabelsNow
 
         val desiredPois = mutableListOf<TacticalPoiSpec>()
         if (config.publicAeds) {
@@ -227,9 +239,10 @@ internal class TacticalMapLayersController {
             )
         }
         if (config.sensitivePremises) {
+            val sensitiveShort = CadDictionary.get("POI_SENSITIVE_SHORT")
             desiredPois += listOf(
-                TacticalPoiSpec("SENS-1", TacticalPoiStyle.SENSITIVE, "École secondaire • Sensitive Premises", anchorLat + 0.0011, anchorLng + 0.0022),
-                TacticalPoiSpec("SENS-2", TacticalPoiStyle.SENSITIVE, "Garderie des Laurentides • Sensitive", anchorLat - 0.0019, anchorLng + 0.0016)
+                TacticalPoiSpec("SENS-1", TacticalPoiStyle.SENSITIVE, "École secondaire • $sensitiveShort", anchorLat + 0.0011, anchorLng + 0.0022),
+                TacticalPoiSpec("SENS-2", TacticalPoiStyle.SENSITIVE, "Garderie des Laurentides • $sensitiveShort", anchorLat - 0.0019, anchorLng + 0.0016)
             )
         }
         if (config.fireHydrants) {
@@ -269,13 +282,25 @@ internal class TacticalMapLayersController {
 
         filteredPois.forEach { spec ->
             tacticalPoiMeta[spec.id] = spec
-            if (!tacticalPoiAnnotations.containsKey(spec.id)) {
+            val existing = tacticalPoiAnnotations[spec.id]
+            if (existing == null) {
                 val ann = MKPointAnnotation().apply {
                     setCoordinate(CLLocationCoordinate2DMake(spec.lat, spec.lng))
                     setTitle("TACTICAL_POI:${spec.id}")
                 }
                 tacticalPoiAnnotations[spec.id] = ann
                 mapView.addAnnotation(ann)
+            } else if (labelModeChanged && spec.style in secondaryLabelStyles) {
+                // Rebuild secondary POI annotation view when crossing the icon-only <-> label zoom threshold
+                mapView.removeAnnotation(existing)
+                mapView.addAnnotation(existing)
+            } else {
+                // Re-apply horizontal viewport safe-margin offset after camera pan/zoom
+                mapView.viewForAnnotation(existing)?.let { v ->
+                    val pillW = v.frame.useContents { size.width }
+                    val safeDx = computeSafeHorizontalOffset(mapView, spec.lat, spec.lng, pillW)
+                    v.setCenterOffset(CGPointMake(safeDx, -4.0))
+                }
             }
         }
 
@@ -397,21 +422,79 @@ internal class TacticalMapLayersController {
         return view
     }
 
+    private fun computeSafeHorizontalOffset(
+        mapView: MKMapView,
+        lat: Double,
+        lng: Double,
+        pillWidth: Double
+    ): Double {
+        val mapWidth = mapView.bounds.useContents { size.width }
+        if (mapWidth <= 40.0) return 0.0
+        val ptX = mapView.convertCoordinate(
+            CLLocationCoordinate2DMake(lat, lng),
+            toPointToView = mapView
+        ).useContents { x }
+        val safeMargin = 16.0
+        val halfW = pillWidth / 2.0
+        var dx = 0.0
+        val rightOverflow = (ptX + halfW) - (mapWidth - safeMargin)
+        if (rightOverflow > 0.0) {
+            dx -= rightOverflow
+        }
+        val leftOverflow = safeMargin - (ptX - halfW + dx)
+        if (leftOverflow > 0.0) {
+            dx += leftOverflow
+        }
+        return dx.coerceIn(-halfW + 14.0, halfW - 14.0)
+    }
+
     fun buildTacticalPoiAnnotationView(
         mapView: MKMapView,
         annotation: MKAnnotationProtocol,
         spec: TacticalPoiSpec
     ): MKAnnotationView {
-        val pillWidth = (spec.label.length * 6.4 + 34.0).coerceIn(108.0, 224.0)
+        val st = spec.style
+        val iconOnly = st in secondaryLabelStyles && !showSecondaryPoiLabels
+        if (iconOnly) {
+            val badgeSize = 26.0
+            val view = MKAnnotationView(annotation = annotation, reuseIdentifier = null).apply {
+                canShowCallout = false
+                setFrame(CGRectMake(0.0, 0.0, badgeSize, badgeSize))
+                setCenterOffset(CGPointMake(0.0, -4.0))
+                backgroundColor = UIColor.clearColor
+                displayPriority = MKFeatureDisplayPriorityDefaultLow
+                layer.zPosition = 200.0
+            }
+            val circle = UIView(frame = CGRectMake(0.0, 0.0, badgeSize, badgeSize)).apply {
+                backgroundColor = UIColor.colorWithRed(st.fillR, st.fillG, st.fillB, 0.94)
+                layer.cornerRadius = badgeSize / 2.0
+                layer.borderWidth = 1.2
+                layer.borderColor = UIColor.colorWithRed(st.borderR, st.borderG, st.borderB, 0.95).CGColor
+                layer.shadowColor = UIColor.blackColor.CGColor
+                layer.shadowOpacity = 0.35f
+                layer.shadowRadius = 2.5
+            }
+            val icon = UIImageView(frame = CGRectMake(6.0, 6.0, 14.0, 14.0)).apply {
+                image = UIImage.systemImageNamed(st.sfSymbol)
+                tintColor = UIColor.whiteColor
+                contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
+            }
+            circle.addSubview(icon)
+            view.addSubview(circle)
+            return view
+        }
+
+        val pillWidth = (spec.label.length * 6.4 + 34.0).coerceIn(108.0, 212.0)
+        val safeDx = computeSafeHorizontalOffset(mapView, spec.lat, spec.lng, pillWidth)
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = null).apply {
             canShowCallout = false
             setFrame(CGRectMake(0.0, 0.0, pillWidth, 28.0))
-            setCenterOffset(CGPointMake(0.0, -4.0))
+            setCenterOffset(CGPointMake(safeDx, -4.0))
             backgroundColor = UIColor.clearColor
+            displayPriority = MKFeatureDisplayPriorityDefaultLow
             layer.zPosition = 200.0
         }
 
-        val st = spec.style
         val pill = UIView(frame = CGRectMake(0.0, 0.0, pillWidth, 26.0)).apply {
             backgroundColor = UIColor.colorWithRed(st.fillR, st.fillG, st.fillB, 0.94)
             layer.cornerRadius = 13.0

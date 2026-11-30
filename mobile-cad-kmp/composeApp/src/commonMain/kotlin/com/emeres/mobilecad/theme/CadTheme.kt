@@ -216,8 +216,8 @@ fun CadMetaPill(
 
 /**
  * Normalizes raw ALL-CAPS CAD street addresses (e.g. "1000 AV LAURIER E PMR MTL")
- * into clean, legible Title Case ("1000 Av Laurier E Pmr Mtl" -> "1000 Av Laurier E")
- * while preserving mixed-case addresses as-is.
+ * into clean, legible Title Case while preserving public-safety/municipal acronyms
+ * (`PMR`, `MTL`, `LAV`, `QC`, `SDDH`, `PTV`) and compass directions uppercase.
  */
 fun formatDisplayAddress(raw: String): String {
     val trimmed = raw.trim()
@@ -227,14 +227,20 @@ fun formatDisplayAddress(raw: String): String {
     if (!isMostlyAllCaps) return trimmed
 
     val lowerWords = setOf("de", "du", "des", "la", "le", "les", "et", "d", "l", "of")
-    val keepUpper = setOf("MTL", "LAV", "QC", "PMR", "PTV", "ST", "STE", "N", "S", "E", "O", "W", "NE", "NO", "SE", "SO")
+    val keepUpper = setOf(
+        "MTL", "LAV", "QC", "PMR", "SDDH", "PTV",
+        "N", "S", "E", "O", "W", "NE", "NO", "SE", "SO"
+    )
     return trimmed.split(Regex("\\s+")).mapIndexed { idx, token ->
-        val clean = token.uppercase()
+        val core = token.trimEnd(',', '.', ';', ':').uppercase()
+        val trailingPunct = token.drop(core.length)
         when {
-            clean in keepUpper && clean.length <= 2 -> clean
-            idx > 0 && clean.lowercase() in lowerWords -> clean.lowercase()
+            core in keepUpper -> core + trailingPunct
+            idx > 0 && core.lowercase() in lowerWords -> core.lowercase() + trailingPunct
             '-' in token -> token.split('-').joinToString("-") { part ->
-                part.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                val partUpper = part.trimEnd(',', '.', ';', ':').uppercase()
+                if (partUpper in keepUpper) part.uppercase()
+                else part.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
             }
             else -> token.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
         }
