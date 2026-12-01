@@ -39,6 +39,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,10 +83,10 @@ fun computeBearingDegrees(lat1: Double, lng1: Double, lat2: Double, lng2: Double
 }
 
 object UnitMarkerMetrics {
-    const val OWNSHIP_BASE_SIZE_PT = 64.0
-    const val FLEET_BASE_SIZE_PT = 44.0
-    const val BEARING_ANIMATION_MS = 320
-    const val BEARING_ANIMATION_SEC = 0.32
+    const val OWNSHIP_BASE_SIZE_PT = 68.0
+    const val FLEET_BASE_SIZE_PT = 46.0
+    const val BEARING_ANIMATION_MS = 350
+    const val BEARING_ANIMATION_SEC = 0.35
     const val PITCH_GROUNDING_THRESHOLD_DEG = 20.0
 
     fun shortestAngleDeltaDegrees(fromDegrees: Float, toDegrees: Float): Float {
@@ -95,10 +99,10 @@ object UnitMarkerMetrics {
     ): Double {
         val dist = cameraDistanceMeters.coerceAtLeast(100.0)
         val baseZoomScale = when {
-            dist <= 650.0 -> 1.18
+            dist <= 650.0 -> 1.20
             dist <= 2200.0 -> {
                 val t = (dist - 650.0) / (2200.0 - 650.0)
-                1.18 - t * 0.14
+                1.20 - t * 0.16
             }
             dist <= 6000.0 -> {
                 val t = (dist - 2200.0) / (6000.0 - 2200.0)
@@ -109,7 +113,7 @@ object UnitMarkerMetrics {
                 0.90 - t * 0.12
             }
         }
-        return if (isNavigating) baseZoomScale.coerceAtLeast(1.16) else baseZoomScale
+        return if (isNavigating) baseZoomScale.coerceAtLeast(1.18) else baseZoomScale
     }
 
     fun ownshipScaleForZoomLevel(
@@ -117,15 +121,15 @@ object UnitMarkerMetrics {
         isNavigating: Boolean
     ): Float {
         val base = when {
-            zoomLevel >= 16 -> 1.18f
-            zoomLevel == 15 -> 1.14f
-            zoomLevel == 14 -> 1.07f
+            zoomLevel >= 16 -> 1.20f
+            zoomLevel == 15 -> 1.16f
+            zoomLevel == 14 -> 1.08f
             zoomLevel == 13 -> 1.00f
             zoomLevel == 12 -> 0.93f
             zoomLevel == 11 -> 0.86f
             else -> 0.80f
         }
-        return if (isNavigating) base.coerceAtLeast(1.16f) else base
+        return if (isNavigating) base.coerceAtLeast(1.18f) else base
     }
 
     fun fleetScaleForLatDelta(
@@ -275,7 +279,7 @@ fun UnitMarkerWithGlassPill(
                 )
             }
 
-            // Vehicle puck: rotates first along travel bearing, then foreshortens onto the road plane
+            // Vehicle + directional ring puck: rotates smoothly along travel bearing, then foreshortens onto the road plane
             Box(
                 modifier = Modifier
                     .size(UnitMarkerMetrics.OWNSHIP_BASE_SIZE_PT.dp)
@@ -285,13 +289,73 @@ fun UnitMarkerWithGlassPill(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(markerRes),
-                    contentDescription = unitId,
+                Box(
                     modifier = Modifier
                         .size(UnitMarkerMetrics.OWNSHIP_BASE_SIZE_PT.dp)
-                        .rotate(animatedBearing)
-                )
+                        .rotate(animatedBearing),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.size(UnitMarkerMetrics.OWNSHIP_BASE_SIZE_PT.dp)) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f + 2f
+                        val ringRadius = size.minDimension * 0.42f
+                        // Subtle translucent base disc so the 3D vehicle pops on both light and dark map tiles
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF0F172A).copy(alpha = if (nightMode) 0.42f else 0.28f),
+                                    haloAccent.copy(alpha = 0.14f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(cx, cy),
+                                radius = ringRadius
+                            ),
+                            radius = ringRadius,
+                            center = Offset(cx, cy)
+                        )
+                        // Crisp glowing agency directional ring
+                        drawCircle(
+                            color = haloAccent.copy(alpha = 0.88f),
+                            radius = ringRadius,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 2.6.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.55f),
+                            radius = ringRadius - 1.2.dp.toPx(),
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 0.9.dp.toPx())
+                        )
+                        // Forward 12-o'clock directional heading chevron
+                        val tipY = cy - ringRadius - 6.dp.toPx()
+                        val baseY = cy - ringRadius + 1.5.dp.toPx()
+                        val halfW = 5.5.dp.toPx()
+                        val chevron = Path().apply {
+                            moveTo(cx, tipY)
+                            lineTo(cx + halfW, baseY)
+                            lineTo(cx, baseY - 2.2.dp.toPx())
+                            lineTo(cx - halfW, baseY)
+                            close()
+                        }
+                        drawPath(path = chevron, color = haloAccent)
+                        drawPath(
+                            path = chevron,
+                            color = Color.White.copy(alpha = 0.90f),
+                            style = Stroke(
+                                width = 1.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                    }
+                    Image(
+                        painter = painterResource(markerRes),
+                        contentDescription = unitId,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .offset(y = 2.dp)
+                    )
+                }
             }
         }
 

@@ -520,6 +520,22 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
     }
 }
 
+private fun localizeActiveRouteTitle(rawTitle: String, language: AppLanguage): String {
+    val trimmed = rawTitle.trim()
+    if (trimmed.isEmpty()) return trimmed
+    val sep = " • "
+    if (trimmed.contains(sep)) {
+        val parts = trimmed.split(sep, limit = 2)
+        val prefix = parts[0].trim()
+        val tail = parts[1].trim()
+        val localizedTail = CadDictionary.localizeIncidentType(tail, language)
+        if (localizedTail != tail) {
+            return "$prefix$sep$localizedTail"
+        }
+    }
+    return CadDictionary.localizeIncidentType(trimmed, language)
+}
+
 @Composable
 fun MapScreen(
     strings: CadStrings,
@@ -1348,7 +1364,7 @@ fun MapScreen(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = if (selectedPin != null) 172.dp else 20.dp),
+                    .padding(end = 18.dp, bottom = if (selectedPin != null) 172.dp else 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -1472,7 +1488,8 @@ fun MapScreen(
                             )
                         }
                         val isFrench = language == AppLanguage.FR
-                        val destTitle = activeRouteTitle ?: "P${selectedPin.priority} • ${CadDictionary.localizeIncidentType(selectedPin.responseType, language)}"
+                        val destTitle = activeRouteTitle?.let { localizeActiveRouteTitle(it, language) }
+                            ?: "P${selectedPin.priority} • ${CadDictionary.localizeIncidentType(selectedPin.responseType, language)}"
                         val destAddr = formatDisplayAddress(activeRouteAddress ?: selectedPin.address)
                         Column(
                             modifier = Modifier
@@ -1945,7 +1962,7 @@ fun MapScreen(
                 onDismiss = { showLayersPopover = false },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 68.dp, bottom = 172.dp)
+                    .padding(end = 74.dp, bottom = 172.dp)
             )
         }
 

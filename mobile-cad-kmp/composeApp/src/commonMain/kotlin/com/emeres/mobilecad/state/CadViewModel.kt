@@ -1010,7 +1010,7 @@ class CadViewModel(
                 selectedIncidentSeq = target.sequenceNumber,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
-                activeRouteTitle = "P${target.priority} • ${target.responseType}",
+                activeRouteTitle = "P${target.priority} • ${CadDictionary.localizeIncidentType(target.responseType, _uiState.value.language)}",
                 activeRouteAddress = target.address,
                 currentScreen = CadScreen.MAP
             )

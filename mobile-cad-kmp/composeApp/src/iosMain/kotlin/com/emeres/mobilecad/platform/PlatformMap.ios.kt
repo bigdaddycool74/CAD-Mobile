@@ -43,6 +43,7 @@ import platform.Foundation.NSURL
 import platform.MapKit.*
 import platform.QuartzCore.CABasicAnimation
 import platform.QuartzCore.CAGradientLayer
+import platform.QuartzCore.CAShapeLayer
 import platform.UIKit.*
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
@@ -258,13 +259,76 @@ actual fun PlatformMapView(
         }
         view.addSubview(groundShadowView)
 
-        val vehicleImageView = UIImageView(frame = CGRectMake(36.0, 10.0, 64.0, 64.0)).apply {
+        val ringAccent = when (agency) {
+            UnitAgency.EMS -> UIColor.colorWithRed(0.94, 0.27, 0.27, 0.92)
+            UnitAgency.POLICE -> UIColor.colorWithRed(0.23, 0.51, 0.96, 0.92)
+            UnitAgency.FIRE -> UIColor.colorWithRed(0.98, 0.45, 0.09, 0.92)
+        }
+
+        // Rotating vehicle + directional heading ring puck (350ms smooth rotation + road-plane foreshortening)
+        val puckContainer = UIView(frame = CGRectMake(34.0, 8.0, 68.0, 68.0)).apply {
             tag = 1001L
-            image = UIImage.imageNamed(assetName)
-            contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
+            backgroundColor = UIColor.clearColor
+            clipsToBounds = false
             setTransform(buildVehiclePerspectiveTransform(initRelBearing, initPitch, initScale))
         }
-        view.addSubview(vehicleImageView)
+
+        val ringCenter = CGPointMake(34.0, 36.0)
+        val ringRadius = 28.0
+        val ringPath = UIBezierPath.bezierPathWithArcCenter(
+            center = ringCenter,
+            radius = ringRadius,
+            startAngle = 0.0,
+            endAngle = 2.0 * PI,
+            clockwise = true
+        )
+        val ringBackdropLayer = CAShapeLayer().apply {
+            path = ringPath.CGPath
+            fillColor = UIColor.colorWithRed(0.06, 0.09, 0.16, 0.34).CGColor
+            strokeColor = ringAccent.CGColor
+            lineWidth = 2.6
+        }
+        puckContainer.layer.addSublayer(ringBackdropLayer)
+
+        val innerRingPath = UIBezierPath.bezierPathWithArcCenter(
+            center = ringCenter,
+            radius = ringRadius - 1.4,
+            startAngle = 0.0,
+            endAngle = 2.0 * PI,
+            clockwise = true
+        )
+        val innerRingLayer = CAShapeLayer().apply {
+            path = innerRingPath.CGPath
+            fillColor = UIColor.clearColor.CGColor
+            strokeColor = UIColor.colorWithWhite(1.0, alpha = 0.55).CGColor
+            lineWidth = 0.9
+        }
+        puckContainer.layer.addSublayer(innerRingLayer)
+
+        // Crisp 12-o'clock forward directional heading chevron attached to the ring
+        val chevronPath = UIBezierPath().apply {
+            moveToPoint(CGPointMake(34.0, 1.5))
+            addLineToPoint(CGPointMake(40.0, 10.0))
+            addLineToPoint(CGPointMake(34.0, 7.6))
+            addLineToPoint(CGPointMake(28.0, 10.0))
+            closePath()
+        }
+        val chevronLayer = CAShapeLayer().apply {
+            path = chevronPath.CGPath
+            fillColor = ringAccent.CGColor
+            strokeColor = UIColor.colorWithWhite(1.0, alpha = 0.90).CGColor
+            lineWidth = 1.0
+            lineCap = "round"
+            lineJoin = "round"
+        }
+        puckContainer.layer.addSublayer(chevronLayer)
+
+        val vehicleImageView = UIImageView(frame = CGRectMake(9.0, 11.0, 50.0, 50.0)).apply {
+            image = UIImage.imageNamed(assetName)
+            contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
+        }
+        puckContainer.addSubview(vehicleImageView)
+        view.addSubview(puckContainer)
 
         val pillWidth = (currentUnitId.length * 9.0 + 42.0).coerceIn(76.0, 128.0)
         val pillX = (136.0 - pillWidth) / 2.0
@@ -290,7 +354,7 @@ actual fun PlatformMapView(
             )
         }
 
-        // Upright, horizontal, high-contrast dark capsule underneath the vehicle marker
+        // Upright, horizontal, high-contrast dark 3D glass capsule underneath the vehicle marker
         // so white callsign text stays crisp in both Day (light tiles) and Night modes
         val pillView = UIView(frame = CGRectMake(pillX, 82.0, pillWidth, 26.0)).apply {
             tag = 1002L
@@ -304,6 +368,13 @@ actual fun PlatformMapView(
             layer.masksToBounds = false
             setTransform(buildPillOffsetTransform(initPitch, initScale))
         }
+
+        val glossHighlight = UIView(frame = CGRectMake(4.0, 1.5, pillWidth - 8.0, 9.0)).apply {
+            backgroundColor = UIColor.colorWithWhite(1.0, alpha = 0.16)
+            layer.cornerRadius = 4.5
+            userInteractionEnabled = false
+        }
+        pillView.addSubview(glossHighlight)
 
         val iconView = UIImageView(frame = CGRectMake(9.0, 6.0, 14.0, 14.0)).apply {
             image = UIImage.systemImageNamed(symbolName as String)
