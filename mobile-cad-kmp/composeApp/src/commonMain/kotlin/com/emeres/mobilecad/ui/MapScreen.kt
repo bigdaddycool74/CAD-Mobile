@@ -258,9 +258,23 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "Enter the roundabout and take the 3rd exit onto " to "Entrez dans le rond-point et prenez la 3e sortie sur ",
         "Enter the roundabout" to "Entrez dans le rond-point",
         "Arrive at " to "Arrivée à ",
+        "The destination is on your left" to "La destination se trouve à votre gauche",
+        "The destination is on your right" to "La destination se trouve à votre droite",
+        "The destination is straight ahead" to "La destination se trouve droit devant",
+        "The destination is ahead" to "La destination se trouve devant vous",
         "Your destination is on the left" to "Votre destination est à gauche",
         "Your destination is on the right" to "Votre destination est à droite",
-        "You have arrived at your destination" to "Vous êtes arrivé à destination"
+        "Your destination is ahead" to "Votre destination est devant vous",
+        "You have arrived at your destination" to "Vous êtes arrivé à destination",
+        "You have arrived" to "Vous êtes arrivé",
+        "Bear left onto " to "Serrez à gauche sur ",
+        "Bear right onto " to "Serrez à droite sur ",
+        "Bear left toward " to "Serrez à gauche vers ",
+        "Bear right toward " to "Serrez à droite vers ",
+        "Bear left" to "Serrez à gauche",
+        "Bear right" to "Serrez à droite",
+        "Turn around when possible" to "Faites demi-tour dès que possible",
+        "Turn around" to "Faites demi-tour"
     )
 
     var result = trimmed
