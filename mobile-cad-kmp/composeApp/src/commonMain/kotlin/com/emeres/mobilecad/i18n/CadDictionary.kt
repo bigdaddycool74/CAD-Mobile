@@ -395,7 +395,7 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "CHAT_BOLO_JUST_NOW": "Just now",
   "CHAT_BOLO_ACK_TOAST": "Bulletin acknowledged & logged",
   "CHAT_OPENED_TOAST": "Chat opened: {0}",
-  "CHAT_BOLO_BROADCAST_TOAST": CadDictionary.get("CHAT_BOLO_BROADCAST_TOAST"),
+  "CHAT_BOLO_BROADCAST_TOAST": "BOLO bulletin broadcast",
   "CHAT_GROUP_CREATED_TOAST": "Group created: {0}",
   "CHAT_BOLO_TAG": "BOLO",
   "CHAT_BOLO_ACK_TAG": "ACK",
