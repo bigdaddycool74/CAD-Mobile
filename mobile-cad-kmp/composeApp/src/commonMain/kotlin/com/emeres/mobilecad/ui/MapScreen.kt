@@ -1301,53 +1301,114 @@ fun MapScreen(
                 }
             }
 
-            // Off-Screen SOS Edge Bearing Pill (high-contrast filled crimson, never collides with nav banner)
-            val primaryOffscreenSos = offscreenSosAlerts.firstOrNull()
-            if (primaryOffscreenSos != null) {
-                val distMeters = haversineMeters(effectiveUnitLat, effectiveUnitLng, primaryOffscreenSos.lat, primaryOffscreenSos.lng)
-                val bearing = bearingDegrees(effectiveUnitLat, effectiveUnitLng, primaryOffscreenSos.lat, primaryOffscreenSos.lng)
-                val bearingArrow = when (((bearing + 22.5f) % 360f) / 45f) {
-                    in 0f..1f -> "↑"
-                    in 1f..2f -> "↗"
-                    in 2f..3f -> "→"
-                    in 3f..4f -> "↘"
-                    in 4f..5f -> "↓"
-                    in 5f..6f -> "↙"
-                    in 6f..7f -> "←"
-                    else -> "↖"
-                }
-                Surface(
-                    color = Color(0xFFDC2626),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.85f)),
-                    shadowElevation = 8.dp,
+            // Off-Screen SOS Edge Bearing Pills: clamped inside safe viewport insets (clear of top nav card,
+            // bottom route bar, and right-edge controls) and stacked/grouped cleanly when multiple SOS alerts are off-screen
+            if (offscreenSosAlerts.isNotEmpty()) {
+                val sortedOffscreenSos = offscreenSosAlerts
+                    .distinctBy { it.unitId.uppercase() }
+                    .sortedBy { haversineMeters(effectiveUnitLat, effectiveUnitLng, it.lat, it.lng) }
+                val visibleSosPills = sortedOffscreenSos.take(2)
+                val overflowSosAlerts = sortedOffscreenSos.drop(2)
+
+                Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable {
-                            isOverviewMode = true
-                            focusSosTarget = primaryOffscreenSos
-                            focusSosTrigger++
-                        }
+                        .fillMaxWidth()
+                        .padding(end = 74.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.Start
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = bearingArrow,
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = "${primaryOffscreenSos.unitId} ${strings.sos}  •  ${formatDistance(distMeters)}",
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                    visibleSosPills.forEach { sosAlert ->
+                        val distMeters = haversineMeters(effectiveUnitLat, effectiveUnitLng, sosAlert.lat, sosAlert.lng)
+                        val bearing = bearingDegrees(effectiveUnitLat, effectiveUnitLng, sosAlert.lat, sosAlert.lng)
+                        val bearingArrow = when (((bearing + 22.5f) % 360f) / 45f) {
+                            in 0f..1f -> "↑"
+                            in 1f..2f -> "↗"
+                            in 2f..3f -> "→"
+                            in 3f..4f -> "↘"
+                            in 4f..5f -> "↓"
+                            in 5f..6f -> "↙"
+                            in 6f..7f -> "←"
+                            else -> "↖"
+                        }
+                        Surface(
+                            color = Color(0xFFDC2626),
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.85f)),
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable {
+                                    showLayersPopover = false
+                                    isOverviewMode = true
+                                    focusSosTarget = sosAlert
+                                    focusSosTrigger++
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = bearingArrow,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = "${sosAlert.unitId} ${strings.sos}  •  ${formatDistance(distMeters)}",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    if (overflowSosAlerts.isNotEmpty()) {
+                        val nextOverflow = overflowSosAlerts.first()
+                        val overflowCallsigns = overflowSosAlerts.joinToString(", ") { it.unitId }
+                        Surface(
+                            color = Color(0xFF991B1B),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.80f)),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    showLayersPopover = false
+                                    isOverviewMode = true
+                                    focusSosTarget = nextOverflow
+                                    focusSosTrigger++
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = "+${overflowSosAlerts.size} ${strings.sos}",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = "• $overflowCallsigns",
+                                    color = Color.White.copy(alpha = 0.90f),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1364,7 +1425,11 @@ fun MapScreen(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 18.dp, bottom = if (selectedPin != null) 172.dp else 20.dp),
+                    .padding(
+                        top = if (bestRouteActive) 144.dp else 16.dp,
+                        end = 18.dp,
+                        bottom = if (selectedPin != null) 172.dp else 20.dp
+                    ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -1942,6 +2007,7 @@ fun MapScreen(
         }
 
         // Map & Tactical Layers Popover with transparent tap-outside-to-dismiss scrim
+        // Constrained inside safe viewport insets so it never overlaps the top turn-by-turn card or bottom route bar
         if (showLayersPopover) {
             Box(
                 modifier = Modifier
@@ -1952,18 +2018,34 @@ fun MapScreen(
                         onClick = { showLayersPopover = false }
                     )
             )
-            TacticalLayersPopover(
-                strings = strings,
-                language = language,
-                unitId = unitId,
-                unitAgency = unitAgency,
-                config = layerConfig,
-                onUpdate = onUpdateLayerConfig,
-                onDismiss = { showLayersPopover = false },
+            val popoverTopInset = when {
+                bestRouteActive && offscreenSosAlerts.isNotEmpty() -> 196.dp
+                bestRouteActive -> 148.dp
+                offscreenSosAlerts.isNotEmpty() -> 72.dp
+                else -> 16.dp
+            }
+            val popoverBottomInset = if (selectedPin != null) 172.dp else 20.dp
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 74.dp, bottom = 172.dp)
-            )
+                    .fillMaxSize()
+                    .padding(
+                        top = popoverTopInset,
+                        bottom = popoverBottomInset,
+                        start = 12.dp,
+                        end = 74.dp
+                    ),
+                contentAlignment = Alignment.BottomEnd
+            ) {
+                TacticalLayersPopover(
+                    strings = strings,
+                    language = language,
+                    unitId = unitId,
+                    unitAgency = unitAgency,
+                    config = layerConfig,
+                    onUpdate = onUpdateLayerConfig,
+                    onDismiss = { showLayersPopover = false }
+                )
+            }
         }
 
         // Unit Inspector Bottom Sheet when a live fleet marker is tapped
@@ -2414,6 +2496,7 @@ private fun TacticalLayersPopover(
 
             Column(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp)

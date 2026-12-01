@@ -23,6 +23,7 @@ import com.emeres.mobilecad.model.parseTurnDirection
 import com.emeres.mobilecad.ui.UnitAgency
 import com.emeres.mobilecad.ui.UnitMarkerMetrics
 import com.emeres.mobilecad.ui.resolveUnitAgency
+import com.emeres.mobilecad.ui.resolveUnitMarkerAssetName
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
@@ -131,21 +132,26 @@ actual fun PlatformMapView(
     fun computeRelativeBearing(bearingDegrees: Float, mapHeading: Double): Double =
         (((bearingDegrees.toDouble() - mapHeading) % 360.0) + 360.0) % 360.0
 
-    fun buildVehiclePerspectiveTransform(
+    // Road-plane directional ring rotates smoothly to travel bearing and foreshortens onto the road plane
+    fun buildRingPerspectiveTransform(
         relativeBearingDegrees: Double,
         mapPitch: Double,
         zoomScale: Double
     ) = CGAffineTransformConcat(
         CGAffineTransformMakeRotation(relativeBearingDegrees * PI / 180.0),
-        CGAffineTransformMakeScale(zoomScale, zoomScale * UnitMarkerMetrics.roadPlaneScaleY(mapPitch))
+        CGAffineTransformMakeScale(zoomScale, zoomScale * UnitMarkerMetrics.roadPlaneScaleY(mapPitch) * 0.72)
     )
+
+    // Upright 3D isometric vehicle (facing ~45 deg NE) scales cleanly around its undercarriage
+    fun buildVehicleScaleTransform(zoomScale: Double) =
+        CGAffineTransformMakeScale(zoomScale, zoomScale)
 
     fun buildGroundShadowTransform(mapPitch: Double, zoomScale: Double) = run {
         val grounding = UnitMarkerMetrics.roadPlaneGroundingIntensity(mapPitch)
         val scaleY = UnitMarkerMetrics.roadPlaneScaleY(mapPitch)
-        val sx = zoomScale * (0.94 + grounding * 0.14)
-        val sy = zoomScale * scaleY * (0.68 - grounding * 0.12)
-        val dy = grounding * 4.5
+        val sx = zoomScale * (0.96 + grounding * 0.12)
+        val sy = zoomScale * scaleY * (0.58 - grounding * 0.08)
+        val dy = grounding * 2.5
         CGAffineTransformConcat(
             CGAffineTransformMakeScale(sx, sy),
             CGAffineTransformMakeTranslation(0.0, dy)
@@ -154,15 +160,16 @@ actual fun PlatformMapView(
 
     fun buildPillOffsetTransform(mapPitch: Double, zoomScale: Double) = run {
         val scaleY = UnitMarkerMetrics.roadPlaneScaleY(mapPitch)
-        val dy = (((zoomScale * scaleY) - 1.0) * 18.0).coerceIn(-10.0, 8.0)
+        val dy = (((zoomScale * scaleY) - 1.0) * 12.0).coerceIn(-5.0, 6.0)
         CGAffineTransformMakeTranslation(0.0, dy)
     }
 
     fun applyVehiclePerspective(mv: MKMapView, animated: Boolean) {
         val unitView = mv.viewForAnnotation(unitAnnotation) ?: return
-        val vehicleImg = unitView.viewWithTag(1001L) ?: return
+        val ringView = unitView.viewWithTag(1001L) ?: return
         val pillView = unitView.viewWithTag(1002L)
         val groundShadow = unitView.viewWithTag(1003L)
+        val vehicleImg = unitView.viewWithTag(1004L)
         val pitch = mv.camera.pitch
         val relBearing = computeRelativeBearing(currentBearing, mv.camera.heading)
         val zoomScale = UnitMarkerMetrics.ownshipScaleForCameraDistance(
@@ -181,13 +188,15 @@ actual fun PlatformMapView(
         lastAppliedPitch = pitch
         lastAppliedZoomScale = zoomScale
 
-        val vehicleTransform = buildVehiclePerspectiveTransform(relBearing, pitch, zoomScale)
+        val ringTransform = buildRingPerspectiveTransform(relBearing, pitch, zoomScale)
+        val vehicleTransform = buildVehicleScaleTransform(zoomScale)
         val shadowTransform = buildGroundShadowTransform(pitch, zoomScale)
-        val shadowAlpha = 0.24 + UnitMarkerMetrics.roadPlaneGroundingIntensity(pitch) * 0.42
+        val shadowAlpha = 0.28 + UnitMarkerMetrics.roadPlaneGroundingIntensity(pitch) * 0.36
         val pillTransform = buildPillOffsetTransform(pitch, zoomScale)
 
         val applyBlock = {
-            vehicleImg.setTransform(vehicleTransform)
+            ringView.setTransform(ringTransform)
+            vehicleImg?.setTransform(vehicleTransform)
             groundShadow?.let {
                 it.setTransform(shadowTransform)
                 it.alpha = shadowAlpha
@@ -213,10 +222,18 @@ actual fun PlatformMapView(
     }
 
     fun buildUnitAnnotationView(annotation: MKAnnotationProtocol): MKAnnotationView {
+        val frameWidth = 132.0
+        val frameHeight = 96.0
+        val vehicleSize = UnitMarkerMetrics.OWNSHIP_VEHICLE_SIZE_PT // 48.0 pt
+        val vehicleTop = 8.0
+        // Anchor MKAnnotationView.centerOffset to the 3D vehicle's road-contact/undercarriage point (~70% down)
+        val roadAnchorY = vehicleTop + vehicleSize * UnitMarkerMetrics.ROAD_CONTACT_ANCHOR_Y_FRACTION
+        val anchorCenterOffsetY = (frameHeight / 2.0) - roadAnchorY
+
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = "UnitMarker3D").apply {
             canShowCallout = false
-            setFrame(CGRectMake(0.0, 0.0, 136.0, 118.0))
-            setCenterOffset(CGPointMake(0.0, 17.0))
+            setFrame(CGRectMake(0.0, 0.0, frameWidth, frameHeight))
+            setCenterOffset(CGPointMake(0.0, anchorCenterOffsetY))
             backgroundColor = UIColor.clearColor
             displayPriority = MKFeatureDisplayPriorityRequired
             zPriority = MKAnnotationViewZPriorityMax
@@ -224,11 +241,7 @@ actual fun PlatformMapView(
         }
 
         val agency = currentUnitAgency
-        val assetName = when (agency) {
-            UnitAgency.EMS -> "marker_ambulance"
-            UnitAgency.POLICE -> "marker_police"
-            UnitAgency.FIRE -> "marker_fire"
-        }
+        val assetName = resolveUnitMarkerAssetName(agency)
 
         val initPitch = mapViewRef?.camera?.pitch ?: 0.0
         val initHeading = mapViewRef?.camera?.heading ?: 0.0
@@ -238,23 +251,31 @@ actual fun PlatformMapView(
         val initGrounding = UnitMarkerMetrics.roadPlaneGroundingIntensity(initPitch)
 
         val haloColor = when (agency) {
-            UnitAgency.EMS -> UIColor.colorWithRed(0.94, 0.27, 0.27, 0.48)
-            UnitAgency.POLICE -> UIColor.colorWithRed(0.23, 0.51, 0.96, 0.48)
-            UnitAgency.FIRE -> UIColor.colorWithRed(0.98, 0.45, 0.09, 0.48)
+            UnitAgency.EMS -> UIColor.colorWithRed(0.94, 0.27, 0.27, 0.44)
+            UnitAgency.POLICE -> UIColor.colorWithRed(0.23, 0.51, 0.96, 0.44)
+            UnitAgency.FIRE -> UIColor.colorWithRed(0.98, 0.45, 0.09, 0.44)
         }
 
-        // Soft road-plane ground contact shadow and subtle agency halo underneath the vehicle puck
-        val groundShadowView = UIView(frame = CGRectMake(34.0, 14.0, 68.0, 68.0)).apply {
+        // Soft road-plane ground contact shadow anchored directly beneath the tires
+        val shadowSize = 54.0
+        val groundShadowView = UIView(
+            frame = CGRectMake(
+                (frameWidth - shadowSize) / 2.0,
+                roadAnchorY - shadowSize / 2.0 + 1.5,
+                shadowSize,
+                shadowSize
+            )
+        ).apply {
             tag = 1003L
-            backgroundColor = UIColor.colorWithRed(0.02, 0.04, 0.08, 0.52)
-            layer.cornerRadius = 34.0
-            layer.borderWidth = 1.5
+            backgroundColor = UIColor.colorWithRed(0.02, 0.04, 0.08, 0.50)
+            layer.cornerRadius = shadowSize / 2.0
+            layer.borderWidth = 1.2
             layer.borderColor = haloColor.CGColor
             layer.shadowColor = UIColor.blackColor.CGColor
-            layer.shadowOpacity = 0.65f
-            layer.shadowRadius = 7.0
+            layer.shadowOpacity = 0.58f
+            layer.shadowRadius = 6.0
             layer.shadowOffset = CGSizeMake(0.0, 2.0)
-            alpha = 0.24 + initGrounding * 0.42
+            alpha = 0.28 + initGrounding * 0.36
             setTransform(buildGroundShadowTransform(initPitch, initScale))
         }
         view.addSubview(groundShadowView)
@@ -265,16 +286,24 @@ actual fun PlatformMapView(
             UnitAgency.FIRE -> UIColor.colorWithRed(0.98, 0.45, 0.09, 0.92)
         }
 
-        // Rotating vehicle + directional heading ring puck (350ms smooth rotation + road-plane foreshortening)
-        val puckContainer = UIView(frame = CGRectMake(34.0, 8.0, 68.0, 68.0)).apply {
+        // Rotating road-plane directional heading ring + 12-o'clock chevron grounded under the undercarriage
+        val ringBoxSize = UnitMarkerMetrics.OWNSHIP_BASE_SIZE_PT // 60.0 pt
+        val ringContainer = UIView(
+            frame = CGRectMake(
+                (frameWidth - ringBoxSize) / 2.0,
+                roadAnchorY - ringBoxSize / 2.0,
+                ringBoxSize,
+                ringBoxSize
+            )
+        ).apply {
             tag = 1001L
             backgroundColor = UIColor.clearColor
             clipsToBounds = false
-            setTransform(buildVehiclePerspectiveTransform(initRelBearing, initPitch, initScale))
+            setTransform(buildRingPerspectiveTransform(initRelBearing, initPitch, initScale))
         }
 
-        val ringCenter = CGPointMake(34.0, 36.0)
-        val ringRadius = 28.0
+        val ringCenter = CGPointMake(ringBoxSize / 2.0, ringBoxSize / 2.0)
+        val ringRadius = 22.0
         val ringPath = UIBezierPath.bezierPathWithArcCenter(
             center = ringCenter,
             radius = ringRadius,
@@ -284,15 +313,15 @@ actual fun PlatformMapView(
         )
         val ringBackdropLayer = CAShapeLayer().apply {
             path = ringPath.CGPath
-            fillColor = UIColor.colorWithRed(0.06, 0.09, 0.16, 0.34).CGColor
+            fillColor = UIColor.colorWithRed(0.06, 0.09, 0.16, 0.26).CGColor
             strokeColor = ringAccent.CGColor
-            lineWidth = 2.6
+            lineWidth = 2.4
         }
-        puckContainer.layer.addSublayer(ringBackdropLayer)
+        ringContainer.layer.addSublayer(ringBackdropLayer)
 
         val innerRingPath = UIBezierPath.bezierPathWithArcCenter(
             center = ringCenter,
-            radius = ringRadius - 1.4,
+            radius = ringRadius - 1.3,
             startAngle = 0.0,
             endAngle = 2.0 * PI,
             clockwise = true
@@ -301,37 +330,42 @@ actual fun PlatformMapView(
             path = innerRingPath.CGPath
             fillColor = UIColor.clearColor.CGColor
             strokeColor = UIColor.colorWithWhite(1.0, alpha = 0.55).CGColor
-            lineWidth = 0.9
+            lineWidth = 0.85
         }
-        puckContainer.layer.addSublayer(innerRingLayer)
+        ringContainer.layer.addSublayer(innerRingLayer)
 
-        // Crisp 12-o'clock forward directional heading chevron attached to the ring
+        // Crisp 12-o'clock forward directional heading chevron attached to the road-plane ring
         val chevronPath = UIBezierPath().apply {
-            moveToPoint(CGPointMake(34.0, 1.5))
-            addLineToPoint(CGPointMake(40.0, 10.0))
-            addLineToPoint(CGPointMake(34.0, 7.6))
-            addLineToPoint(CGPointMake(28.0, 10.0))
+            moveToPoint(CGPointMake(ringBoxSize / 2.0, ringBoxSize / 2.0 - ringRadius - 6.0))
+            addLineToPoint(CGPointMake(ringBoxSize / 2.0 + 5.5, ringBoxSize / 2.0 - ringRadius + 1.5))
+            addLineToPoint(CGPointMake(ringBoxSize / 2.0, ringBoxSize / 2.0 - ringRadius - 0.8))
+            addLineToPoint(CGPointMake(ringBoxSize / 2.0 - 5.5, ringBoxSize / 2.0 - ringRadius + 1.5))
             closePath()
         }
         val chevronLayer = CAShapeLayer().apply {
             path = chevronPath.CGPath
             fillColor = ringAccent.CGColor
             strokeColor = UIColor.colorWithWhite(1.0, alpha = 0.90).CGColor
-            lineWidth = 1.0
+            lineWidth = 0.95
             lineCap = "round"
             lineJoin = "round"
         }
-        puckContainer.layer.addSublayer(chevronLayer)
+        ringContainer.layer.addSublayer(chevronLayer)
+        view.addSubview(ringContainer)
 
-        val vehicleImageView = UIImageView(frame = CGRectMake(9.0, 11.0, 50.0, 50.0)).apply {
+        // Upright 3D isometric vehicle (facing ~45 deg NE) anchored cleanly at its undercarriage
+        val vehicleImageView = UIImageView(
+            frame = CGRectMake((frameWidth - vehicleSize) / 2.0, vehicleTop, vehicleSize, vehicleSize)
+        ).apply {
+            tag = 1004L
             image = UIImage.imageNamed(assetName)
             contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
+            setTransform(buildVehicleScaleTransform(initScale))
         }
-        puckContainer.addSubview(vehicleImageView)
-        view.addSubview(puckContainer)
+        view.addSubview(vehicleImageView)
 
-        val pillWidth = (currentUnitId.length * 9.0 + 42.0).coerceIn(76.0, 128.0)
-        val pillX = (136.0 - pillWidth) / 2.0
+        val pillWidth = (currentUnitId.length * 9.0 + 42.0).coerceIn(76.0, 124.0)
+        val pillX = (frameWidth - pillWidth) / 2.0
 
         val (capsuleBg, rimColor, symbolName, symbolTint) = when (agency) {
             UnitAgency.EMS -> listOf(
@@ -354,9 +388,8 @@ actual fun PlatformMapView(
             )
         }
 
-        // Upright, horizontal, high-contrast dark 3D glass capsule underneath the vehicle marker
-        // so white callsign text stays crisp in both Day (light tiles) and Night modes
-        val pillView = UIView(frame = CGRectMake(pillX, 82.0, pillWidth, 26.0)).apply {
+        // Upright, horizontal, decoupled callsign capsule directly underneath the vehicle tires
+        val pillView = UIView(frame = CGRectMake(pillX, 60.0, pillWidth, 26.0)).apply {
             tag = 1002L
             backgroundColor = capsuleBg as UIColor
             layer.cornerRadius = 13.0
@@ -397,36 +430,42 @@ actual fun PlatformMapView(
         return view
     }
 
-    fun resolveSosVehicleAsset(unitCallsign: String): String {
-        val u = unitCallsign.trim().uppercase()
-        return when {
-            u.startsWith("AMB") || u.startsWith("MED") -> "marker_ambulance"
-            u.startsWith("CAR") || u.startsWith("PD") || u.startsWith("POL") -> "marker_police"
-            u.startsWith("ENG") || u.startsWith("LAD") || u.startsWith("FIRE") || u.startsWith("POMP") || u.startsWith("CHEF") -> "marker_fire"
-            else -> "marker_ambulance"
-        }
-    }
-
     fun buildSosBeaconAnnotationView(annotation: MKAnnotationProtocol, unitCallsign: String): MKAnnotationView {
+        val frameWidth = 132.0
+        val frameHeight = 96.0
+        val vehicleSize = UnitMarkerMetrics.SOS_VEHICLE_SIZE_PT // 46.0 pt
+        val vehicleTop = 8.0
+        // Anchor MKAnnotationView.centerOffset to the 3D vehicle's road-contact/undercarriage point
+        val roadAnchorY = vehicleTop + vehicleSize * UnitMarkerMetrics.ROAD_CONTACT_ANCHOR_Y_FRACTION
+        val anchorCenterOffsetY = (frameHeight / 2.0) - roadAnchorY
+
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = null).apply {
             canShowCallout = false
-            setFrame(CGRectMake(0.0, 0.0, 124.0, 96.0))
-            setCenterOffset(CGPointMake(0.0, -8.0))
+            setFrame(CGRectMake(0.0, 0.0, frameWidth, frameHeight))
+            setCenterOffset(CGPointMake(0.0, anchorCenterOffsetY))
             backgroundColor = UIColor.clearColor
             displayPriority = MKFeatureDisplayPriorityRequired
             layer.zPosition = 999.0
         }
 
-        // Expanding pulsing crimson halo ring
-        val pulseView = UIView(frame = CGRectMake(39.0, 10.0, 46.0, 46.0)).apply {
-            backgroundColor = UIColor.colorWithRed(0.94, green = 0.27, blue = 0.27, alpha = 0.55)
-            layer.cornerRadius = 23.0
+        // Expanding pulsing crimson halo ring grounded at the vehicle's road-contact point
+        val pulseSize = 44.0
+        val pulseView = UIView(
+            frame = CGRectMake(
+                (frameWidth - pulseSize) / 2.0,
+                roadAnchorY - pulseSize / 2.0,
+                pulseSize,
+                pulseSize
+            )
+        ).apply {
+            backgroundColor = UIColor.colorWithRed(0.94, green = 0.27, blue = 0.27, alpha = 0.45)
+            layer.cornerRadius = pulseSize / 2.0
             layer.borderWidth = 2.0
             layer.borderColor = UIColor.colorWithRed(1.0, green = 0.55, blue = 0.55, alpha = 0.90).CGColor
         }
         val scaleAnim = CABasicAnimation.animationWithKeyPath("transform.scale").apply {
             fromValue = 1.0
-            toValue = 2.15
+            toValue = 2.10
             duration = 1.45
             repeatCount = Float.POSITIVE_INFINITY
             removedOnCompletion = false
@@ -442,28 +481,41 @@ actual fun PlatformMapView(
         pulseView.layer.addAnimation(opacityAnim, forKey = "sosPulseOpacity")
         view.addSubview(pulseView)
 
-        // Solid crimson beacon circle with the app's custom vehicle icon
-        val coreCircle = UIView(frame = CGRectMake(39.0, 10.0, 46.0, 46.0)).apply {
-            backgroundColor = UIColor.colorWithRed(0.86, green = 0.15, blue = 0.15, alpha = 1.0)
-            layer.cornerRadius = 23.0
-            layer.borderWidth = 2.5
-            layer.borderColor = UIColor.whiteColor.CGColor
+        // Road-plane crimson distress base ring beneath the 3D vehicle tires
+        val baseRingSize = 46.0
+        val baseRing = UIView(
+            frame = CGRectMake(
+                (frameWidth - baseRingSize) / 2.0,
+                roadAnchorY - baseRingSize / 2.0,
+                baseRingSize,
+                baseRingSize
+            )
+        ).apply {
+            backgroundColor = UIColor.colorWithRed(0.86, green = 0.15, blue = 0.15, alpha = 0.30)
+            layer.cornerRadius = baseRingSize / 2.0
+            layer.borderWidth = 2.4
+            layer.borderColor = UIColor.colorWithRed(0.98, green = 0.28, blue = 0.28, alpha = 0.96).CGColor
             layer.shadowColor = UIColor.colorWithRed(0.86, green = 0.15, blue = 0.15, alpha = 1.0).CGColor
-            layer.shadowOpacity = 0.75f
-            layer.shadowRadius = 8.0
+            layer.shadowOpacity = 0.70f
+            layer.shadowRadius = 7.0
+            setTransform(CGAffineTransformMakeScale(1.0, 0.68))
         }
-        val vehicleImg = UIImageView(frame = CGRectMake(5.0, 5.0, 36.0, 36.0)).apply {
-            image = UIImage.imageNamed(resolveSosVehicleAsset(unitCallsign))
+        view.addSubview(baseRing)
+
+        // Upright 3D isometric vehicle (routed through the single deterministic mapper)
+        val vehicleImg = UIImageView(
+            frame = CGRectMake((frameWidth - vehicleSize) / 2.0, vehicleTop, vehicleSize, vehicleSize)
+        ).apply {
+            image = UIImage.imageNamed(resolveUnitMarkerAssetName(unitCallsign))
             contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
         }
-        coreCircle.addSubview(vehicleImg)
-        view.addSubview(coreCircle)
+        view.addSubview(vehicleImg)
 
-        // Crisp "UNIT - SOS" pill label directly below the beacon
+        // Crisp decoupled "UNIT - SOS" pill label directly below the vehicle tires
         val pillText = "$unitCallsign - SOS"
-        val pillWidth = (pillText.length * 7.8 + 20.0).coerceIn(82.0, 122.0)
-        val pillX = (124.0 - pillWidth) / 2.0
-        val pillView = UIView(frame = CGRectMake(pillX, 60.0, pillWidth, 24.0)).apply {
+        val pillWidth = (pillText.length * 7.8 + 20.0).coerceIn(84.0, 126.0)
+        val pillX = (frameWidth - pillWidth) / 2.0
+        val pillView = UIView(frame = CGRectMake(pillX, 58.0, pillWidth, 24.0)).apply {
             backgroundColor = UIColor.colorWithRed(0.55, green = 0.08, blue = 0.10, alpha = 0.96)
             layer.cornerRadius = 12.0
             layer.borderWidth = 1.5
@@ -591,7 +643,9 @@ actual fun PlatformMapView(
                                 mapView = mapView,
                                 config = currentLayerConfig,
                                 unitLat = currentUnitLat,
-                                unitLng = currentUnitLng
+                                unitLng = currentUnitLng,
+                                agency = currentUnitAgency,
+                                isNavigating = currentIsNavigating
                             )
                         }
                     } catch (_: Throwable) {
@@ -929,10 +983,12 @@ actual fun PlatformMapView(
         }
     }
 
-    // Sync role-aware tactical map layers after MKMapView is mounted
+    // Sync role-aware tactical map layers & MapKit POI filter after MKMapView is mounted
     LaunchedEffect(
         mapViewRef,
         layerConfig,
+        unitAgency,
+        currentIsNavigating,
         (unitLat * 100.0).toInt(),
         (unitLng * 100.0).toInt(),
         dictSnapshot.language,
@@ -944,7 +1000,9 @@ actual fun PlatformMapView(
                 mapView = mv,
                 config = layerConfig,
                 unitLat = unitLat,
-                unitLng = unitLng
+                unitLng = unitLng,
+                agency = unitAgency,
+                isNavigating = currentIsNavigating
             )
         } catch (_: Throwable) {
         }
@@ -957,6 +1015,18 @@ actual fun PlatformMapView(
                 showsUserLocation = true
                 showsCompass = true
                 showsScale = true
+                layoutMargins = UIEdgeInsetsMake(
+                    if (bestRouteActive) 144.0 else 16.0,
+                    16.0,
+                    180.0,
+                    78.0
+                )
+                tacticalController.applyRoleAwarePoiFilter(
+                    mapView = this,
+                    agency = unitAgency,
+                    config = layerConfig,
+                    isNavigating = bestRouteActive && !isOverviewMode
+                )
                 overrideUserInterfaceStyle = if (nightMode) {
                     UIUserInterfaceStyle.UIUserInterfaceStyleDark
                 } else {
@@ -974,6 +1044,12 @@ actual fun PlatformMapView(
         },
         update = { mapView ->
             mapView.delegate = delegate
+            mapView.layoutMargins = UIEdgeInsetsMake(
+                if (bestRouteActive) 144.0 else 16.0,
+                16.0,
+                180.0,
+                78.0
+            )
             mapView.overrideUserInterfaceStyle = if (nightMode) {
                 UIUserInterfaceStyle.UIUserInterfaceStyleDark
             } else {

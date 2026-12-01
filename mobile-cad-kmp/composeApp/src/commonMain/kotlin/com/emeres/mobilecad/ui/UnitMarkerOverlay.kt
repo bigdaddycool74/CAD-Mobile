@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,6 +52,7 @@ import mobilecad_kmp.composeapp.generated.resources.Res
 import mobilecad_kmp.composeapp.generated.resources.marker_ambulance
 import mobilecad_kmp.composeapp.generated.resources.marker_fire
 import mobilecad_kmp.composeapp.generated.resources.marker_police
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -63,14 +65,47 @@ enum class UnitAgency {
     FIRE
 }
 
+enum class UnitMarkerKind(val iosAssetName: String) {
+    AMBULANCE("marker_ambulance"),
+    POLICE("marker_police"),
+    FIRE("marker_fire")
+}
+
 fun resolveUnitAgency(unitId: String): UnitAgency {
     val upper = unitId.trim().uppercase()
     return when {
-        upper.startsWith("POL") || upper.startsWith("CAR") -> UnitAgency.POLICE
-        upper.startsWith("FIRE") || upper.startsWith("ENG") || upper.startsWith("LAD") -> UnitAgency.FIRE
+        upper.startsWith("POL") || upper.startsWith("CAR") || upper.startsWith("PD") ||
+            upper.startsWith("SQ") || upper.startsWith("PATROL") -> UnitAgency.POLICE
+        upper.startsWith("FIRE") || upper.startsWith("ENG") || upper.startsWith("LAD") ||
+            upper.startsWith("POMP") || upper.startsWith("CHEF") || upper.startsWith("RES") ||
+            upper.startsWith("TRK") || upper.startsWith("BATT") -> UnitAgency.FIRE
         else -> UnitAgency.EMS
     }
 }
+
+fun resolveUnitMarkerKind(agency: UnitAgency): UnitMarkerKind = when (agency) {
+    UnitAgency.EMS -> UnitMarkerKind.AMBULANCE
+    UnitAgency.POLICE -> UnitMarkerKind.POLICE
+    UnitAgency.FIRE -> UnitMarkerKind.FIRE
+}
+
+fun resolveUnitMarkerKind(unitId: String): UnitMarkerKind =
+    resolveUnitMarkerKind(resolveUnitAgency(unitId))
+
+fun resolveUnitMarkerAssetName(agency: UnitAgency): String =
+    resolveUnitMarkerKind(agency).iosAssetName
+
+fun resolveUnitMarkerAssetName(unitId: String): String =
+    resolveUnitMarkerKind(unitId).iosAssetName
+
+fun resolveUnitMarkerDrawable(agency: UnitAgency): DrawableResource = when (resolveUnitMarkerKind(agency)) {
+    UnitMarkerKind.AMBULANCE -> Res.drawable.marker_ambulance
+    UnitMarkerKind.POLICE -> Res.drawable.marker_police
+    UnitMarkerKind.FIRE -> Res.drawable.marker_fire
+}
+
+fun resolveUnitMarkerDrawable(unitId: String): DrawableResource =
+    resolveUnitMarkerDrawable(resolveUnitAgency(unitId))
 
 fun computeBearingDegrees(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float {
     val phi1 = lat1 * PI / 180.0
@@ -83,8 +118,14 @@ fun computeBearingDegrees(lat1: Double, lng1: Double, lat2: Double, lng2: Double
 }
 
 object UnitMarkerMetrics {
-    const val OWNSHIP_BASE_SIZE_PT = 68.0
-    const val FLEET_BASE_SIZE_PT = 46.0
+    const val OWNSHIP_BASE_SIZE_PT = 60.0
+    const val FLEET_BASE_SIZE_PT = 50.0
+    const val OWNSHIP_VEHICLE_SIZE_PT = 48.0
+    const val FLEET_VEHICLE_SIZE_PT = 44.0
+    const val SOS_VEHICLE_SIZE_PT = 46.0
+    const val MIN_TOUCH_TARGET_PT = 48.0
+    // Road-contact / undercarriage anchor fraction inside the 512x512 3D isometric PNGs (all facing ~45 deg NE)
+    const val ROAD_CONTACT_ANCHOR_Y_FRACTION = 0.70
     const val BEARING_ANIMATION_MS = 350
     const val BEARING_ANIMATION_SEC = 0.35
     const val PITCH_GROUNDING_THRESHOLD_DEG = 20.0
@@ -207,11 +248,7 @@ fun UnitMarkerWithGlassPill(
         animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
     )
 
-    val markerRes = when (agency) {
-        UnitAgency.EMS -> Res.drawable.marker_ambulance
-        UnitAgency.POLICE -> Res.drawable.marker_police
-        UnitAgency.FIRE -> Res.drawable.marker_fire
-    }
+    val markerRes = resolveUnitMarkerDrawable(agency)
 
     val (glassTop, glassBottom, rimColor, iconTint, iconVector) = when (agency) {
         UnitAgency.EMS -> Tuple5(
@@ -244,31 +281,35 @@ fun UnitMarkerWithGlassPill(
     }
 
     Column(
-        modifier = modifier,
+        modifier = modifier.sizeIn(
+            minWidth = UnitMarkerMetrics.MIN_TOUCH_TARGET_PT.dp,
+            minHeight = UnitMarkerMetrics.MIN_TOUCH_TARGET_PT.dp
+        ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Road-contact stage: undercarriage sits at the anchor center (y ~= 40.dp) rather than the roof center
         Box(
-            modifier = Modifier.size(80.dp),
+            modifier = Modifier.size(width = 72.dp, height = 58.dp),
             contentAlignment = Alignment.Center
         ) {
-            // Soft road-plane ground shadow and subtle agency halo (intensifies when pitched > 20 deg)
+            // Soft road-plane ground contact shadow anchored directly beneath the tires
             Canvas(
                 modifier = Modifier
-                    .size(74.dp)
-                    .offset(y = (3f + animatedGrounding * 4f).dp)
+                    .size(56.dp)
+                    .offset(y = (11f + animatedGrounding * 2.5f).dp)
                     .graphicsLayer {
-                        scaleX = animatedScale * (0.94f + animatedGrounding * 0.14f)
-                        scaleY = animatedScale * animatedRoadScaleY * (0.68f - animatedGrounding * 0.10f)
+                        scaleX = animatedScale * (0.96f + animatedGrounding * 0.12f)
+                        scaleY = animatedScale * animatedRoadScaleY * (0.58f - animatedGrounding * 0.08f)
                     }
             ) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val radius = size.minDimension / 2f
-                val shadowAlpha = 0.24f + animatedGrounding * 0.34f
+                val shadowAlpha = 0.28f + animatedGrounding * 0.32f
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
                             Color.Black.copy(alpha = shadowAlpha),
-                            haloAccent.copy(alpha = 0.12f + animatedGrounding * 0.18f),
+                            haloAccent.copy(alpha = 0.14f + animatedGrounding * 0.16f),
                             Color.Transparent
                         ),
                         center = center,
@@ -279,91 +320,86 @@ fun UnitMarkerWithGlassPill(
                 )
             }
 
-            // Vehicle + directional ring puck: rotates smoothly along travel bearing, then foreshortens onto the road plane
+            // Road-plane directional ring + forward heading chevron: rotates smoothly to travel bearing
+            // while foreshortening onto the road plane beneath the vehicle undercarriage
             Box(
                 modifier = Modifier
                     .size(UnitMarkerMetrics.OWNSHIP_BASE_SIZE_PT.dp)
+                    .offset(y = 10.dp)
                     .graphicsLayer {
                         scaleX = animatedScale
-                        scaleY = animatedScale * animatedRoadScaleY
+                        scaleY = animatedScale * animatedRoadScaleY * 0.72f
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Box(
+                Canvas(
                     modifier = Modifier
                         .size(UnitMarkerMetrics.OWNSHIP_BASE_SIZE_PT.dp)
-                        .rotate(animatedBearing),
-                    contentAlignment = Alignment.Center
+                        .rotate(animatedBearing)
                 ) {
-                    Canvas(modifier = Modifier.size(UnitMarkerMetrics.OWNSHIP_BASE_SIZE_PT.dp)) {
-                        val cx = size.width / 2f
-                        val cy = size.height / 2f + 2f
-                        val ringRadius = size.minDimension * 0.42f
-                        // Subtle translucent base disc so the 3D vehicle pops on both light and dark map tiles
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF0F172A).copy(alpha = if (nightMode) 0.42f else 0.28f),
-                                    haloAccent.copy(alpha = 0.14f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(cx, cy),
-                                radius = ringRadius
-                            ),
-                            radius = ringRadius,
-                            center = Offset(cx, cy)
-                        )
-                        // Crisp glowing agency directional ring
-                        drawCircle(
-                            color = haloAccent.copy(alpha = 0.88f),
-                            radius = ringRadius,
-                            center = Offset(cx, cy),
-                            style = Stroke(width = 2.6.dp.toPx())
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.55f),
-                            radius = ringRadius - 1.2.dp.toPx(),
-                            center = Offset(cx, cy),
-                            style = Stroke(width = 0.9.dp.toPx())
-                        )
-                        // Forward 12-o'clock directional heading chevron
-                        val tipY = cy - ringRadius - 6.dp.toPx()
-                        val baseY = cy - ringRadius + 1.5.dp.toPx()
-                        val halfW = 5.5.dp.toPx()
-                        val chevron = Path().apply {
-                            moveTo(cx, tipY)
-                            lineTo(cx + halfW, baseY)
-                            lineTo(cx, baseY - 2.2.dp.toPx())
-                            lineTo(cx - halfW, baseY)
-                            close()
-                        }
-                        drawPath(path = chevron, color = haloAccent)
-                        drawPath(
-                            path = chevron,
-                            color = Color.White.copy(alpha = 0.90f),
-                            style = Stroke(
-                                width = 1.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
-                            )
-                        )
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val ringRadius = size.minDimension * 0.36f
+                    drawCircle(
+                        color = haloAccent.copy(alpha = 0.84f),
+                        radius = ringRadius,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 2.2.dp.toPx())
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.50f),
+                        radius = ringRadius - 1.1.dp.toPx(),
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 0.8.dp.toPx())
+                    )
+                    // Forward 12-o'clock directional heading chevron
+                    val tipY = cy - ringRadius - 5.5.dp.toPx()
+                    val baseY = cy - ringRadius + 1.5.dp.toPx()
+                    val halfW = 5.dp.toPx()
+                    val chevron = Path().apply {
+                        moveTo(cx, tipY)
+                        lineTo(cx + halfW, baseY)
+                        lineTo(cx, baseY - 2.dp.toPx())
+                        lineTo(cx - halfW, baseY)
+                        close()
                     }
-                    Image(
-                        painter = painterResource(markerRes),
-                        contentDescription = unitId,
-                        modifier = Modifier
-                            .size(50.dp)
-                            .offset(y = 2.dp)
+                    drawPath(path = chevron, color = haloAccent)
+                    drawPath(
+                        path = chevron,
+                        color = Color.White.copy(alpha = 0.90f),
+                        style = Stroke(
+                            width = 0.9.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
                     )
                 }
             }
+
+            // Upright 3D isometric vehicle (facing ~45 deg NE) grounded at its undercarriage contact point
+            val vehicleSizeDp = UnitMarkerMetrics.OWNSHIP_VEHICLE_SIZE_PT.dp
+            Image(
+                painter = painterResource(markerRes),
+                contentDescription = unitId,
+                modifier = Modifier
+                    .size(vehicleSizeDp)
+                    .offset(y = (-1).dp)
+                    .graphicsLayer {
+                        scaleX = animatedScale
+                        scaleY = animatedScale
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                            0.5f,
+                            UnitMarkerMetrics.ROAD_CONTACT_ANCHOR_Y_FRACTION.toFloat()
+                        )
+                    }
+            )
         }
 
-        // Upright, horizontal, high-contrast callsign pill underneath the vehicle puck
+        // Upright, horizontal, decoupled callsign pill underneath the vehicle tires
         val pillShape = RoundedCornerShape(50)
         Box(
             modifier = Modifier
-                .offset(y = (-6).dp)
+                .offset(y = (-2).dp)
                 .shadow(elevation = 6.dp, shape = pillShape)
                 .clip(pillShape)
                 .background(Brush.verticalGradient(listOf(glassTop, glassBottom)))
