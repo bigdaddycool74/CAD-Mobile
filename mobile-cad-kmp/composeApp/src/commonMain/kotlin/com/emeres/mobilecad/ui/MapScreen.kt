@@ -204,9 +204,34 @@ private fun turnDirectionIcon(dir: TurnDirection): ImageVector = when (dir) {
 
 private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String {
     val trimmed = raw.trim()
-    if (!isFrench || trimmed.isEmpty()) return trimmed
+    if (trimmed.isEmpty()) return trimmed
 
-    val prefixRules = listOf(
+    val enToFrPrefixes = listOf(
+        "At the roundabout, turn slight left onto " to "Au rond-point, tournez légèrement à gauche sur ",
+        "At the roundabout, turn slight right onto " to "Au rond-point, tournez légèrement à droite sur ",
+        "At the roundabout, turn left onto " to "Au rond-point, tournez à gauche sur ",
+        "At the roundabout, turn right onto " to "Au rond-point, tournez à droite sur ",
+        "At the roundabout, turn left toward " to "Au rond-point, tournez à gauche vers ",
+        "At the roundabout, turn right toward " to "Au rond-point, tournez à droite vers ",
+        "At the roundabout, turn left" to "Au rond-point, tournez à gauche",
+        "At the roundabout, turn right" to "Au rond-point, tournez à droite",
+        "At the roundabout, take the 1st exit onto " to "Au rond-point, prenez la 1re sortie sur ",
+        "At the roundabout, take the 2nd exit onto " to "Au rond-point, prenez la 2e sortie sur ",
+        "At the roundabout, take the 3rd exit onto " to "Au rond-point, prenez la 3e sortie sur ",
+        "At the roundabout, take the 1st exit" to "Au rond-point, prenez la 1re sortie",
+        "At the roundabout, take the 2nd exit" to "Au rond-point, prenez la 2e sortie",
+        "At the roundabout, take the 3rd exit" to "Au rond-point, prenez la 3e sortie",
+        "At the roundabout, exit onto " to "Au rond-point, sortez sur ",
+        "At the roundabout, exit toward " to "Au rond-point, sortez vers ",
+        "At the roundabout" to "Au rond-point",
+        "At the traffic light, turn left onto " to "Aux feux, tournez à gauche sur ",
+        "At the traffic light, turn right onto " to "Aux feux, tournez à droite sur ",
+        "At the traffic light, turn left" to "Aux feux, tournez à gauche",
+        "At the traffic light, turn right" to "Aux feux, tournez à droite",
+        "At the stop sign, turn left onto " to "À l'arrêt, tournez à gauche sur ",
+        "At the stop sign, turn right onto " to "À l'arrêt, tournez à droite sur ",
+        "At the stop sign, turn left" to "À l'arrêt, tournez à gauche",
+        "At the stop sign, turn right" to "À l'arrêt, tournez à droite",
         "Turn slight left onto " to "Tournez légèrement à gauche sur ",
         "Turn slight right onto " to "Tournez légèrement à droite sur ",
         "Turn slight left toward " to "Tournez légèrement à gauche vers ",
@@ -277,17 +302,122 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "Turn around" to "Faites demi-tour"
     )
 
+    val frToEnPrefixes = listOf(
+        "Au rond-point, tournez légèrement à gauche sur " to "At the roundabout, turn slight left onto ",
+        "Au rond-point, tournez légèrement à droite sur " to "At the roundabout, turn slight right onto ",
+        "Au rond-point, tournez à gauche sur " to "At the roundabout, turn left onto ",
+        "Au rond-point, tournez à droite sur " to "At the roundabout, turn right onto ",
+        "Au rond-point, tournez à gauche vers " to "At the roundabout, turn left toward ",
+        "Au rond-point, tournez à droite vers " to "At the roundabout, turn right toward ",
+        "Au rond-point, tournez à gauche" to "At the roundabout, turn left",
+        "Au rond-point, tournez à droite" to "At the roundabout, turn right",
+        "Au rond-point, prenez la 1re sortie sur " to "At the roundabout, take the 1st exit onto ",
+        "Au rond-point, prenez la 2e sortie sur " to "At the roundabout, take the 2nd exit onto ",
+        "Au rond-point, prenez la 3e sortie sur " to "At the roundabout, take the 3rd exit onto ",
+        "Au rond-point, prenez la 1re sortie" to "At the roundabout, take the 1st exit",
+        "Au rond-point, prenez la 2e sortie" to "At the roundabout, take the 2nd exit",
+        "Au rond-point, prenez la 3e sortie" to "At the roundabout, take the 3rd exit",
+        "Au rond-point, sortez sur " to "At the roundabout, exit onto ",
+        "Au rond-point, sortez vers " to "At the roundabout, exit toward ",
+        "Au rond-point" to "At the roundabout",
+        "Aux feux, tournez à gauche sur " to "At the traffic light, turn left onto ",
+        "Aux feux, tournez à droite sur " to "At the traffic light, turn right onto ",
+        "Aux feux, tournez à gauche" to "At the traffic light, turn left",
+        "Aux feux, tournez à droite" to "At the traffic light, turn right",
+        "À l'arrêt, tournez à gauche sur " to "At the stop sign, turn left onto ",
+        "À l'arrêt, tournez à droite sur " to "At the stop sign, turn right onto ",
+        "À l'arrêt, tournez à gauche" to "At the stop sign, turn left",
+        "À l'arrêt, tournez à droite" to "At the stop sign, turn right",
+        "Tournez légèrement à gauche sur " to "Turn slight left onto ",
+        "Tournez légèrement à droite sur " to "Turn slight right onto ",
+        "Tournez légèrement à gauche vers " to "Turn slight left toward ",
+        "Tournez légèrement à droite vers " to "Turn slight right toward ",
+        "Tournez fortement à gauche sur " to "Turn sharp left onto ",
+        "Tournez fortement à droite sur " to "Turn sharp right onto ",
+        "Tournez à gauche sur " to "Turn left onto ",
+        "Tournez à droite sur " to "Turn right onto ",
+        "Tournez à gauche vers " to "Turn left toward ",
+        "Tournez à droite vers " to "Turn right toward ",
+        "Tournez à gauche à " to "Turn left at ",
+        "Tournez à droite à " to "Turn right at ",
+        "Tournez à gauche" to "Turn left",
+        "Tournez à droite" to "Turn right",
+        "Restez à gauche vers " to "Keep left toward ",
+        "Restez à droite vers " to "Keep right toward ",
+        "Restez à gauche sur " to "Keep left onto ",
+        "Restez à droite sur " to "Keep right onto ",
+        "Restez à gauche à la bifurcation" to "Keep left at the fork",
+        "Restez à droite à la bifurcation" to "Keep right at the fork",
+        "Restez à gauche" to "Keep left",
+        "Restez à droite" to "Keep right",
+        "Continuez sur " to "Continue on ",
+        "Continuez vers " to "Continue toward ",
+        "Continuez tout droit sur " to "Continue straight onto ",
+        "Continuez tout droit" to "Continue straight",
+        "Engagez-vous sur " to "Merge onto ",
+        "Engagez-vous vers " to "Merge toward ",
+        "Prenez la sortie vers " to "Take the exit toward ",
+        "Prenez la sortie sur " to "Take the exit onto ",
+        "Prenez la sortie " to "Take exit ",
+        "Prenez la bretelle vers " to "Take the ramp toward ",
+        "Prenez la bretelle sur " to "Take the ramp onto ",
+        "Faites demi-tour sur " to "Make a U-turn onto ",
+        "Faites demi-tour à " to "Make a U-turn at ",
+        "Faites demi-tour dès que possible" to "Turn around when possible",
+        "Faites demi-tour" to "Make a U-turn",
+        "Dirigez-vous vers le nord sur " to "Head north on ",
+        "Dirigez-vous vers le sud sur " to "Head south on ",
+        "Dirigez-vous vers l'est sur " to "Head east on ",
+        "Dirigez-vous vers l'ouest sur " to "Head west on ",
+        "Dirigez-vous vers le nord-est sur " to "Head northeast on ",
+        "Dirigez-vous vers le nord-ouest sur " to "Head northwest on ",
+        "Dirigez-vous vers le sud-est sur " to "Head southeast on ",
+        "Dirigez-vous vers le sud-ouest sur " to "Head southwest on ",
+        "Dirigez-vous vers " to "Proceed to ",
+        "Entrez dans le rond-point et prenez la 1re sortie sur " to "Enter the roundabout and take the 1st exit onto ",
+        "Entrez dans le rond-point et prenez la 2e sortie sur " to "Enter the roundabout and take the 2nd exit onto ",
+        "Entrez dans le rond-point et prenez la 3e sortie sur " to "Enter the roundabout and take the 3rd exit onto ",
+        "Entrez dans le rond-point" to "Enter the roundabout",
+        "Arrivée à " to "Arrive at ",
+        "La destination se trouve à votre gauche" to "The destination is on your left",
+        "La destination se trouve à votre droite" to "The destination is on your right",
+        "La destination se trouve droit devant" to "The destination is straight ahead",
+        "La destination se trouve devant vous" to "The destination is ahead",
+        "Votre destination est à gauche" to "Your destination is on the left",
+        "Votre destination est à droite" to "Your destination is on the right",
+        "Votre destination est devant vous" to "Your destination is ahead",
+        "Vous êtes arrivé à destination" to "You have arrived at your destination",
+        "Vous êtes arrivé" to "You have arrived",
+        "Serrez à gauche sur " to "Bear left onto ",
+        "Serrez à droite sur " to "Bear right onto ",
+        "Serrez à gauche vers " to "Bear left toward ",
+        "Serrez à droite vers " to "Bear right toward ",
+        "Serrez à gauche" to "Bear left",
+        "Serrez à droite" to "Bear right"
+    )
+
     var result = trimmed
-    for ((enPrefix, frPrefix) in prefixRules) {
-        if (result.startsWith(enPrefix, ignoreCase = true)) {
-            result = frPrefix + result.substring(enPrefix.length)
-            break
+    if (isFrench) {
+        for ((enPrefix, frPrefix) in enToFrPrefixes) {
+            if (result.startsWith(enPrefix, ignoreCase = true)) {
+                result = frPrefix + result.substring(enPrefix.length)
+                break
+            }
         }
+        return result
+            .replace(" toward ", " vers ", ignoreCase = true)
+            .replace(" onto ", " sur ", ignoreCase = true)
+    } else {
+        for ((frPrefix, enPrefix) in frToEnPrefixes) {
+            if (result.startsWith(frPrefix, ignoreCase = true)) {
+                result = enPrefix + result.substring(frPrefix.length)
+                break
+            }
+        }
+        return result
+            .replace(" vers ", " toward ", ignoreCase = true)
+            .replace(" sur ", " onto ", ignoreCase = true)
     }
-    return result
-        .replace(" toward ", " vers ", ignoreCase = true)
-        .replace(" onto ", " sur ", ignoreCase = true)
-        .replace(" destination", " destination", ignoreCase = true)
 }
 
 @Composable
