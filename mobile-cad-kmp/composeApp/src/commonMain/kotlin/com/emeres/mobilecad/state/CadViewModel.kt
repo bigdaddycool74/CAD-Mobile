@@ -1063,28 +1063,34 @@ class CadViewModel(
 
     fun routeToFleetUnit(unit: FleetUnitMarker) {
         val waypoints = gis.computeRouteWaypoints(currentLat.value, currentLng.value, unit.lat, unit.lng)
+        val lang = _uiState.value.language
         _uiState.update {
             it.copy(
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
-                activeRouteTitle = "Unit • ${unit.unitId} (${unit.agencyLabel})",
-                activeRouteAddress = unit.activeIncident?.let { inc -> "Incident #$inc" } ?: unit.agencyLabel,
+                activeRouteTitle = CadDictionary.getForLanguage(lang, "MAP_UNIT_ROUTE_TITLE_FMT", unit.unitId, unit.agencyLabel),
+                activeRouteAddress = unit.activeIncident?.let { inc ->
+                    CadDictionary.getForLanguage(lang, "MAP_INCIDENT_NUM_FMT", inc)
+                } ?: unit.agencyLabel,
                 currentScreen = CadScreen.MAP,
-                toastMessage = "Routing to ${unit.unitId}"
+                toastMessage = CadDictionary.getForLanguage(lang, "MAP_ROUTING_TO_FMT", unit.unitId)
             )
         }
     }
 
     fun routeToHospital(hospital: HospitalFacility) {
         val waypoints = gis.computeRouteWaypoints(currentLat.value, currentLng.value, hospital.lat, hospital.lng)
+        val lang = _uiState.value.language
+        val designation = CadDictionary.localizeHospitalDesignation(hospital.designation, lang)
+        val edStatus = CadDictionary.localizeHospitalEdStatus(hospital.edStatus, lang)
         _uiState.update {
             it.copy(
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
-                activeRouteTitle = "${hospital.name} • ${hospital.designation}",
-                activeRouteAddress = hospital.edStatus,
+                activeRouteTitle = "${hospital.name} • $designation",
+                activeRouteAddress = edStatus,
                 currentScreen = CadScreen.MAP,
-                toastMessage = "Routing to ${hospital.name}"
+                toastMessage = CadDictionary.getForLanguage(lang, "MAP_ROUTING_TO_FMT", hospital.name)
             )
         }
     }

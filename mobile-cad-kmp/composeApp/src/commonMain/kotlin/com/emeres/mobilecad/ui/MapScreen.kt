@@ -218,26 +218,47 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "At the roundabout, take the 1st exit onto " to "Au rond-point, prenez la 1re sortie sur ",
         "At the roundabout, take the 2nd exit onto " to "Au rond-point, prenez la 2e sortie sur ",
         "At the roundabout, take the 3rd exit onto " to "Au rond-point, prenez la 3e sortie sur ",
+        "At the roundabout, take the 4th exit onto " to "Au rond-point, prenez la 4e sortie sur ",
+        "At the roundabout, take the 1st exit toward " to "Au rond-point, prenez la 1re sortie vers ",
+        "At the roundabout, take the 2nd exit toward " to "Au rond-point, prenez la 2e sortie vers ",
+        "At the roundabout, take the 3rd exit toward " to "Au rond-point, prenez la 3e sortie vers ",
+        "At the roundabout, take the 4th exit toward " to "Au rond-point, prenez la 4e sortie vers ",
         "At the roundabout, take the 1st exit" to "Au rond-point, prenez la 1re sortie",
         "At the roundabout, take the 2nd exit" to "Au rond-point, prenez la 2e sortie",
         "At the roundabout, take the 3rd exit" to "Au rond-point, prenez la 3e sortie",
+        "At the roundabout, take the 4th exit" to "Au rond-point, prenez la 4e sortie",
         "At the roundabout, exit onto " to "Au rond-point, sortez sur ",
         "At the roundabout, exit toward " to "Au rond-point, sortez vers ",
+        "Exit the roundabout onto " to "Sortez du rond-point sur ",
+        "Exit the roundabout toward " to "Sortez du rond-point vers ",
+        "Exit the roundabout" to "Sortez du rond-point",
         "At the roundabout" to "Au rond-point",
+        "At the traffic light, turn slight left onto " to "Aux feux, tournez légèrement à gauche sur ",
+        "At the traffic light, turn slight right onto " to "Aux feux, tournez légèrement à droite sur ",
         "At the traffic light, turn left onto " to "Aux feux, tournez à gauche sur ",
         "At the traffic light, turn right onto " to "Aux feux, tournez à droite sur ",
+        "At the traffic light, turn left toward " to "Aux feux, tournez à gauche vers ",
+        "At the traffic light, turn right toward " to "Aux feux, tournez à droite vers ",
         "At the traffic light, turn left" to "Aux feux, tournez à gauche",
         "At the traffic light, turn right" to "Aux feux, tournez à droite",
+        "At the traffic light, continue straight" to "Aux feux, continuez tout droit",
         "At the stop sign, turn left onto " to "À l'arrêt, tournez à gauche sur ",
         "At the stop sign, turn right onto " to "À l'arrêt, tournez à droite sur ",
+        "At the stop sign, turn left toward " to "À l'arrêt, tournez à gauche vers ",
+        "At the stop sign, turn right toward " to "À l'arrêt, tournez à droite vers ",
         "At the stop sign, turn left" to "À l'arrêt, tournez à gauche",
         "At the stop sign, turn right" to "À l'arrêt, tournez à droite",
+        "At the stop sign, continue straight" to "À l'arrêt, continuez tout droit",
         "Turn slight left onto " to "Tournez légèrement à gauche sur ",
         "Turn slight right onto " to "Tournez légèrement à droite sur ",
         "Turn slight left toward " to "Tournez légèrement à gauche vers ",
         "Turn slight right toward " to "Tournez légèrement à droite vers ",
+        "Turn slight left" to "Tournez légèrement à gauche",
+        "Turn slight right" to "Tournez légèrement à droite",
         "Turn sharp left onto " to "Tournez fortement à gauche sur ",
         "Turn sharp right onto " to "Tournez fortement à droite sur ",
+        "Turn sharp left" to "Tournez fortement à gauche",
+        "Turn sharp right" to "Tournez fortement à droite",
         "Turn left onto " to "Tournez à gauche sur ",
         "Turn right onto " to "Tournez à droite sur ",
         "Turn left toward " to "Tournez à gauche vers ",
@@ -246,6 +267,10 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "Turn right at " to "Tournez à droite à ",
         "Turn left" to "Tournez à gauche",
         "Turn right" to "Tournez à droite",
+        "Keep left at the fork onto " to "Restez à gauche à la bifurcation sur ",
+        "Keep right at the fork onto " to "Restez à droite à la bifurcation sur ",
+        "Keep left at the fork toward " to "Restez à gauche à la bifurcation vers ",
+        "Keep right at the fork toward " to "Restez à droite à la bifurcation vers ",
         "Keep left toward " to "Restez à gauche vers ",
         "Keep right toward " to "Restez à droite vers ",
         "Keep left onto " to "Restez à gauche sur ",
@@ -259,13 +284,28 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "Continue toward " to "Continuez vers ",
         "Continue straight onto " to "Continuez tout droit sur ",
         "Continue straight" to "Continuez tout droit",
+        "Merge left onto " to "Engagez-vous à gauche sur ",
+        "Merge right onto " to "Engagez-vous à droite sur ",
         "Merge onto " to "Engagez-vous sur ",
         "Merge toward " to "Engagez-vous vers ",
+        "Take the exit on the left toward " to "Prenez la sortie à gauche vers ",
+        "Take the exit on the right toward " to "Prenez la sortie à droite vers ",
+        "Take the exit on the left onto " to "Prenez la sortie à gauche sur ",
+        "Take the exit on the right onto " to "Prenez la sortie à droite sur ",
+        "Take the exit on the left" to "Prenez la sortie à gauche",
+        "Take the exit on the right" to "Prenez la sortie à droite",
         "Take the exit toward " to "Prenez la sortie vers ",
         "Take the exit onto " to "Prenez la sortie sur ",
+        "Take the exit" to "Prenez la sortie",
         "Take exit " to "Prenez la sortie ",
-        "Take the ramp onto " to "Prenez la bretelle vers ",
+        "Take the ramp on the left onto " to "Prenez la bretelle à gauche sur ",
+        "Take the ramp on the right onto " to "Prenez la bretelle à droite sur ",
+        "Take the ramp on the left" to "Prenez la bretelle à gauche",
+        "Take the ramp on the right" to "Prenez la bretelle à droite",
+        "Take the ramp onto " to "Prenez la bretelle sur ",
         "Take the ramp toward " to "Prenez la bretelle vers ",
+        "Take the ramp" to "Prenez la bretelle",
+        "Make a legal U-turn" to "Faites demi-tour dès que permis",
         "Make a U-turn onto " to "Faites demi-tour sur ",
         "Make a U-turn at " to "Faites demi-tour à ",
         "Make a U-turn" to "Faites demi-tour",
@@ -277,20 +317,30 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "Head northwest on " to "Dirigez-vous vers le nord-ouest sur ",
         "Head southeast on " to "Dirigez-vous vers le sud-est sur ",
         "Head southwest on " to "Dirigez-vous vers le sud-ouest sur ",
+        "Proceed to destination" to "Dirigez-vous vers la destination",
         "Proceed to " to "Dirigez-vous vers ",
         "Enter the roundabout and take the 1st exit onto " to "Entrez dans le rond-point et prenez la 1re sortie sur ",
         "Enter the roundabout and take the 2nd exit onto " to "Entrez dans le rond-point et prenez la 2e sortie sur ",
         "Enter the roundabout and take the 3rd exit onto " to "Entrez dans le rond-point et prenez la 3e sortie sur ",
+        "Enter the roundabout and take the 4th exit onto " to "Entrez dans le rond-point et prenez la 4e sortie sur ",
         "Enter the roundabout" to "Entrez dans le rond-point",
+        "Arrive at your destination" to "Arrivée à destination",
         "Arrive at " to "Arrivée à ",
         "The destination is on your left" to "La destination se trouve à votre gauche",
         "The destination is on your right" to "La destination se trouve à votre droite",
         "The destination is straight ahead" to "La destination se trouve droit devant",
         "The destination is ahead" to "La destination se trouve devant vous",
+        "Your destination is on your left" to "Votre destination est à votre gauche",
+        "Your destination is on your right" to "Votre destination est à votre droite",
         "Your destination is on the left" to "Votre destination est à gauche",
         "Your destination is on the right" to "Votre destination est à droite",
+        "Your destination is straight ahead" to "Votre destination est droit devant",
         "Your destination is ahead" to "Votre destination est devant vous",
+        "Destination is on your left" to "La destination est à votre gauche",
+        "Destination is on your right" to "La destination est à votre droite",
+        "Destination is ahead" to "La destination est devant vous",
         "You have arrived at your destination" to "Vous êtes arrivé à destination",
+        "You have arrived at " to "Vous êtes arrivé à ",
         "You have arrived" to "Vous êtes arrivé",
         "Bear left onto " to "Serrez à gauche sur ",
         "Bear right onto " to "Serrez à droite sur ",
@@ -314,26 +364,47 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "Au rond-point, prenez la 1re sortie sur " to "At the roundabout, take the 1st exit onto ",
         "Au rond-point, prenez la 2e sortie sur " to "At the roundabout, take the 2nd exit onto ",
         "Au rond-point, prenez la 3e sortie sur " to "At the roundabout, take the 3rd exit onto ",
+        "Au rond-point, prenez la 4e sortie sur " to "At the roundabout, take the 4th exit onto ",
+        "Au rond-point, prenez la 1re sortie vers " to "At the roundabout, take the 1st exit toward ",
+        "Au rond-point, prenez la 2e sortie vers " to "At the roundabout, take the 2nd exit toward ",
+        "Au rond-point, prenez la 3e sortie vers " to "At the roundabout, take the 3rd exit toward ",
+        "Au rond-point, prenez la 4e sortie vers " to "At the roundabout, take the 4th exit toward ",
         "Au rond-point, prenez la 1re sortie" to "At the roundabout, take the 1st exit",
         "Au rond-point, prenez la 2e sortie" to "At the roundabout, take the 2nd exit",
         "Au rond-point, prenez la 3e sortie" to "At the roundabout, take the 3rd exit",
+        "Au rond-point, prenez la 4e sortie" to "At the roundabout, take the 4th exit",
         "Au rond-point, sortez sur " to "At the roundabout, exit onto ",
         "Au rond-point, sortez vers " to "At the roundabout, exit toward ",
+        "Sortez du rond-point sur " to "Exit the roundabout onto ",
+        "Sortez du rond-point vers " to "Exit the roundabout toward ",
+        "Sortez du rond-point" to "Exit the roundabout",
         "Au rond-point" to "At the roundabout",
+        "Aux feux, tournez légèrement à gauche sur " to "At the traffic light, turn slight left onto ",
+        "Aux feux, tournez légèrement à droite sur " to "At the traffic light, turn slight right onto ",
         "Aux feux, tournez à gauche sur " to "At the traffic light, turn left onto ",
         "Aux feux, tournez à droite sur " to "At the traffic light, turn right onto ",
+        "Aux feux, tournez à gauche vers " to "At the traffic light, turn left toward ",
+        "Aux feux, tournez à droite vers " to "At the traffic light, turn right toward ",
         "Aux feux, tournez à gauche" to "At the traffic light, turn left",
         "Aux feux, tournez à droite" to "At the traffic light, turn right",
+        "Aux feux, continuez tout droit" to "At the traffic light, continue straight",
         "À l'arrêt, tournez à gauche sur " to "At the stop sign, turn left onto ",
         "À l'arrêt, tournez à droite sur " to "At the stop sign, turn right onto ",
+        "À l'arrêt, tournez à gauche vers " to "At the stop sign, turn left toward ",
+        "À l'arrêt, tournez à droite vers " to "At the stop sign, turn right toward ",
         "À l'arrêt, tournez à gauche" to "At the stop sign, turn left",
         "À l'arrêt, tournez à droite" to "At the stop sign, turn right",
+        "À l'arrêt, continuez tout droit" to "At the stop sign, continue straight",
         "Tournez légèrement à gauche sur " to "Turn slight left onto ",
         "Tournez légèrement à droite sur " to "Turn slight right onto ",
         "Tournez légèrement à gauche vers " to "Turn slight left toward ",
         "Tournez légèrement à droite vers " to "Turn slight right toward ",
+        "Tournez légèrement à gauche" to "Turn slight left",
+        "Tournez légèrement à droite" to "Turn slight right",
         "Tournez fortement à gauche sur " to "Turn sharp left onto ",
         "Tournez fortement à droite sur " to "Turn sharp right onto ",
+        "Tournez fortement à gauche" to "Turn sharp left",
+        "Tournez fortement à droite" to "Turn sharp right",
         "Tournez à gauche sur " to "Turn left onto ",
         "Tournez à droite sur " to "Turn right onto ",
         "Tournez à gauche vers " to "Turn left toward ",
@@ -342,6 +413,10 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "Tournez à droite à " to "Turn right at ",
         "Tournez à gauche" to "Turn left",
         "Tournez à droite" to "Turn right",
+        "Restez à gauche à la bifurcation sur " to "Keep left at the fork onto ",
+        "Restez à droite à la bifurcation sur " to "Keep right at the fork onto ",
+        "Restez à gauche à la bifurcation vers " to "Keep left at the fork toward ",
+        "Restez à droite à la bifurcation vers " to "Keep right at the fork toward ",
         "Restez à gauche vers " to "Keep left toward ",
         "Restez à droite vers " to "Keep right toward ",
         "Restez à gauche sur " to "Keep left onto ",
@@ -354,13 +429,28 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "Continuez vers " to "Continue toward ",
         "Continuez tout droit sur " to "Continue straight onto ",
         "Continuez tout droit" to "Continue straight",
+        "Engagez-vous à gauche sur " to "Merge left onto ",
+        "Engagez-vous à droite sur " to "Merge right onto ",
         "Engagez-vous sur " to "Merge onto ",
         "Engagez-vous vers " to "Merge toward ",
+        "Prenez la sortie à gauche vers " to "Take the exit on the left toward ",
+        "Prenez la sortie à droite vers " to "Take the exit on the right toward ",
+        "Prenez la sortie à gauche sur " to "Take the exit on the left onto ",
+        "Prenez la sortie à droite sur " to "Take the exit on the right onto ",
+        "Prenez la sortie à gauche" to "Take the exit on the left",
+        "Prenez la sortie à droite" to "Take the exit on the right",
         "Prenez la sortie vers " to "Take the exit toward ",
         "Prenez la sortie sur " to "Take the exit onto ",
         "Prenez la sortie " to "Take exit ",
+        "Prenez la sortie" to "Take the exit",
+        "Prenez la bretelle à gauche sur " to "Take the ramp on the left onto ",
+        "Prenez la bretelle à droite sur " to "Take the ramp on the right onto ",
+        "Prenez la bretelle à gauche" to "Take the ramp on the left",
+        "Prenez la bretelle à droite" to "Take the ramp on the right",
         "Prenez la bretelle vers " to "Take the ramp toward ",
         "Prenez la bretelle sur " to "Take the ramp onto ",
+        "Prenez la bretelle" to "Take the ramp",
+        "Faites demi-tour dès que permis" to "Make a legal U-turn",
         "Faites demi-tour sur " to "Make a U-turn onto ",
         "Faites demi-tour à " to "Make a U-turn at ",
         "Faites demi-tour dès que possible" to "Turn around when possible",
@@ -373,20 +463,30 @@ private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String 
         "Dirigez-vous vers le nord-ouest sur " to "Head northwest on ",
         "Dirigez-vous vers le sud-est sur " to "Head southeast on ",
         "Dirigez-vous vers le sud-ouest sur " to "Head southwest on ",
+        "Dirigez-vous vers la destination" to "Proceed to destination",
         "Dirigez-vous vers " to "Proceed to ",
         "Entrez dans le rond-point et prenez la 1re sortie sur " to "Enter the roundabout and take the 1st exit onto ",
         "Entrez dans le rond-point et prenez la 2e sortie sur " to "Enter the roundabout and take the 2nd exit onto ",
         "Entrez dans le rond-point et prenez la 3e sortie sur " to "Enter the roundabout and take the 3rd exit onto ",
+        "Entrez dans le rond-point et prenez la 4e sortie sur " to "Enter the roundabout and take the 4th exit onto ",
         "Entrez dans le rond-point" to "Enter the roundabout",
+        "Arrivée à destination" to "Arrive at your destination",
         "Arrivée à " to "Arrive at ",
         "La destination se trouve à votre gauche" to "The destination is on your left",
         "La destination se trouve à votre droite" to "The destination is on your right",
         "La destination se trouve droit devant" to "The destination is straight ahead",
         "La destination se trouve devant vous" to "The destination is ahead",
+        "Votre destination est à votre gauche" to "Your destination is on your left",
+        "Votre destination est à votre droite" to "Your destination is on your right",
         "Votre destination est à gauche" to "Your destination is on the left",
         "Votre destination est à droite" to "Your destination is on the right",
+        "Votre destination est droit devant" to "Your destination is straight ahead",
         "Votre destination est devant vous" to "Your destination is ahead",
+        "La destination est à votre gauche" to "Destination is on your left",
+        "La destination est à votre droite" to "Destination is on your right",
+        "La destination est devant vous" to "Destination is ahead",
         "Vous êtes arrivé à destination" to "You have arrived at your destination",
+        "Vous êtes arrivé à " to "You have arrived at ",
         "Vous êtes arrivé" to "You have arrived",
         "Serrez à gauche sur " to "Bear left onto ",
         "Serrez à droite sur " to "Bear right onto ",
@@ -785,9 +885,10 @@ fun MapScreen(
             spokenKeys.clear()
             currentStepIndex = 0
             liveStepRemainingMeters = null
-            onShowToast(CadDictionary.get("REROUTING_TOAST"))
+            onShowToast(strings.get("REROUTING_TOAST"))
             if (!voiceMuted && effectiveVoiceMode != VoiceGuidanceMode.OFF) {
-                val recalcPrompt = if (isFrenchVoice) "Recalcul de l'itinéraire" else "Recalculating"
+                val voiceLang = if (isFrenchVoice) AppLanguage.FR else AppLanguage.EN
+                val recalcPrompt = CadDictionary.getForLanguage(voiceLang, "VOICE_RECALCULATING")
                 PlatformVoiceGuidance.speak(recalcPrompt, effectiveVoiceMode)
             }
             rerouteTrigger++
@@ -823,10 +924,12 @@ fun MapScreen(
         val remMeters = activeRemainingMeters ?: step?.distanceMeters ?: return@LaunchedEffect
         val isFinalStep = routeSteps.isNotEmpty() && currentStepIndex == routeSteps.lastIndex
 
+        val voiceLang = if (isFrenchVoice) AppLanguage.FR else AppLanguage.EN
+
         if (arrivedAtIncident || (isFinalStep && remMeters <= 25.0)) {
             val arriveKey = "${routeGeneration}:${currentStepIndex}:ARRIVE"
             if (spokenKeys.add(arriveKey)) {
-                val arrivalText = if (isFrenchVoice) "Arrivé sur les lieux" else "Arrived at incident"
+                val arrivalText = CadDictionary.getForLanguage(voiceLang, "VOICE_ARRIVED")
                 PlatformVoiceGuidance.speak(arrivalText, effectiveVoiceMode)
             }
             return@LaunchedEffect
@@ -851,11 +954,12 @@ fun MapScreen(
             !skipIntermediateBuckets && remMeters in 250.0..350.0 -> {
                 val key = "${routeGeneration}:${currentStepIndex}:APPROACH"
                 if (spokenKeys.add(key)) {
-                    val approachText = if (isFrenchVoice) {
-                        "Dans 300 mètres, $localizedInstruction"
-                    } else {
-                        "In 300 meters, $localizedInstruction"
-                    }
+                    val approachText = CadDictionary.getForLanguage(
+                        voiceLang,
+                        "VOICE_IN_METERS_FMT",
+                        300,
+                        localizedInstruction
+                    )
                     PlatformVoiceGuidance.speak(approachText, effectiveVoiceMode)
                 }
             }
@@ -864,10 +968,10 @@ fun MapScreen(
                 if (spokenKeys.add(key)) {
                     val advanceText = if (remMeters >= 1000.0) {
                         val km = ((remMeters / 100.0).roundToInt() / 10.0).toString()
-                        if (isFrenchVoice) "Dans $km kilomètres, $localizedInstruction" else "In $km kilometers, $localizedInstruction"
+                        CadDictionary.getForLanguage(voiceLang, "VOICE_IN_KM_FMT", km, localizedInstruction)
                     } else {
                         val roundedMeters = (((remMeters + 25.0) / 50.0).toInt() * 50).coerceAtLeast(800)
-                        if (isFrenchVoice) "Dans $roundedMeters mètres, $localizedInstruction" else "In $roundedMeters meters, $localizedInstruction"
+                        CadDictionary.getForLanguage(voiceLang, "VOICE_IN_METERS_FMT", roundedMeters, localizedInstruction)
                     }
                     PlatformVoiceGuidance.speak(advanceText, effectiveVoiceMode)
                 }
@@ -903,13 +1007,14 @@ fun MapScreen(
         onStartBestRouteFor(inc)
     }
 
-    val mapIncidents = remember(incidents, droppedMapPin) {
+    val pinnedFromChatStatus = strings.get("MAP_PINNED_FROM_CHAT")
+    val mapIncidents = remember(incidents, droppedMapPin, pinnedFromChatStatus) {
         if (droppedMapPin == null) incidents
         else incidents + ResponseIncident(
             sequenceNumber = "PIN-CHAT",
             responseType = droppedMapPin.label,
             priority = 2,
-            status = "Pinned from Chat",
+            status = pinnedFromChatStatus,
             address = droppedMapPin.address,
             crossStreet = "",
             alarmLevel = 1,
@@ -1030,8 +1135,9 @@ fun MapScreen(
                 }
 
                 Surface(
-                    color = Color(0xFF1C1C1E).copy(alpha = 0.96f),
+                    color = palette.surface.copy(alpha = 0.98f),
                     shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
                     shadowElevation = 8.dp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1048,13 +1154,20 @@ fun MapScreen(
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.White.copy(alpha = 0.14f)),
+                                        .background(
+                                            if (palette.isNightMode) Color.White.copy(alpha = 0.12f)
+                                            else palette.primaryAccent.copy(alpha = 0.12f)
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = if (arrivedAtIncident) Icons.Rounded.CheckCircle else turnDirectionIcon(activeStep.direction),
                                         contentDescription = null,
-                                        tint = if (arrivedAtIncident) palette.statusGreen else Color.White,
+                                        tint = when {
+                                            arrivedAtIncident -> palette.statusGreen
+                                            palette.isNightMode -> Color.White
+                                            else -> palette.primaryAccent
+                                        },
                                         modifier = Modifier.size(28.dp)
                                     )
                                 }
@@ -1062,53 +1175,57 @@ fun MapScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = formatDistance(activeStep.distanceMeters),
-                                        color = Color(0xFF60A5FA),
+                                        color = if (palette.isNightMode) Color(0xFF60A5FA) else palette.primaryAccent,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp
                                     )
                                     Text(
                                         text = activeStep.instruction,
-                                        color = Color.White,
+                                        color = palette.textPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Box(
+                                Surface(
+                                    color = palette.surfaceElevated,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, palette.surfaceBorder),
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color.White.copy(alpha = 0.12f))
-                                        .clickable { onToggleVoiceMute() },
-                                    contentAlignment = Alignment.Center
+                                        .clickable { onToggleVoiceMute() }
                                 ) {
-                                    Icon(
-                                        imageVector = if (voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
-                                            Icons.AutoMirrored.Rounded.VolumeOff
-                                        } else {
-                                            Icons.AutoMirrored.Rounded.VolumeUp
-                                        },
-                                        contentDescription = "Toggle Voice Guidance",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
+                                                Icons.AutoMirrored.Rounded.VolumeOff
+                                            } else {
+                                                Icons.AutoMirrored.Rounded.VolumeUp
+                                            },
+                                            contentDescription = strings.get("MAP_TOGGLE_VOICE"),
+                                            tint = palette.textPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                                 if (routeSteps.size > 1) {
                                     Spacer(Modifier.width(4.dp))
                                     Icon(
                                         imageVector = Icons.Rounded.ChevronRight,
-                                        contentDescription = "Next Step",
-                                        tint = Color.White.copy(alpha = 0.7f)
+                                        contentDescription = strings.get("MAP_NEXT_STEP"),
+                                        tint = palette.textSecondary
                                     )
                                 }
                             }
                         }
                         if (nextStep != null) {
+                            HorizontalDivider(color = palette.surfaceBorder)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0xFF1C222B))
+                                    .background(palette.surfaceElevated)
                                     .padding(horizontal = 16.dp, vertical = 7.dp)
                             ) {
                                 Row(
@@ -1118,12 +1235,12 @@ fun MapScreen(
                                     Icon(
                                         imageVector = turnDirectionIcon(nextStep.direction),
                                         contentDescription = null,
-                                        tint = Color(0xFFB0BED0),
+                                        tint = palette.textSecondary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = nextStep.streetName.ifBlank { nextStep.instruction },
-                                        color = Color(0xFFE2E8F0),
+                                        color = palette.textPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -1204,84 +1321,100 @@ fun MapScreen(
             }
         }
 
-        // Circular floating controls in thumb zone (unified Strata Brand Blue)
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 162.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            MapFloatingCircleButton(
-                icon = Icons.Rounded.Layers,
-                contentDescription = strings.mapLayersTitle,
-                tint = if (showLayersPopover || layerConfig.activeCount > 0) Color.White else palette.textPrimary,
-                containerColor = if (showLayersPopover || layerConfig.activeCount > 0) palette.primaryAccent else palette.surface,
-                onClick = { showLayersPopover = !showLayersPopover }
-            )
-            if (bestRouteActive) {
-                MapFloatingCircleButton(
-                    icon = Icons.Rounded.AltRoute,
-                    contentDescription = "Route Overview",
-                    tint = if (isOverviewMode) Color.White else palette.primaryAccent,
-                    containerColor = if (isOverviewMode) palette.primaryAccent else palette.surface,
-                    onClick = { isOverviewMode = !isOverviewMode }
-                )
-            }
-            Surface(
-                color = if (is3dCameraEnabled) palette.primaryAccent else palette.surface,
-                shape = CircleShape,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (is3dCameraEnabled) Color(0xFF93C5FD) else palette.surfaceBorder
-                ),
-                shadowElevation = 4.dp,
+        val activeInspectedFleet = inspectedFleetUnit?.let { current ->
+            fleetUnits.firstOrNull { it.unitId.equals(current.unitId, ignoreCase = true) } ?: current
+        }
+        val activeInspectedHospital = inspectedHospital
+        val hasActiveOverlaySheet = droppedMapPin != null || activeInspectedFleet != null || activeInspectedHospital != null
+
+        // Circular floating controls in thumb zone (hidden while inspector/expanded sheet is open to prevent peeking)
+        if (!hasActiveOverlaySheet && !sheetExpanded) {
+            Column(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable { is3dCameraEnabled = !is3dCameraEnabled }
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = if (selectedPin != null) 172.dp else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (is3dCameraEnabled) "2D" else "3D",
-                        color = if (is3dCameraEnabled) Color.White else palette.textPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        softWrap = false
+                val layersActive = showLayersPopover || layerConfig.activeCount > 0
+                MapFloatingCircleButton(
+                    icon = Icons.Rounded.Layers,
+                    contentDescription = strings.mapLayersTitle,
+                    tint = if (layersActive) Color.White else palette.textPrimary,
+                    containerColor = if (layersActive) palette.primaryAccent else palette.surface,
+                    isActive = layersActive,
+                    onClick = { showLayersPopover = !showLayersPopover }
+                )
+                if (bestRouteActive) {
+                    MapFloatingCircleButton(
+                        icon = Icons.Rounded.AltRoute,
+                        contentDescription = strings.get("MAP_ROUTE_OVERVIEW"),
+                        tint = if (isOverviewMode) Color.White else palette.primaryAccent,
+                        containerColor = if (isOverviewMode) palette.primaryAccent else palette.surface,
+                        isActive = isOverviewMode,
+                        onClick = { isOverviewMode = !isOverviewMode }
                     )
                 }
-            }
-            MapFloatingCircleButton(
-                icon = Icons.Rounded.MyLocation,
-                contentDescription = "Locate Self",
-                tint = palette.primaryAccent,
-                containerColor = palette.surface,
-                onClick = {
-                    isOverviewMode = false
-                    onLocateSelf()
-                    zoomLevel = 13
-                    centerTrigger++
+                Surface(
+                    color = if (is3dCameraEnabled) palette.primaryAccent else palette.surface,
+                    shape = CircleShape,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (is3dCameraEnabled) {
+                            if (palette.isNightMode) Color(0xFF93C5FD) else palette.secondaryAccent
+                        } else {
+                            palette.surfaceBorder
+                        }
+                    ),
+                    shadowElevation = if (palette.isNightMode) 4.dp else 6.dp,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .clickable { is3dCameraEnabled = !is3dCameraEnabled }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (is3dCameraEnabled) "2D" else "3D",
+                            color = if (is3dCameraEnabled) Color.White else palette.textPrimary,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
-            )
-            MapFloatingCircleButton(
-                icon = Icons.Rounded.Add,
-                contentDescription = "Zoom In",
-                tint = palette.textPrimary,
-                containerColor = palette.surface,
-                onClick = { zoomLevel = (zoomLevel + 1).coerceAtMost(17) }
-            )
-            MapFloatingCircleButton(
-                icon = Icons.Rounded.Remove,
-                contentDescription = "Zoom Out",
-                tint = palette.textPrimary,
-                containerColor = palette.surface,
-                onClick = { zoomLevel = (zoomLevel - 1).coerceAtLeast(10) }
-            )
+                MapFloatingCircleButton(
+                    icon = Icons.Rounded.MyLocation,
+                    contentDescription = strings.get("MAP_LOCATE_SELF"),
+                    tint = palette.primaryAccent,
+                    containerColor = palette.surface,
+                    onClick = {
+                        isOverviewMode = false
+                        onLocateSelf()
+                        zoomLevel = 13
+                        centerTrigger++
+                    }
+                )
+                MapFloatingCircleButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = strings.get("MAP_ZOOM_IN"),
+                    tint = palette.textPrimary,
+                    containerColor = palette.surface,
+                    onClick = { zoomLevel = (zoomLevel + 1).coerceAtMost(17) }
+                )
+                MapFloatingCircleButton(
+                    icon = Icons.Rounded.Remove,
+                    contentDescription = strings.get("MAP_ZOOM_OUT"),
+                    tint = palette.textPrimary,
+                    containerColor = palette.surface,
+                    onClick = { zoomLevel = (zoomLevel - 1).coerceAtLeast(10) }
+                )
+            }
         }
 
         // Bottom Sheet: Turn-by-Turn ETA Summary (when routing) OR Contextual Incident Sheet
-        if (selectedPin != null) {
+        // Hidden while an inspector sheet or dropped-pin card is open so nothing peeks behind it
+        if (selectedPin != null && !hasActiveOverlaySheet) {
             if (bestRouteActive) {
                 val remainingFraction = (1.0 - simProgress).coerceIn(0.0, 1.0)
                 val etaMinutes = if (arrivedAtIncident) 0 else (((totalDurationSeconds * remainingFraction) / 60.0).roundToInt()).coerceAtLeast(1)
@@ -1323,7 +1456,7 @@ fun MapScreen(
                             )
                         }
                         val isFrench = language == AppLanguage.FR
-                        val destTitle = activeRouteTitle ?: "P${selectedPin.priority} • ${selectedPin.responseType}"
+                        val destTitle = activeRouteTitle ?: "P${selectedPin.priority} • ${CadDictionary.localizeIncidentType(selectedPin.responseType, language)}"
                         val destAddr = formatDisplayAddress(activeRouteAddress ?: selectedPin.address)
                         Column(
                             modifier = Modifier
@@ -1435,7 +1568,7 @@ fun MapScreen(
                                             expanded = showSpeedMenu,
                                             onDismissRequest = { showSpeedMenu = false }
                                         ) {
-                                            listOf(1 to "1x (Real-Time)", 2 to "2x", 4 to "4x", 8 to "8x", 16 to "16x").forEach { (spd, label) ->
+                                            listOf(1 to strings.get("MAP_SIM_REALTIME"), 2 to "2x", 4 to "4x", 8 to "8x", 16 to "16x").forEach { (spd, label) ->
                                                 DropdownMenuItem(
                                                     text = {
                                                         Text(
@@ -1468,7 +1601,8 @@ fun MapScreen(
                                         simulateDriveActive = !simulateDriveActive
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (simulateDriveActive) palette.statusAmber else palette.primaryAccent
+                                        containerColor = if (simulateDriveActive) palette.statusAmber else palette.primaryAccent,
+                                        contentColor = if (simulateDriveActive) Color(0xFF1A1A1A) else Color.White
                                     ),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                     shape = RoundedCornerShape(10.dp),
@@ -1607,7 +1741,7 @@ fun MapScreen(
                         // 2-Line Subtitle: Incident Nature on line 1, Cross-Streets on line 2 (matching 3D Nav card)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = selectedPin.responseType,
+                                text = CadDictionary.localizeIncidentType(selectedPin.responseType, language),
                                 color = palette.textPrimary.copy(alpha = 0.88f),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1692,9 +1826,9 @@ fun MapScreen(
         // Dropped Pin Confirmation Card (from tapping an address/coordinate in Chat)
         if (droppedMapPin != null) {
             Surface(
-                color = Color(0xFF111827).copy(alpha = 0.96f),
+                color = palette.surface.copy(alpha = 0.98f),
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, palette.primaryAccent.copy(alpha = 0.75f)),
+                border = BorderStroke(1.dp, palette.surfaceBorder),
                 shadowElevation = 12.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1713,13 +1847,13 @@ fun MapScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = droppedMapPin.label,
-                                color = Color(0xFF60A5FA),
+                                color = palette.primaryAccent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = droppedMapPin.address,
-                                color = Color.White,
+                                text = formatDisplayAddress(droppedMapPin.address),
+                                color = palette.textPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
@@ -1728,8 +1862,8 @@ fun MapScreen(
                             val latStr = ((droppedMapPin.lat * 10000.0).toInt() / 10000.0)
                             val lngStr = ((droppedMapPin.lng * 10000.0).toInt() / 10000.0)
                             Text(
-                                text = if (bestRouteActive) "$latStr, $lngStr • Active route preserved until confirmed" else "$latStr, $lngStr",
-                                color = Color(0xFFB0BED0),
+                                text = if (bestRouteActive) "$latStr, $lngStr • ${strings.activeRoutePreserved}" else "$latStr, $lngStr",
+                                color = palette.textSecondary,
                                 fontSize = 11.sp
                             )
                         }
@@ -1742,9 +1876,13 @@ fun MapScreen(
                             onClick = onDismissDroppedPin,
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, palette.surfaceBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = palette.surfaceElevated,
+                                contentColor = palette.textPrimary
+                            ),
                             modifier = Modifier.weight(1f).height(44.dp)
                         ) {
-                            Text(strings.dismiss, color = palette.textSecondary, fontWeight = FontWeight.SemiBold)
+                            Text(strings.dismiss, color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                         }
                         Button(
                             onClick = { onNavigateToDroppedPin(droppedMapPin) },
@@ -1770,7 +1908,7 @@ fun MapScreen(
             }
         }
 
-        // Dark-Glass "Map & Tactical Layers" Popover with transparent tap-outside-to-dismiss scrim
+        // Map & Tactical Layers Popover with transparent tap-outside-to-dismiss scrim
         if (showLayersPopover) {
             Box(
                 modifier = Modifier
@@ -1783,6 +1921,7 @@ fun MapScreen(
             )
             TacticalLayersPopover(
                 strings = strings,
+                language = language,
                 unitId = unitId,
                 unitAgency = unitAgency,
                 config = layerConfig,
@@ -1790,16 +1929,15 @@ fun MapScreen(
                 onDismiss = { showLayersPopover = false },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 68.dp, bottom = 162.dp)
+                    .padding(end = 68.dp, bottom = 172.dp)
             )
         }
 
-        // Dark-Glass "Unit Inspector" Bottom Sheet when a live fleet marker is tapped
-        val activeInspectedFleet = inspectedFleetUnit?.let { current ->
-            fleetUnits.firstOrNull { it.unitId.equals(current.unitId, ignoreCase = true) } ?: current
-        }
+        // Unit Inspector Bottom Sheet when a live fleet marker is tapped
         if (activeInspectedFleet != null) {
             FleetUnitInspectorSheet(
+                strings = strings,
+                language = language,
                 unit = activeInspectedFleet,
                 fromLat = effectiveUnitLat,
                 fromLng = effectiveUnitLng,
@@ -1818,10 +1956,11 @@ fun MapScreen(
             )
         }
 
-        // Dark-Glass "Facility Inspector" Bottom Sheet when a hospital / trauma center pin is tapped
-        val activeInspectedHospital = inspectedHospital
+        // Facility Inspector Bottom Sheet when a hospital / trauma center pin is tapped
         if (activeInspectedHospital != null) {
             HospitalFacilityInspectorSheet(
+                strings = strings,
+                language = language,
                 hospital = activeInspectedHospital,
                 fromLat = effectiveUnitLat,
                 fromLng = effectiveUnitLng,
@@ -1842,6 +1981,7 @@ fun MapScreen(
     pinContextMenuTarget?.let { pin ->
         PinContextualMenuDialog(
             strings = strings,
+            language = language,
             incident = pin,
             onDismiss = { pinContextMenuTarget = null },
             onDetails = {
@@ -1866,6 +2006,7 @@ fun MapScreen(
 
     if (showNavChooser && selectedPin != null) {
         ExternalNavChooserDialog(
+            strings = strings,
             incident = selectedPin,
             navigationPreference = navigationPreference,
             onUseInAppOsm = {
@@ -1882,6 +2023,7 @@ fun MapScreen(
 @Composable
 private fun PinContextualMenuDialog(
     strings: CadStrings,
+    language: AppLanguage,
     incident: ResponseIncident,
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
@@ -1890,10 +2032,12 @@ private fun PinContextualMenuDialog(
     onNotes: () -> Unit
 ) {
     val palette = LocalCadPalette.current
-    val priorityColor = when (incident.priority) {
-        1 -> palette.sosRed
-        2 -> palette.statusAmber
-        else -> palette.statusBlue
+    val addressLine = buildString {
+        append(formatDisplayAddress(incident.address))
+        if (incident.crossStreet.isNotBlank()) {
+            append(" • ")
+            append(formatDisplayAddress(incident.crossStreet))
+        }
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -1905,31 +2049,30 @@ private fun PinContextualMenuDialog(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = priorityColor, shape = RoundedCornerShape(6.dp)) {
-                        Text(
-                            text = "P${incident.priority}",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
+                    CadPriorityBadge(priority = incident.priority)
                     Spacer(Modifier.width(8.dp))
                     Text(incident.sequenceNumber, color = palette.primaryAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
-                Text(incident.responseType, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text("${incident.address} • ${incident.crossStreet}", color = palette.textSecondary, fontSize = 12.sp)
+                Text(
+                    text = CadDictionary.localizeIncidentType(incident.responseType, language),
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                Text(addressLine, color = palette.textSecondary, fontSize = 12.sp)
                 HorizontalDivider(color = palette.surfaceBorder)
 
                 PinMenuActionRow(strings.tabDetails, Icons.Rounded.Info, palette.primaryAccent, onDetails)
                 if (!incident.isActive) {
-                    PinMenuActionRow("${strings.assign} (Set Active)", Icons.Rounded.AssignmentTurnedIn, palette.assignOrange, onAssign)
+                    PinMenuActionRow(strings.assignSetActive, Icons.Rounded.AssignmentTurnedIn, palette.assignOrange, onAssign)
                 }
-                PinMenuActionRow("Turn-by-Turn Route", Icons.Rounded.Navigation, palette.statusGreen, onNavigate)
+                PinMenuActionRow(strings.turnByTurnRoute, Icons.Rounded.Navigation, palette.statusGreen, onNavigate)
                 PinMenuActionRow("${strings.tabNotes} (${incident.notes.size})", Icons.AutoMirrored.Rounded.Notes, palette.secondaryAccent, onNotes)
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    TextButton(onClick = onDismiss) {
+                        Text(strings.close, color = palette.primaryAccent, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -1971,16 +2114,22 @@ private fun MapFloatingCircleButton(
     contentDescription: String,
     tint: Color,
     containerColor: Color,
+    isActive: Boolean = false,
     onClick: () -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val borderColor = if (isActive) {
+        if (palette.isNightMode) Color(0xFF93C5FD) else palette.secondaryAccent
+    } else {
+        palette.surfaceBorder
+    }
     Surface(
         color = containerColor,
         shape = CircleShape,
-        shadowElevation = 4.dp,
-        border = BorderStroke(1.dp, palette.surfaceBorder),
+        shadowElevation = if (palette.isNightMode) 4.dp else 6.dp,
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
-            .size(40.dp)
+            .size(42.dp)
             .clip(CircleShape)
             .clickable { onClick() }
     ) {
@@ -2047,6 +2196,7 @@ private fun MapQuickChip(
 
 @Composable
 private fun ExternalNavChooserDialog(
+    strings: CadStrings,
     incident: ResponseIncident,
     navigationPreference: NavigationPreference,
     onUseInAppOsm: () -> Unit,
@@ -2075,12 +2225,12 @@ private fun ExternalNavChooserDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Navigation Options",
+                    text = strings.get("NAV_OPTIONS_TITLE"),
                     style = MaterialTheme.typography.titleLarge,
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "${incident.address} ($lat, $lng)",
+                    text = "${formatDisplayAddress(incident.address)} ($lat, $lng)",
                     color = palette.textSecondary,
                     fontSize = 12.sp
                 )
@@ -2101,11 +2251,11 @@ private fun ExternalNavChooserDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("In-App Turn-by-Turn", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(strings.get("NAV_IN_APP_TBT"), color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Spacer(Modifier.width(6.dp))
                                 Surface(color = palette.statusGreen, shape = RoundedCornerShape(4.dp)) {
                                     Text(
-                                        text = "DEFAULT",
+                                        text = strings.get("TAG_DEFAULT"),
                                         color = Color.White,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
@@ -2113,7 +2263,7 @@ private fun ExternalNavChooserDialog(
                                     )
                                 }
                             }
-                            Text("Apple MapKit / OSM route inside Mobile CAD", color = palette.textSecondary, fontSize = 11.sp)
+                            Text(strings.get("NAV_IN_APP_SUBTITLE"), color = palette.textSecondary, fontSize = 11.sp)
                         }
                         Icon(Icons.Rounded.Directions, contentDescription = null, tint = palette.primaryAccent, modifier = Modifier.size(20.dp))
                     }
@@ -2147,7 +2297,7 @@ private fun ExternalNavChooserDialog(
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel")
+                        Text(strings.cancel, color = palette.primaryAccent, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -2158,6 +2308,7 @@ private fun ExternalNavChooserDialog(
 @Composable
 private fun TacticalLayersPopover(
     strings: CadStrings,
+    language: AppLanguage,
     unitId: String,
     unitAgency: UnitAgency,
     config: TacticalLayerConfig,
@@ -2165,12 +2316,13 @@ private fun TacticalLayersPopover(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val discipline = TacticalLayerConfig.disciplineDisplayName(unitAgency.name)
-    val accentBlue = Color(0xFF3B82F6)
+    val palette = LocalCadPalette.current
+    val discipline = CadDictionary.localizeDiscipline(unitAgency.name, language)
+    val accentBlue = palette.primaryAccent
     Surface(
-        color = Color(0xFF0F172A).copy(alpha = 0.96f),
+        color = palette.surface.copy(alpha = 0.98f),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color(0xFF334155)),
+        border = BorderStroke(1.dp, palette.surfaceBorder),
         shadowElevation = 12.dp,
         modifier = modifier
             .width(276.dp)
@@ -2189,7 +2341,7 @@ private fun TacticalLayersPopover(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = strings.mapLayersTitle,
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -2197,31 +2349,34 @@ private fun TacticalLayersPopover(
                     )
                     Text(
                         text = "$discipline • $unitId",
-                        color = Color(0xFFB0BED0),
+                        color = palette.textSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Box(
+                Surface(
+                    color = palette.surfaceElevated,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
                     modifier = Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable { onDismiss() },
-                    contentAlignment = Alignment.Center
+                        .clickable { onDismiss() }
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = strings.close,
-                        tint = Color(0xFFB0BED0),
-                        modifier = Modifier.size(15.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = strings.close,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
 
             Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = Color(0xFF1E293B))
+            HorizontalDivider(color = palette.surfaceBorder)
             Spacer(Modifier.height(4.dp))
 
             Column(
@@ -2253,7 +2408,7 @@ private fun TacticalLayersPopover(
                 TacticalLayerToggleRow(
                     label = strings.layerHospitalsTrauma,
                     checked = config.hospitalsTrauma,
-                    accentColor = Color(0xFF22C55E),
+                    accentColor = palette.statusGreen,
                     onCheckedChange = { checked -> onUpdate { it.copy(hospitalsTrauma = checked) } }
                 )
                 TacticalLayerToggleRow(
@@ -2265,7 +2420,7 @@ private fun TacticalLayersPopover(
                 TacticalLayerToggleRow(
                     label = strings.layerSensitivePremises,
                     checked = config.sensitivePremises,
-                    accentColor = Color(0xFFF59E0B),
+                    accentColor = palette.statusAmber,
                     onCheckedChange = { checked -> onUpdate { it.copy(sensitivePremises = checked) } }
                 )
                 TacticalLayerToggleRow(
@@ -2277,7 +2432,7 @@ private fun TacticalLayersPopover(
                 TacticalLayerToggleRow(
                     label = strings.layerHazmatPreFire,
                     checked = config.hazmatPreFire,
-                    accentColor = Color(0xFFF59E0B),
+                    accentColor = palette.statusAmber,
                     onCheckedChange = { checked -> onUpdate { it.copy(hazmatPreFire = checked) } }
                 )
                 TacticalLayerToggleRow(
@@ -2289,11 +2444,11 @@ private fun TacticalLayersPopover(
             }
 
             Spacer(Modifier.height(6.dp))
-            HorizontalDivider(color = Color(0xFF1E293B))
+            HorizontalDivider(color = palette.surfaceBorder)
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "$discipline • ${config.activeCount}",
-                color = Color(0xFFB0BED0),
+                color = palette.textSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -2308,6 +2463,7 @@ private fun TacticalLayerToggleRow(
     accentColor: Color,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val palette = LocalCadPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2319,7 +2475,7 @@ private fun TacticalLayerToggleRow(
     ) {
         Text(
             text = label,
-            color = if (checked) Color.White else Color(0xFFCBD5E1),
+            color = if (checked) palette.textPrimary else palette.textSecondary,
             fontSize = 12.sp,
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
@@ -2333,9 +2489,9 @@ private fun TacticalLayerToggleRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = accentColor,
-                uncheckedThumbColor = Color(0xFFF1F5F9),
-                uncheckedTrackColor = Color(0xFF475569),
-                uncheckedBorderColor = Color(0xFF64748B)
+                uncheckedThumbColor = if (palette.isNightMode) Color(0xFFF1F5F9) else Color.White,
+                uncheckedTrackColor = if (palette.isNightMode) Color(0xFF475569) else Color(0xFFCBD5E1),
+                uncheckedBorderColor = palette.surfaceBorder
             )
         )
     }
@@ -2343,6 +2499,8 @@ private fun TacticalLayerToggleRow(
 
 @Composable
 private fun FleetUnitInspectorSheet(
+    strings: CadStrings,
+    language: AppLanguage,
     unit: FleetUnitMarker,
     fromLat: Double,
     fromLng: Double,
@@ -2351,27 +2509,29 @@ private fun FleetUnitInspectorSheet(
     onRouteToUnit: (FleetUnitMarker) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCadPalette.current
+    val isFrench = language == AppLanguage.FR
     val distMeters = haversineMeters(fromLat, fromLng, unit.lat, unit.lng)
     val etaMins = ((distMeters / 11.5) / 60.0).roundToInt().coerceAtLeast(1)
     val statusDotColor = when (unit.status) {
-        ResourceStatus.ON_SCENE -> Color(0xFF3B82F6)
-        ResourceStatus.EN_ROUTE -> Color(0xFFF59E0B)
-        ResourceStatus.AVAILABLE -> Color(0xFF22C55E)
-        ResourceStatus.DISPATCHED -> Color(0xFF3B82F6)
-        else -> Color(0xFF94A3B8)
+        ResourceStatus.ON_SCENE -> palette.statusBlue
+        ResourceStatus.EN_ROUTE -> palette.statusAmber
+        ResourceStatus.AVAILABLE -> palette.statusGreen
+        ResourceStatus.DISPATCHED -> palette.statusBlue
+        else -> palette.statusGray
     }
     val statusText = buildString {
-        append(unit.status.label(false).uppercase())
+        append(unit.status.label(isFrench).uppercase())
         if (!unit.activeIncident.isNullOrBlank()) {
-            append(" • Incident #")
-            append(unit.activeIncident)
+            append(" • ")
+            append(strings.get("MAP_INCIDENT_NUM_FMT", unit.activeIncident))
         }
     }
 
     Surface(
-        color = Color(0xFF111827).copy(alpha = 0.97f),
+        color = palette.surface.copy(alpha = 0.98f),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        border = BorderStroke(1.dp, Color(0xFF334155)),
+        border = BorderStroke(1.dp, palette.surfaceBorder),
         shadowElevation = 14.dp,
         modifier = modifier.pointerInput(Unit) {
             detectVerticalDragGestures { _, dragAmount ->
@@ -2396,7 +2556,7 @@ private fun FleetUnitInspectorSheet(
                         .width(36.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF64748B).copy(alpha = 0.6f))
+                        .background(palette.textSecondary.copy(alpha = 0.4f))
                 )
             }
 
@@ -2407,7 +2567,7 @@ private fun FleetUnitInspectorSheet(
             ) {
                 Text(
                     text = "${unit.unitId} • ${unit.agencyLabel}",
-                    color = Color.White,
+                    color = palette.textPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                     maxLines = 1,
@@ -2415,7 +2575,7 @@ private fun FleetUnitInspectorSheet(
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
                 Surface(
-                    color = Color(0xFF1E293B),
+                    color = statusDotColor.copy(alpha = if (palette.isNightMode) 0.20f else 0.12f),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, statusDotColor.copy(alpha = 0.55f))
                 ) {
@@ -2432,7 +2592,7 @@ private fun FleetUnitInspectorSheet(
                         )
                         Text(
                             text = statusText,
-                            color = Color(0xFFE2E8F0),
+                            color = palette.textPrimary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -2441,20 +2601,23 @@ private fun FleetUnitInspectorSheet(
                     }
                 }
                 Spacer(Modifier.width(6.dp))
-                Box(
+                Surface(
+                    color = palette.surfaceElevated,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
                     modifier = Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable { onDismiss() },
-                    contentAlignment = Alignment.Center
+                        .clickable { onDismiss() }
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close Inspector",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(15.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = strings.close,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
 
@@ -2464,8 +2627,8 @@ private fun FleetUnitInspectorSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Crew: ${unit.crew.joinToString(", ")}",
-                    color = Color(0xFFCBD5E1),
+                    text = strings.get("LBL_CREW_FMT", unit.crew.joinToString(", ")),
+                    color = palette.textPrimary,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2478,12 +2641,12 @@ private fun FleetUnitInspectorSheet(
                     Icon(
                         imageVector = Icons.Rounded.Place,
                         contentDescription = null,
-                        tint = Color(0xFF94A3B8),
+                        tint = palette.textSecondary,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "${formatDistance(distMeters)} away • $etaMins min",
-                        color = Color(0xFF94A3B8),
+                        text = strings.get("MAP_DISTANCE_ETA_FMT", formatDistance(distMeters), etaMins),
+                        color = palette.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -2499,27 +2662,27 @@ private fun FleetUnitInspectorSheet(
                 OutlinedButton(
                     onClick = { onMessageUnit(unit) },
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFF334155)),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color(0xFF1E293B),
-                        contentColor = Color.White
+                        containerColor = palette.surfaceElevated,
+                        contentColor = palette.textPrimary
                     ),
                     modifier = Modifier.weight(1f).height(44.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Chat,
                         contentDescription = null,
-                        tint = Color(0xFFCBD5E1),
+                        tint = palette.textPrimary,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(7.dp))
-                    Text("Message Unit", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    Text(strings.messageUnit, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = { onRouteToUnit(unit) },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF2563EB),
+                        containerColor = palette.primaryAccent,
                         contentColor = Color.White
                     ),
                     modifier = Modifier.weight(1f).height(44.dp)
@@ -2531,7 +2694,7 @@ private fun FleetUnitInspectorSheet(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(7.dp))
-                    Text("Route to Unit", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    Text(strings.routeToUnit, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -2540,6 +2703,8 @@ private fun FleetUnitInspectorSheet(
 
 @Composable
 private fun HospitalFacilityInspectorSheet(
+    strings: CadStrings,
+    language: AppLanguage,
     hospital: HospitalFacility,
     fromLat: Double,
     fromLng: Double,
@@ -2548,13 +2713,18 @@ private fun HospitalFacilityInspectorSheet(
     onNavigateToHospital: (HospitalFacility) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCadPalette.current
     val distMeters = haversineMeters(fromLat, fromLng, hospital.lat, hospital.lng)
     val etaMins = ((distMeters / 11.5) / 60.0).roundToInt().coerceAtLeast(1)
+    val localizedDesignation = CadDictionary.localizeHospitalDesignation(hospital.designation, language)
+    val localizedEdStatus = CadDictionary.localizeHospitalEdStatus(hospital.edStatus, language)
+    val edBadgeBg = if (palette.isNightMode) Color(0xFF052E16) else palette.statusGreen.copy(alpha = 0.12f)
+    val edBadgeText = if (palette.isNightMode) Color(0xFFDCFCE7) else Color(0xFF14532D)
 
     Surface(
-        color = Color(0xFF111827).copy(alpha = 0.97f),
+        color = palette.surface.copy(alpha = 0.98f),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        border = BorderStroke(1.dp, Color(0xFF334155)),
+        border = BorderStroke(1.dp, palette.surfaceBorder),
         shadowElevation = 14.dp,
         modifier = modifier.pointerInput(Unit) {
             detectVerticalDragGestures { _, dragAmount ->
@@ -2579,7 +2749,7 @@ private fun HospitalFacilityInspectorSheet(
                         .width(36.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF64748B).copy(alpha = 0.6f))
+                        .background(palette.textSecondary.copy(alpha = 0.4f))
                 )
             }
 
@@ -2591,15 +2761,15 @@ private fun HospitalFacilityInspectorSheet(
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = hospital.name,
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = hospital.designation,
-                        color = Color(0xFF4ADE80),
+                        text = localizedDesignation,
+                        color = palette.statusGreen,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -2607,9 +2777,9 @@ private fun HospitalFacilityInspectorSheet(
                     )
                 }
                 Surface(
-                    color = Color(0xFF052E16),
+                    color = edBadgeBg,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.65f))
+                    border = BorderStroke(1.dp, palette.statusGreen.copy(alpha = 0.65f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -2620,11 +2790,11 @@ private fun HospitalFacilityInspectorSheet(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF22C55E))
+                                .background(palette.statusGreen)
                         )
                         Text(
-                            text = hospital.edStatus,
-                            color = Color(0xFFDCFCE7),
+                            text = localizedEdStatus,
+                            color = edBadgeText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -2633,20 +2803,23 @@ private fun HospitalFacilityInspectorSheet(
                     }
                 }
                 Spacer(Modifier.width(6.dp))
-                Box(
+                Surface(
+                    color = palette.surfaceElevated,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
                     modifier = Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable { onDismiss() },
-                    contentAlignment = Alignment.Center
+                        .clickable { onDismiss() }
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close Facility Inspector",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(15.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = strings.close,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
 
@@ -2662,12 +2835,12 @@ private fun HospitalFacilityInspectorSheet(
                     Icon(
                         imageVector = Icons.Rounded.Place,
                         contentDescription = null,
-                        tint = Color(0xFF94A3B8),
+                        tint = palette.textSecondary,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = "${formatDistance(distMeters)} • $etaMins min",
-                        color = Color(0xFFCBD5E1),
+                        color = palette.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -2676,8 +2849,8 @@ private fun HospitalFacilityInspectorSheet(
                 }
                 if (hasActiveRoute) {
                     Text(
-                        text = "Active route preserved until confirmed",
-                        color = Color(0xFF94A3B8),
+                        text = strings.activeRoutePreserved,
+                        color = palette.textSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -2689,7 +2862,7 @@ private fun HospitalFacilityInspectorSheet(
                 onClick = { onNavigateToHospital(hospital) },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF16A34A),
+                    containerColor = if (palette.isNightMode) Color(0xFF16A34A) else palette.statusGreen,
                     contentColor = Color.White
                 ),
                 modifier = Modifier.fillMaxWidth().height(44.dp)
@@ -2702,11 +2875,12 @@ private fun HospitalFacilityInspectorSheet(
                 )
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    text = if (hasActiveRoute) "Replace Route • Navigate to Hospital" else "Navigate to Hospital",
+                    text = if (hasActiveRoute) strings.replaceRouteHospital else strings.navigateToHospital,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

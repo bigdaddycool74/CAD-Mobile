@@ -139,6 +139,10 @@ class CadStrings(private val lang: AppLanguage) {
     val messageUnit: String get() = get("BTN_MESSAGE_UNIT")
     val routeToUnit: String get() = get("BTN_ROUTE_TO_UNIT")
     val navigateToHospital: String get() = get("BTN_NAVIGATE_HOSPITAL")
+    val replaceRouteHospital: String get() = get("BTN_REPLACE_ROUTE_HOSPITAL")
+    val assignSetActive: String get() = get("BTN_ASSIGN_SET_ACTIVE")
+    val turnByTurnRoute: String get() = get("BTN_TURN_BY_TURN_ROUTE")
+    val activeRoutePreserved: String get() = get("MAP_ACTIVE_ROUTE_PRESERVED")
     val close: String get() = get("BTN_CLOSE")
 }
 

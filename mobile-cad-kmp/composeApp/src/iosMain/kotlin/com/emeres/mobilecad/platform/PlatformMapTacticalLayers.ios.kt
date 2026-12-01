@@ -1,5 +1,6 @@
 package com.emeres.mobilecad.platform
 
+import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadDictionary
 import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.HospitalFacility
@@ -68,6 +69,8 @@ internal class TacticalMapLayersController {
     private var anchorLng: Double = -73.7013
     private var hasAnchor: Boolean = false
     private var showSecondaryPoiLabels: Boolean = false
+    private var lastFleetLanguage: AppLanguage = CadDictionary.activeLanguage
+    private var lastPoiLanguage: AppLanguage = CadDictionary.activeLanguage
 
     private val secondaryLabelStyles = setOf(
         TacticalPoiStyle.AED,
@@ -115,6 +118,15 @@ internal class TacticalMapLayersController {
                 TacticalLayerConfig.matchesDiscipline(unit.unitId, activeAgency.name)
             notSelf && notSosBeacon && matchesDiscipline
         }
+        val currentLang = CadDictionary.activeLanguage
+        val isFrench = currentLang == AppLanguage.FR
+        val langChanged = currentLang != lastFleetLanguage
+        lastFleetLanguage = currentLang
+        if (langChanged && fleetAnnotations.isNotEmpty()) {
+            mapView.removeAnnotations(fleetAnnotations.values.toList())
+            fleetAnnotations.clear()
+        }
+
         val activeIds = visibleUnits.map { it.unitId }.toSet()
         fleetAnnotations.keys.filter { it !in activeIds }.forEach { staleId ->
             fleetAnnotations.remove(staleId)?.let { mapView.removeAnnotation(it) }
@@ -131,7 +143,7 @@ internal class TacticalMapLayersController {
                 val ann = MKPointAnnotation().apply {
                     setCoordinate(targetCoord)
                     setTitle("FLEET_UNIT:${unit.unitId}")
-                    setSubtitle("${unit.status.label(false).uppercase()} • ${unit.agencyLabel}")
+                    setSubtitle("${unit.status.label(isFrench).uppercase()} • ${unit.agencyLabel}")
                 }
                 fleetAnnotations[unit.unitId] = ann
                 mapView.addAnnotation(ann)
@@ -192,30 +204,38 @@ internal class TacticalMapLayersController {
         val labelModeChanged = closeLabelsNow != showSecondaryPoiLabels
         showSecondaryPoiLabels = closeLabelsNow
 
+        val currentLang = CadDictionary.activeLanguage
+        val poiLangChanged = currentLang != lastPoiLanguage
+        lastPoiLanguage = currentLang
+
         val desiredPois = mutableListOf<TacticalPoiSpec>()
         if (config.publicAeds) {
+            val aedPrefix = CadDictionary.getForLanguage(currentLang, "POI_AED_PREFIX")
             desiredPois += listOf(
-                TacticalPoiSpec("AED-1", TacticalPoiStyle.AED, "AED • Place Bell Lobby • 24/7", anchorLat - 0.0005, anchorLng - 0.0020),
-                TacticalPoiSpec("AED-2", TacticalPoiStyle.AED, "AED • Métro Concorde", anchorLat + 0.0012, anchorLng - 0.0018),
-                TacticalPoiSpec("AED-3", TacticalPoiStyle.AED, "AED • Centre Sportif", anchorLat + 0.0022, anchorLng + 0.0021)
+                TacticalPoiSpec("AED-1", TacticalPoiStyle.AED, "$aedPrefix • Place Bell • 24/7", anchorLat - 0.0005, anchorLng - 0.0020),
+                TacticalPoiSpec("AED-2", TacticalPoiStyle.AED, "$aedPrefix • Métro Concorde", anchorLat + 0.0012, anchorLng - 0.0018),
+                TacticalPoiSpec("AED-3", TacticalPoiStyle.AED, "$aedPrefix • Centre Sportif", anchorLat + 0.0022, anchorLng + 0.0021)
             )
         }
         hospitalCache.clear()
         if (config.hospitalsTrauma) {
+            val edOpenLabel = CadDictionary.getForLanguage(currentLang, "HOSP_ED_OPEN")
+            val l2Trauma = CadDictionary.getForLanguage(currentLang, "HOSP_TRAUMA_L2")
+            val l1Trauma = CadDictionary.getForLanguage(currentLang, "HOSP_TRAUMA_L1")
             val hospitals = listOf(
                 HospitalFacility(
                     id = "HOSP-1",
                     name = "Hôpital Cité-de-la-Santé",
-                    designation = "Level II Trauma",
-                    edStatus = "ED Open",
+                    designation = l2Trauma,
+                    edStatus = edOpenLabel,
                     lat = anchorLat + 0.0240,
                     lng = anchorLng + 0.0180
                 ),
                 HospitalFacility(
                     id = "HOSP-2",
                     name = "Hôpital du Sacré-Cœur",
-                    designation = "Level I Trauma",
-                    edStatus = "ED Open",
+                    designation = l1Trauma,
+                    edStatus = edOpenLabel,
                     lat = anchorLat - 0.0280,
                     lng = anchorLng - 0.0140
                 )
@@ -232,14 +252,15 @@ internal class TacticalMapLayersController {
             }
         }
         if (config.policePerimetersAlpr) {
+            val perimLabel = CadDictionary.getForLanguage(currentLang, "POI_PERIMETER_LABEL")
             desiredPois += listOf(
                 TacticalPoiSpec("ALPR-14", TacticalPoiStyle.ALPR, "ALPR-14 • Boul. de la Concorde", anchorLat + 0.0021, anchorLng + 0.0008),
                 TacticalPoiSpec("CCTV-08", TacticalPoiStyle.ALPR, "CCTV-08 • Intersection", anchorLat + 0.0005, anchorLng + 0.0004),
-                TacticalPoiSpec("PERIM-LBL", TacticalPoiStyle.PERIMETER_LABEL, "OUTER PERIMETER • CONTAINMENT", anchorLat + 0.0014, anchorLng - 0.0014)
+                TacticalPoiSpec("PERIM-LBL", TacticalPoiStyle.PERIMETER_LABEL, perimLabel, anchorLat + 0.0014, anchorLng - 0.0014)
             )
         }
         if (config.sensitivePremises) {
-            val sensitiveShort = CadDictionary.get("POI_SENSITIVE_SHORT")
+            val sensitiveShort = CadDictionary.getForLanguage(currentLang, "POI_SENSITIVE_SHORT")
             desiredPois += listOf(
                 TacticalPoiSpec("SENS-1", TacticalPoiStyle.SENSITIVE, "École secondaire • $sensitiveShort", anchorLat + 0.0011, anchorLng + 0.0022),
                 TacticalPoiSpec("SENS-2", TacticalPoiStyle.SENSITIVE, "Garderie des Laurentides • $sensitiveShort", anchorLat - 0.0019, anchorLng + 0.0016)
@@ -253,9 +274,11 @@ internal class TacticalMapLayersController {
             )
         }
         if (config.hazmatPreFire) {
+            val hazmatLabel = CadDictionary.getForLanguage(currentLang, "POI_HAZMAT_LABEL")
+            val stagingLabel = CadDictionary.getForLanguage(currentLang, "POI_STAGING_LABEL")
             desiredPois += listOf(
-                TacticalPoiSpec("HAZ-1", TacticalPoiStyle.HAZMAT, "HAZMAT • Entrepôt Chimique • Knox Box", anchorLat + 0.0002, anchorLng - 0.0012),
-                TacticalPoiSpec("STG-LBL", TacticalPoiStyle.STAGING_LABEL, "FIRE STAGING • SECTOR A", anchorLat + 0.0015, anchorLng - 0.0019)
+                TacticalPoiSpec("HAZ-1", TacticalPoiStyle.HAZMAT, hazmatLabel, anchorLat + 0.0002, anchorLng - 0.0012),
+                TacticalPoiSpec("STG-LBL", TacticalPoiStyle.STAGING_LABEL, stagingLabel, anchorLat + 0.0015, anchorLng - 0.0019)
             )
         }
 
@@ -290,8 +313,8 @@ internal class TacticalMapLayersController {
                 }
                 tacticalPoiAnnotations[spec.id] = ann
                 mapView.addAnnotation(ann)
-            } else if (labelModeChanged && spec.style in secondaryLabelStyles) {
-                // Rebuild secondary POI annotation view when crossing the icon-only <-> label zoom threshold
+            } else if (poiLangChanged || (labelModeChanged && spec.style in secondaryLabelStyles)) {
+                // Rebuild POI annotation view when language changes or crossing icon-only <-> label zoom threshold
                 mapView.removeAnnotation(existing)
                 mapView.addAnnotation(existing)
             } else {
@@ -389,7 +412,8 @@ internal class TacticalMapLayersController {
             )
         }
 
-        val pillText = "${unit.unitId} • ${unit.status.label(false).uppercase()}"
+        val isFrench = CadDictionary.activeLanguage == AppLanguage.FR
+        val pillText = "${unit.unitId} • ${unit.status.label(isFrench).uppercase()}"
         val pillWidth = (pillText.length * 6.8 + 18.0).coerceIn(96.0, 148.0)
         val pillX = (152.0 - pillWidth) / 2.0
         val pillView = UIView(frame = CGRectMake(pillX, 0.0, pillWidth, 22.0)).apply {

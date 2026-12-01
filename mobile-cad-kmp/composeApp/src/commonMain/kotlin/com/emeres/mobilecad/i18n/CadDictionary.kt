@@ -141,6 +141,32 @@ object CadDictionary {
         return if (key != null) getForLanguage(lang, key) else normalized
     }
 
+    fun localizeDiscipline(agencyKey: String, lang: AppLanguage = activeLanguage): String =
+        when (agencyKey.trim().uppercase()) {
+            "POLICE", "SPVM", "SPVL" -> getForLanguage(lang, "DISCIPLINE_POLICE")
+            "FIRE", "INCENDIE", "SIM", "SSIL" -> getForLanguage(lang, "DISCIPLINE_FIRE")
+            else -> getForLanguage(lang, "DISCIPLINE_EMS")
+        }
+
+    fun localizeHospitalEdStatus(rawStatus: String, lang: AppLanguage = activeLanguage): String {
+        val lower = rawStatus.trim().lowercase()
+        return when {
+            "open" in lower || "ouverte" in lower -> getForLanguage(lang, "HOSP_ED_OPEN")
+            "divert" in lower || "détournement" in lower -> getForLanguage(lang, "HOSP_ED_DIVERT")
+            "closed" in lower || "fermée" in lower -> getForLanguage(lang, "HOSP_ED_CLOSED")
+            else -> rawStatus
+        }
+    }
+
+    fun localizeHospitalDesignation(rawDesignation: String, lang: AppLanguage = activeLanguage): String {
+        val lower = rawDesignation.trim().lowercase()
+        return when {
+            "level ii" in lower || "niveau ii" in lower -> getForLanguage(lang, "HOSP_TRAUMA_L2")
+            "level i" in lower || "niveau i" in lower -> getForLanguage(lang, "HOSP_TRAUMA_L1")
+            else -> rawDesignation
+        }
+    }
+
     private fun formatArgs(template: String, args: Array<out Any>): String {
         if (args.isEmpty()) return template
         var result = template
@@ -457,7 +483,46 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "VOICE_IN_METERS_FMT": "In {0} meters, {1}",
   "VOICE_IN_KM_FMT": "In {0} kilometers, {1}",
   "VOICE_RECALCULATING": "Recalculating",
-  "VOICE_ARRIVED": "Arrived at incident"
+  "VOICE_ARRIVED": "Arrived at incident",
+  "BTN_ASSIGN_SET_ACTIVE": "Assign (Set Active)",
+  "BTN_TURN_BY_TURN_ROUTE": "Turn-by-Turn Route",
+  "BTN_REPLACE_ROUTE_HOSPITAL": "Replace Route • Navigate to Hospital",
+  "MAP_ACTIVE_ROUTE_PRESERVED": "Active route preserved until confirmed",
+  "MAP_SIM_REALTIME": "1x (Real-Time)",
+  "MAP_TOGGLE_VOICE": "Toggle Voice Guidance",
+  "MAP_NEXT_STEP": "Next Step",
+  "MAP_ROUTE_OVERVIEW": "Route Overview",
+  "MAP_LOCATE_SELF": "Locate Self",
+  "MAP_ZOOM_IN": "Zoom In",
+  "MAP_ZOOM_OUT": "Zoom Out",
+  "MAP_PINNED_FROM_CHAT": "Pinned from Chat",
+  "MAP_INCIDENT_NUM_FMT": "Incident #{0}",
+  "MAP_DISTANCE_ETA_FMT": "{0} away • {1} min",
+  "MAP_ROUTING_TO_FMT": "Routing to {0}",
+  "MAP_UNIT_ROUTE_TITLE_FMT": "Unit • {0} ({1})",
+  "LBL_CREW_FMT": "Crew: {0}",
+  "NAV_OPTIONS_TITLE": "Navigation Options",
+  "NAV_IN_APP_TBT": "In-App Turn-by-Turn",
+  "NAV_IN_APP_SUBTITLE": "Apple MapKit / OSM route inside Mobile CAD",
+  "TAG_DEFAULT": "DEFAULT",
+  "DISCIPLINE_POLICE": "Police",
+  "DISCIPLINE_FIRE": "Fire",
+  "DISCIPLINE_EMS": "EMS",
+  "HOSP_ED_OPEN": "ED Open",
+  "HOSP_ED_DIVERT": "ED Divert",
+  "HOSP_ED_CLOSED": "ED Closed",
+  "HOSP_TRAUMA_L1": "Level I Trauma",
+  "HOSP_TRAUMA_L2": "Level II Trauma",
+  "POI_AED_PREFIX": "AED",
+  "POI_PERIMETER_LABEL": "OUTER PERIMETER • CONTAINMENT",
+  "POI_HAZMAT_LABEL": "HAZMAT • Chemical Warehouse • Knox Box",
+  "POI_STAGING_LABEL": "FIRE STAGING • SECTOR A",
+  "SOS_PAGE_OF_FMT": "{0} of {1}",
+  "LBL_RADIO_ID": "Radio ID",
+  "LBL_ACTIVE_CALL": "Active Call",
+  "LBL_LOCATION": "Location",
+  "LBL_RADIO_CHANNEL": "Radio Channel",
+  "LBL_AGENTS": "Agents"
 }"""
 
 private const val EMBEDDED_DEFAULT_FR_JSON = """{
@@ -706,5 +771,44 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "VOICE_IN_METERS_FMT": "Dans {0} mètres, {1}",
   "VOICE_IN_KM_FMT": "Dans {0} kilomètres, {1}",
   "VOICE_RECALCULATING": "Recalcul de l'itinéraire",
-  "VOICE_ARRIVED": "Arrivé sur les lieux"
+  "VOICE_ARRIVED": "Arrivé sur les lieux",
+  "BTN_ASSIGN_SET_ACTIVE": "Affecter (Définir actif)",
+  "BTN_TURN_BY_TURN_ROUTE": "Itinéraire virage par virage",
+  "BTN_REPLACE_ROUTE_HOSPITAL": "Remplacer trajet • Naviguer vers l'hôpital",
+  "MAP_ACTIVE_ROUTE_PRESERVED": "Itinéraire actif conservé jusqu'à confirmation",
+  "MAP_SIM_REALTIME": "1x (Temps réel)",
+  "MAP_TOGGLE_VOICE": "Activer/couper le guidage vocal",
+  "MAP_NEXT_STEP": "Étape suivante",
+  "MAP_ROUTE_OVERVIEW": "Aperçu de l'itinéraire",
+  "MAP_LOCATE_SELF": "Ma position",
+  "MAP_ZOOM_IN": "Zoom avant",
+  "MAP_ZOOM_OUT": "Zoom arrière",
+  "MAP_PINNED_FROM_CHAT": "Épinglé du clavardage",
+  "MAP_INCIDENT_NUM_FMT": "Incident #{0}",
+  "MAP_DISTANCE_ETA_FMT": "À {0} • {1} min",
+  "MAP_ROUTING_TO_FMT": "Itinéraire vers {0}",
+  "MAP_UNIT_ROUTE_TITLE_FMT": "Unité • {0} ({1})",
+  "LBL_CREW_FMT": "Équipage : {0}",
+  "NAV_OPTIONS_TITLE": "Options de navigation",
+  "NAV_IN_APP_TBT": "Guidage pas à pas intégré",
+  "NAV_IN_APP_SUBTITLE": "Itinéraire Apple Plans / OSM dans Mobile CAD",
+  "TAG_DEFAULT": "PAR DÉFAUT",
+  "DISCIPLINE_POLICE": "Police",
+  "DISCIPLINE_FIRE": "Incendie",
+  "DISCIPLINE_EMS": "Paramédic",
+  "HOSP_ED_OPEN": "Urgence ouverte",
+  "HOSP_ED_DIVERT": "Détournement urgence",
+  "HOSP_ED_CLOSED": "Urgence fermée",
+  "HOSP_TRAUMA_L1": "Trauma niveau I",
+  "HOSP_TRAUMA_L2": "Trauma niveau II",
+  "POI_AED_PREFIX": "DEA",
+  "POI_PERIMETER_LABEL": "PÉRIMÈTRE EXTERNE • CONFINEMENT",
+  "POI_HAZMAT_LABEL": "MAT. DANG. • Entrepôt chimique • Boîte Knox",
+  "POI_STAGING_LABEL": "ZONE D'ATTENTE INCENDIE • SECTEUR A",
+  "SOS_PAGE_OF_FMT": "{0} sur {1}",
+  "LBL_RADIO_ID": "ID radio",
+  "LBL_ACTIVE_CALL": "Appel actif",
+  "LBL_LOCATION": "Emplacement",
+  "LBL_RADIO_CHANNEL": "Canal radio",
+  "LBL_AGENTS": "Intervenants"
 }"""

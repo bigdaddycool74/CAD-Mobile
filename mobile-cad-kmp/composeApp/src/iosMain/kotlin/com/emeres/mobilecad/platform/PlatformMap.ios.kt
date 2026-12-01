@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
+import com.emeres.mobilecad.i18n.LocalCadDictionary
 import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.HospitalFacility
 import com.emeres.mobilecad.model.NavigationPreference
@@ -736,6 +737,8 @@ actual fun PlatformMapView(
         }
     }
 
+    val dictSnapshot = LocalCadDictionary.current
+
     // Sync live AVL fleet units after MKMapView is mounted (never mutate during UIKitView.update)
     LaunchedEffect(
         mapViewRef,
@@ -745,7 +748,9 @@ actual fun PlatformMapView(
         unitAgency,
         unitId,
         incidents,
-        activeSosAlerts
+        activeSosAlerts,
+        dictSnapshot.language,
+        dictSnapshot.revision
     ) {
         val mv = mapViewRef ?: return@LaunchedEffect
         val activeSosIds = activeSosAlerts.map { it.unitId.uppercase() }.toSet()
@@ -766,7 +771,14 @@ actual fun PlatformMapView(
     }
 
     // Sync role-aware tactical map layers after MKMapView is mounted
-    LaunchedEffect(mapViewRef, layerConfig, (unitLat * 100.0).toInt(), (unitLng * 100.0).toInt()) {
+    LaunchedEffect(
+        mapViewRef,
+        layerConfig,
+        (unitLat * 100.0).toInt(),
+        (unitLng * 100.0).toInt(),
+        dictSnapshot.language,
+        dictSnapshot.revision
+    ) {
         val mv = mapViewRef ?: return@LaunchedEffect
         try {
             tacticalController.syncTacticalLayers(

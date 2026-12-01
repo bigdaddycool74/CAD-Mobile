@@ -399,7 +399,8 @@ fun ConfirmSendSosDialog(
     onConfirm: () -> Unit
 ) {
     val palette = LocalCadPalette.current
-    var civicAddress by remember(lat, lng) { mutableStateOf("Locating civic address...") }
+    val locatingText = strings.get("SIA_LOCATING_ADDRESS")
+    var civicAddress by remember(lat, lng, locatingText) { mutableStateOf(locatingText) }
     val lat4 = ((lat * 10000.0).toInt() / 10000.0)
     val lng4 = ((lng * 10000.0).toInt() / 10000.0)
 
@@ -621,7 +622,7 @@ fun SosAlertDialog(
                                     )
                                 }
                                 Text(
-                                    text = "${currentIndex + 1} of $totalCount",
+                                    text = strings.get("SOS_PAGE_OF_FMT", currentIndex + 1, totalCount),
                                     color = palette.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -653,7 +654,7 @@ fun SosAlertDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Radio ID: ${alert.radioId}",
+                        text = "${strings.get("LBL_RADIO_ID")}: ${alert.radioId}",
                         color = palette.textPrimary,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -667,7 +668,7 @@ fun SosAlertDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${strings.get("LBL_ACTIVE_CALL").takeIf { it != "LBL_ACTIVE_CALL" } ?: "Active Call"}: ${alert.activeCall.ifBlank { "-" }}",
+                        text = "${strings.get("LBL_ACTIVE_CALL")}: ${alert.activeCall.ifBlank { "-" }}",
                         color = if (alert.activeCall.isNotBlank()) activeCallColor else palette.textSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -675,7 +676,7 @@ fun SosAlertDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${strings.get("LBL_LOCATION").takeIf { it != "LBL_LOCATION" } ?: "Location"}: $formattedAddress ($formattedCross)",
+                        text = "${strings.get("LBL_LOCATION")}: $formattedAddress ($formattedCross)",
                         color = palette.textPrimary,
                         fontSize = 13.sp,
                         maxLines = 2,
@@ -689,14 +690,14 @@ fun SosAlertDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${strings.get("LBL_RADIO_CHANNEL").takeIf { it != "LBL_RADIO_CHANNEL" } ?: "Radio Channel"}: ${alert.radioChannel}",
+                        text = "${strings.get("LBL_RADIO_CHANNEL")}: ${alert.radioChannel}",
                         color = palette.textPrimary,
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${strings.get("LBL_AGENTS").takeIf { it != "LBL_AGENTS" } ?: "Agents"}: ${alert.agents.joinToString(", ")}",
+                        text = "${strings.get("LBL_AGENTS")}: ${alert.agents.joinToString(", ")}",
                         color = palette.textSecondary,
                         fontSize = 12.sp,
                         maxLines = 1,
