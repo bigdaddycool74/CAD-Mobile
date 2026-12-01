@@ -1064,14 +1064,15 @@ class CadViewModel(
     fun routeToFleetUnit(unit: FleetUnitMarker) {
         val waypoints = gis.computeRouteWaypoints(currentLat.value, currentLng.value, unit.lat, unit.lng)
         val lang = _uiState.value.language
+        val localizedAgency = CadDictionary.localizeAgencyLabel(unit.agencyLabel, lang)
         _uiState.update {
             it.copy(
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
-                activeRouteTitle = CadDictionary.getForLanguage(lang, "MAP_UNIT_ROUTE_TITLE_FMT", unit.unitId, unit.agencyLabel),
+                activeRouteTitle = CadDictionary.getForLanguage(lang, "MAP_UNIT_ROUTE_TITLE_FMT", unit.unitId, localizedAgency),
                 activeRouteAddress = unit.activeIncident?.let { inc ->
                     CadDictionary.getForLanguage(lang, "MAP_INCIDENT_NUM_FMT", inc)
-                } ?: unit.agencyLabel,
+                } ?: localizedAgency,
                 currentScreen = CadScreen.MAP,
                 toastMessage = CadDictionary.getForLanguage(lang, "MAP_ROUTING_TO_FMT", unit.unitId)
             )
@@ -1216,6 +1217,7 @@ class CadViewModel(
                 entryKind = "STATUS"
             )
         }
+        val lang = _uiState.value.language
         _uiState.update {
             it.copy(
                 showSosModal = false,
@@ -1225,7 +1227,7 @@ class CadViewModel(
                 activeRouteTitle = "SOS • ${sos.unitId} (${sos.activeCall})",
                 activeRouteAddress = "${sos.address} (${sos.crossStreets})",
                 currentScreen = CadScreen.MAP,
-                toastMessage = "Responding to SOS ${sos.unitId} • Dispatch notified"
+                toastMessage = CadDictionary.getForLanguage(lang, "MAP_SOS_RESPONDING_TOAST_FMT", sos.unitId)
             )
         }
     }
@@ -1388,6 +1390,7 @@ class CadViewModel(
 
     fun inspectAddressFromChat(rawQuery: String) {
         val query = rawQuery.trim()
+        val lang = _uiState.value.language
         val coordRegex = Regex("""(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})""")
         val coordMatch = coordRegex.find(query)
         if (coordMatch != null) {
@@ -1396,7 +1399,12 @@ class CadViewModel(
             if (lat != null && lng != null) {
                 _uiState.update {
                     it.copy(
-                        droppedMapPin = DroppedMapPin(label = "Chat Pin", address = query, lat = lat, lng = lng),
+                        droppedMapPin = DroppedMapPin(
+                            label = CadDictionary.getForLanguage(lang, "MAP_PIN_CHAT"),
+                            address = query,
+                            lat = lat,
+                            lng = lng
+                        ),
                         currentScreen = CadScreen.MAP
                     )
                 }
@@ -1409,7 +1417,7 @@ class CadViewModel(
             _uiState.update {
                 it.copy(
                     droppedMapPin = DroppedMapPin(
-                        label = "Dispatch Location",
+                        label = CadDictionary.getForLanguage(lang, "MAP_PIN_DISPATCH"),
                         address = knownInc.address,
                         lat = knownInc.lat,
                         lng = knownInc.lng
@@ -1419,14 +1427,20 @@ class CadViewModel(
             }
             return
         }
-        _uiState.update { it.copy(toastMessage = "Locating $query...", currentScreen = CadScreen.MAP) }
+        _uiState.update {
+            it.copy(
+                toastMessage = CadDictionary.getForLanguage(lang, "MAP_LOCATING_FMT", query),
+                currentScreen = CadScreen.MAP
+            )
+        }
         PlatformLocationService.geocodeAddress(query) { result ->
+            val currentLang = _uiState.value.language
             if (result != null) {
                 val (lat, lng) = result
                 _uiState.update {
                     it.copy(
                         droppedMapPin = DroppedMapPin(
-                            label = "Pinned Address",
+                            label = CadDictionary.getForLanguage(currentLang, "MAP_PIN_ADDRESS"),
                             address = query,
                             lat = lat,
                             lng = lng
@@ -1435,7 +1449,9 @@ class CadViewModel(
                     )
                 }
             } else {
-                _uiState.update { it.copy(toastMessage = "Could not geocode \"$query\"") }
+                _uiState.update {
+                    it.copy(toastMessage = CadDictionary.getForLanguage(currentLang, "MAP_GEOCODE_FAILED_FMT", query))
+                }
             }
         }
     }
@@ -1448,14 +1464,15 @@ class CadViewModel(
         val fromLat = avl.currentLat.value
         val fromLng = avl.currentLng.value
         val waypoints = gis.computeRouteWaypoints(fromLat, fromLng, pin.lat, pin.lng)
+        val lang = _uiState.value.language
         _uiState.update {
             it.copy(
                 droppedMapPin = null,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
-                activeRouteTitle = pin.label,
+                activeRouteTitle = CadDictionary.localizeDroppedPinLabel(pin.label, lang),
                 activeRouteAddress = pin.address,
-                toastMessage = "Routing to ${pin.address}"
+                toastMessage = CadDictionary.getForLanguage(lang, "MAP_ROUTING_TO_FMT", pin.address)
             )
         }
     }

@@ -167,6 +167,35 @@ object CadDictionary {
         }
     }
 
+    fun localizeAgencyLabel(rawAgencyLabel: String, lang: AppLanguage = activeLanguage): String {
+        val trimmed = rawAgencyLabel.trim()
+        if (trimmed.isEmpty()) return trimmed
+        val lower = trimmed.lowercase()
+        val parenSuffix = trimmed.indexOf('(').let { idx ->
+            if (idx >= 0) " " + trimmed.substring(idx).trim() else ""
+        }
+        return when {
+            lower.startsWith("police patrol") || lower.startsWith("patrouille police") ->
+                "${getForLanguage(lang, "AGENCY_POLICE_PATROL")}$parenSuffix"
+            lower.startsWith("fire apparatus") || lower.startsWith("camion incendie") ->
+                "${getForLanguage(lang, "AGENCY_FIRE_APPARATUS")}$parenSuffix"
+            lower.startsWith("fire ladder") || lower.startsWith("échelle incendie") ->
+                "${getForLanguage(lang, "AGENCY_FIRE_LADDER")}$parenSuffix"
+            "urgences-santé" in lower || "urgences-sante" in lower ->
+                getForLanguage(lang, "AGENCY_EMS_LABEL")
+            else -> trimmed
+        }
+    }
+
+    fun localizeDroppedPinLabel(rawLabel: String, lang: AppLanguage = activeLanguage): String {
+        return when (rawLabel.trim().lowercase()) {
+            "chat pin", "épingle clavardage" -> getForLanguage(lang, "MAP_PIN_CHAT")
+            "dispatch location", "lieu d'intervention" -> getForLanguage(lang, "MAP_PIN_DISPATCH")
+            "pinned address", "adresse épinglée" -> getForLanguage(lang, "MAP_PIN_ADDRESS")
+            else -> rawLabel
+        }
+    }
+
     private fun formatArgs(template: String, args: Array<out Any>): String {
         if (args.isEmpty()) return template
         var result = template
@@ -251,7 +280,7 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "SERVER_SETTINGS": "Server Configuration",
   "SERVER_SETTINGS_SUBTITLE": "RabbitMQ AMQP & AVL Telemetry",
   "SERVER_PRESETS": "Quick Presets",
-  "SERVER_RABBIT_HOST": "RabbitMQ Host / IP",
+  "SERVER_RABBIT_HOST": "RabbitMQ Host",
   "SERVER_RABBIT_PORT": "RabbitMQ Port",
   "SERVER_RABBIT_EXCHANGE": "Exchange",
   "SERVER_PUBLISH_ROUTING_KEY": "Publish Routing Key",
@@ -446,7 +475,7 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "SIA_BTN_CREATE_ON_SCENE": "Create Call & Set On Scene",
   "INC_TYPE_MVA_INJURY": "Motor Vehicle Collision with Injury",
   "INC_TYPE_CARDIAC_ARREST": "Cardiac Arrest",
-  "INC_TYPE_CHEST_PAIN": "Chest Pain / Cardiac",
+  "INC_TYPE_CHEST_PAIN": "Chest Pain",
   "INC_TYPE_TRAFFIC_STOP": "Traffic Stop",
   "INC_TYPE_STRUCTURE_FIRE": "Structure Fire",
   "INC_TYPE_DOMESTIC_DISTURBANCE": "Domestic Disturbance",
@@ -503,7 +532,7 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "LBL_CREW_FMT": "Crew: {0}",
   "NAV_OPTIONS_TITLE": "Navigation Options",
   "NAV_IN_APP_TBT": "In-App Turn-by-Turn",
-  "NAV_IN_APP_SUBTITLE": "Apple MapKit / OSM route inside Mobile CAD",
+  "NAV_IN_APP_SUBTITLE": "In-app turn-by-turn route inside Mobile CAD",
   "TAG_DEFAULT": "DEFAULT",
   "DISCIPLINE_POLICE": "Police",
   "DISCIPLINE_FIRE": "Fire",
@@ -522,7 +551,18 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "LBL_ACTIVE_CALL": "Active Call",
   "LBL_LOCATION": "Location",
   "LBL_RADIO_CHANNEL": "Radio Channel",
-  "LBL_AGENTS": "Agents"
+  "LBL_AGENTS": "Agents",
+  "NAV_PROVIDER_APPLE_MAPS": "Apple Maps",
+  "MAP_PIN_CHAT": "Chat Pin",
+  "MAP_PIN_DISPATCH": "Dispatch Location",
+  "MAP_PIN_ADDRESS": "Pinned Address",
+  "MAP_LOCATING_FMT": "Locating {0}...",
+  "MAP_GEOCODE_FAILED_FMT": "Could not locate \"{0}\"",
+  "MAP_SOS_RESPONDING_TOAST_FMT": "Responding to SOS {0} • Dispatch notified",
+  "AGENCY_POLICE_PATROL": "Police Patrol",
+  "AGENCY_FIRE_APPARATUS": "Fire Apparatus",
+  "AGENCY_FIRE_LADDER": "Fire Ladder",
+  "AGENCY_EMS_LABEL": "Urgences-santé (EMS)"
 }"""
 
 private const val EMBEDDED_DEFAULT_FR_JSON = """{
@@ -539,9 +579,9 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "SERVER_SETTINGS": "Configuration Serveur",
   "SERVER_SETTINGS_SUBTITLE": "RabbitMQ AMQP & Télémétrie AVL",
   "SERVER_PRESETS": "Préréglages",
-  "SERVER_RABBIT_HOST": "IP / Hôte RabbitMQ",
+  "SERVER_RABBIT_HOST": "Hôte RabbitMQ",
   "SERVER_RABBIT_PORT": "Port RabbitMQ",
-  "SERVER_RABBIT_EXCHANGE": "Échange (Exchange)",
+  "SERVER_RABBIT_EXCHANGE": "Échange",
   "SERVER_PUBLISH_ROUTING_KEY": "Clé de routage",
   "SERVER_AVL_HOST": "IP Serveur AVL",
   "SERVER_AVL_PORT": "Port AVL (Airlink)",
@@ -777,7 +817,7 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "BTN_REPLACE_ROUTE_HOSPITAL": "Remplacer trajet • Naviguer vers l'hôpital",
   "MAP_ACTIVE_ROUTE_PRESERVED": "Itinéraire actif conservé jusqu'à confirmation",
   "MAP_SIM_REALTIME": "1x (Temps réel)",
-  "MAP_TOGGLE_VOICE": "Activer/couper le guidage vocal",
+  "MAP_TOGGLE_VOICE": "Guidage vocal",
   "MAP_NEXT_STEP": "Étape suivante",
   "MAP_ROUTE_OVERVIEW": "Aperçu de l'itinéraire",
   "MAP_LOCATE_SELF": "Ma position",
@@ -791,7 +831,7 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "LBL_CREW_FMT": "Équipage : {0}",
   "NAV_OPTIONS_TITLE": "Options de navigation",
   "NAV_IN_APP_TBT": "Guidage pas à pas intégré",
-  "NAV_IN_APP_SUBTITLE": "Itinéraire Apple Plans / OSM dans Mobile CAD",
+  "NAV_IN_APP_SUBTITLE": "Itinéraire intégré dans Mobile CAD",
   "TAG_DEFAULT": "PAR DÉFAUT",
   "DISCIPLINE_POLICE": "Police",
   "DISCIPLINE_FIRE": "Incendie",
@@ -810,5 +850,16 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "LBL_ACTIVE_CALL": "Appel actif",
   "LBL_LOCATION": "Emplacement",
   "LBL_RADIO_CHANNEL": "Canal radio",
-  "LBL_AGENTS": "Intervenants"
+  "LBL_AGENTS": "Intervenants",
+  "NAV_PROVIDER_APPLE_MAPS": "Apple Plans",
+  "MAP_PIN_CHAT": "Épingle clavardage",
+  "MAP_PIN_DISPATCH": "Lieu d'intervention",
+  "MAP_PIN_ADDRESS": "Adresse épinglée",
+  "MAP_LOCATING_FMT": "Localisation de {0}...",
+  "MAP_GEOCODE_FAILED_FMT": "Impossible de localiser « {0} »",
+  "MAP_SOS_RESPONDING_TOAST_FMT": "Intervention SOS {0} • Répartition avisée",
+  "AGENCY_POLICE_PATROL": "Patrouille police",
+  "AGENCY_FIRE_APPARATUS": "Camion incendie",
+  "AGENCY_FIRE_LADDER": "Échelle incendie",
+  "AGENCY_EMS_LABEL": "Urgences-santé (Paramédic)"
 }"""

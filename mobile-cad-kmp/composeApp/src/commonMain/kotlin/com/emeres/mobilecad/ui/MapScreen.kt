@@ -528,12 +528,38 @@ private fun localizeActiveRouteTitle(rawTitle: String, language: AppLanguage): S
         val parts = trimmed.split(sep, limit = 2)
         val prefix = parts[0].trim()
         val tail = parts[1].trim()
-        val localizedTail = CadDictionary.localizeIncidentType(tail, language)
-        if (localizedTail != tail) {
-            return "$prefix$sep$localizedTail"
+        val localizedPrefix = when {
+            prefix.equals("Unit", ignoreCase = true) || prefix.equals("Unité", ignoreCase = true) ->
+                CadDictionary.getForLanguage(language, "LBL_UNIT_ID")
+            else -> prefix
         }
+        val localizedTail = when {
+            tail.contains("(") && tail.endsWith(")") -> {
+                val idx = tail.indexOf('(')
+                val head = tail.substring(0, idx).trim()
+                val inner = tail.substring(idx + 1, tail.length - 1).trim()
+                "$head (${CadDictionary.localizeAgencyLabel(inner, language)})"
+            }
+            else -> {
+                val asInc = CadDictionary.localizeIncidentType(tail, language)
+                if (asInc != tail) asInc else CadDictionary.localizeHospitalDesignation(tail, language)
+            }
+        }
+        return "$localizedPrefix$sep$localizedTail"
     }
+    val asPin = CadDictionary.localizeDroppedPinLabel(trimmed, language)
+    if (asPin != trimmed) return asPin
     return CadDictionary.localizeIncidentType(trimmed, language)
+}
+
+private fun localizeActiveRouteAddress(rawAddress: String, language: AppLanguage): String {
+    val trimmed = rawAddress.trim()
+    if (trimmed.isEmpty()) return trimmed
+    val asEd = CadDictionary.localizeHospitalEdStatus(trimmed, language)
+    if (asEd != trimmed) return asEd
+    val asAgency = CadDictionary.localizeAgencyLabel(trimmed, language)
+    if (asAgency != trimmed) return asAgency
+    return formatDisplayAddress(trimmed)
 }
 
 @Composable
@@ -1089,7 +1115,7 @@ fun MapScreen(
             bestRouteActive = bestRouteActive,
             routeWaypoints = routeWaypoints,
             is3dCameraEnabled = is3dCameraEnabled,
-            chaseCameraActive = bestRouteActive && (simulateDriveActive || simProgress > 0f || !isOverviewMode),
+            chaseCameraActive = bestRouteActive && !isOverviewMode,
             isOverviewMode = isOverviewMode,
             rerouteTrigger = rerouteTrigger,
             onIncidentPinSelected = { tapped ->
@@ -1116,6 +1142,13 @@ fun MapScreen(
                 totalDistanceMeters = dist
                 totalDurationSeconds = dur
                 currentStepIndex = 0
+                arrivedAtIncident = false
+                if (!simulateDriveActive) {
+                    simLat = null
+                    simLng = null
+                    simProgress = 0f
+                    simStepRemainingMeters = null
+                }
                 routeGeneration++
                 spokenKeys.clear()
                 isRecalculating = false
@@ -1139,23 +1172,25 @@ fun MapScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (bestRouteActive) {
-                val activeStep = if (arrivedAtIncident) {
-                    RouteStepInfo(strings.arrivedAtIncident, 0.0)
-                } else {
-                    val rawStep = routeSteps.getOrNull(currentStepIndex)
-                        ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
-                    val localizedStep = rawStep.copy(
-                        instruction = localizeManeuverInstruction(rawStep.instruction, isFrenchUi),
-                        streetName = localizeManeuverInstruction(rawStep.streetName, isFrenchUi)
-                    )
-                    val exactRem = activeRemainingMeters
-                    if (exactRem != null && routeSteps.isNotEmpty()) {
-                        localizedStep.copy(distanceMeters = exactRem)
-                    } else {
-                        localizedStep
+                val activeStep = when {
+                    isRecalculating -> RouteStepInfo(strings.get("REROUTING_TOAST"), 0.0)
+                    arrivedAtIncident -> RouteStepInfo(strings.arrivedAtIncident, 0.0)
+                    else -> {
+                        val rawStep = routeSteps.getOrNull(currentStepIndex)
+                            ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
+                        val localizedStep = rawStep.copy(
+                            instruction = localizeManeuverInstruction(rawStep.instruction, isFrenchUi),
+                            streetName = localizeManeuverInstruction(rawStep.streetName, isFrenchUi)
+                        )
+                        val exactRem = activeRemainingMeters
+                        if (exactRem != null && routeSteps.isNotEmpty()) {
+                            localizedStep.copy(distanceMeters = exactRem)
+                        } else {
+                            localizedStep
+                        }
                     }
                 }
-                val nextStep = if (arrivedAtIncident) {
+                val nextStep = if (arrivedAtIncident || isRecalculating) {
                     null
                 } else {
                     routeSteps.getOrNull(currentStepIndex + 1)?.let { rawNext ->
@@ -1174,7 +1209,7 @@ fun MapScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (routeSteps.isNotEmpty()) {
+                            if (routeSteps.isNotEmpty() && !isRecalculating) {
                                 currentStepIndex = (currentStepIndex + 1) % routeSteps.size
                             }
                         }
@@ -1187,7 +1222,7 @@ fun MapScreen(
                                         .size(44.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(
-                                            if (palette.isNightMode) Color.White.copy(alpha = 0.12f)
+                                            if (palette.isNightMode) palette.primaryAccent.copy(alpha = 0.22f)
                                             else palette.primaryAccent.copy(alpha = 0.12f)
                                         ),
                                     contentAlignment = Alignment.Center
@@ -1197,7 +1232,7 @@ fun MapScreen(
                                         contentDescription = null,
                                         tint = when {
                                             arrivedAtIncident -> palette.statusGreen
-                                            palette.isNightMode -> Color.White
+                                            palette.isNightMode -> palette.textPrimary
                                             else -> palette.primaryAccent
                                         },
                                         modifier = Modifier.size(28.dp)
@@ -1206,10 +1241,12 @@ fun MapScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = formatDistance(activeStep.distanceMeters),
-                                        color = if (palette.isNightMode) Color(0xFF60A5FA) else palette.primaryAccent,
+                                        text = if (isRecalculating) strings.recalculate else formatDistance(activeStep.distanceMeters),
+                                        color = if (palette.isNightMode) palette.secondaryAccent else palette.primaryAccent,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                     Text(
                                         text = activeStep.instruction,
@@ -1222,11 +1259,11 @@ fun MapScreen(
                                 }
                                 Surface(
                                     color = palette.surfaceElevated,
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, palette.surfaceBorder),
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable { onToggleVoiceMute() }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -1238,7 +1275,7 @@ fun MapScreen(
                                             },
                                             contentDescription = strings.get("MAP_TOGGLE_VOICE"),
                                             tint = palette.textPrimary,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
@@ -1292,7 +1329,7 @@ fun MapScreen(
                     Text(
                         text = "$unitId • ${unitLat.toString().take(7)}, ${unitLng.toString().take(8)} • ±${accuracyMeters.roundToInt()}m",
                         color = palette.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
@@ -1458,14 +1495,14 @@ fun MapScreen(
                     border = BorderStroke(
                         width = 1.dp,
                         color = if (is3dCameraEnabled) {
-                            if (palette.isNightMode) Color(0xFF93C5FD) else palette.secondaryAccent
+                            palette.secondaryAccent
                         } else {
                             palette.surfaceBorder
                         }
                     ),
                     shadowElevation = if (palette.isNightMode) 4.dp else 6.dp,
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable { is3dCameraEnabled = !is3dCameraEnabled }
                 ) {
@@ -1513,9 +1550,29 @@ fun MapScreen(
         // Hidden while an inspector sheet or dropped-pin card is open so nothing peeks behind it
         if (selectedPin != null && !hasActiveOverlaySheet) {
             if (bestRouteActive) {
-                val remainingFraction = (1.0 - simProgress).coerceIn(0.0, 1.0)
+                val remainingMeters = when {
+                    arrivedAtIncident -> 0.0
+                    simulateDriveActive || simProgress > 0f ->
+                        if (totalDistanceMeters > 0.0) totalDistanceMeters * (1.0 - simProgress).coerceIn(0.0, 1.0) else 2400.0
+                    routeSteps.isNotEmpty() -> {
+                        val curIdx = currentStepIndex.coerceIn(0, routeSteps.lastIndex)
+                        val curRem = liveStepRemainingMeters ?: routeSteps[curIdx].distanceMeters
+                        val futureRem = if (curIdx + 1 <= routeSteps.lastIndex) {
+                            routeSteps.subList(curIdx + 1, routeSteps.size).sumOf { it.distanceMeters }
+                        } else 0.0
+                        (curRem + futureRem).coerceAtLeast(0.0)
+                    }
+                    totalDistanceMeters > 0.0 -> totalDistanceMeters
+                    else -> 2400.0
+                }
+                val remainingFraction = when {
+                    arrivedAtIncident -> 0.0
+                    simulateDriveActive || simProgress > 0f -> (1.0 - simProgress).coerceIn(0.0, 1.0)
+                    totalDistanceMeters > 0.0 -> (remainingMeters / totalDistanceMeters).coerceIn(0.0, 1.0)
+                    else -> 1.0
+                }
                 val etaMinutes = if (arrivedAtIncident) 0 else (((totalDurationSeconds * remainingFraction) / 60.0).roundToInt()).coerceAtLeast(1)
-                val distText = if (arrivedAtIncident) "0 m" else if (totalDistanceMeters > 0) formatDistance(totalDistanceMeters * remainingFraction) else "2.4 km"
+                val distText = if (arrivedAtIncident) "0 m" else formatDistance(remainingMeters)
 
                 Surface(
                     color = palette.surface.copy(alpha = 0.98f),
@@ -1555,7 +1612,7 @@ fun MapScreen(
                         val isFrench = language == AppLanguage.FR
                         val destTitle = activeRouteTitle?.let { localizeActiveRouteTitle(it, language) }
                             ?: "P${selectedPin.priority} • ${CadDictionary.localizeIncidentType(selectedPin.responseType, language)}"
-                        val destAddr = formatDisplayAddress(activeRouteAddress ?: selectedPin.address)
+                        val destAddr = localizeActiveRouteAddress(activeRouteAddress ?: selectedPin.address, language)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1590,19 +1647,31 @@ fun MapScreen(
                             Text(
                                 text = "${strings.unitsShort}: ${selectedPin.dispatchedResources.joinToString(" • ")}",
                                 color = palette.textSecondary,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                             Text(
                                 text = "${selectedPin.agency} • ${selectedPin.dispatchGroup} • ${selectedPin.crossStreet}",
                                 color = palette.textSecondary,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                             OutlinedButton(
                                 onClick = { onOpenDetails(selectedPin) },
-                                modifier = Modifier.fillMaxWidth().height(38.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                                border = BorderStroke(1.dp, palette.surfaceBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = palette.surfaceElevated,
+                                    contentColor = palette.primaryAccent
+                                ),
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
                             ) {
-                                Text(strings.openFullDetails, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = strings.openFullDetails,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                         Row(
@@ -1614,17 +1683,17 @@ fun MapScreen(
                             Column {
                                 Text(
                                     text = "$etaMinutes min",
-                                    color = if (palette.isNightMode) palette.statusGreen else Color(0xFF15803D),
+                                    color = palette.statusGreen,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
                                     maxLines = 1,
                                     softWrap = false
                                 )
-                                Text(strings.etaLabel, color = palette.textSecondary, fontSize = 11.sp)
+                                Text(strings.etaLabel, color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                             Column {
                                 Text(distText, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
-                                Text(strings.distanceLabel, color = palette.textSecondary, fontSize = 11.sp)
+                                Text(strings.distanceLabel, color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -1637,7 +1706,8 @@ fun MapScreen(
                                             shape = RoundedCornerShape(10.dp),
                                             border = BorderStroke(1.dp, palette.surfaceBorder),
                                             modifier = Modifier
-                                                .height(40.dp)
+                                                .height(48.dp)
+                                                .widthIn(min = 48.dp)
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .combinedClickable(
                                                     onClick = {
@@ -1664,14 +1734,19 @@ fun MapScreen(
                                         }
                                         DropdownMenu(
                                             expanded = showSpeedMenu,
-                                            onDismissRequest = { showSpeedMenu = false }
+                                            onDismissRequest = { showSpeedMenu = false },
+                                            containerColor = palette.surface
                                         ) {
                                             listOf(1 to strings.get("MAP_SIM_REALTIME"), 2 to "2x", 4 to "4x", 8 to "8x", 16 to "16x").forEach { (spd, label) ->
                                                 DropdownMenuItem(
                                                     text = {
                                                         Text(
                                                             text = label,
-                                                            fontWeight = if (simSpeedMultiplier == spd) FontWeight.Bold else FontWeight.Normal
+                                                            color = if (simSpeedMultiplier == spd) palette.primaryAccent else palette.textPrimary,
+                                                            fontWeight = if (simSpeedMultiplier == spd) FontWeight.Bold else FontWeight.Normal,
+                                                            fontSize = 13.sp,
+                                                            maxLines = 1,
+                                                            softWrap = false
                                                         )
                                                     },
                                                     onClick = {
@@ -1702,9 +1777,9 @@ fun MapScreen(
                                         containerColor = if (simulateDriveActive) palette.statusAmber else palette.primaryAccent,
                                         contentColor = if (simulateDriveActive) Color(0xFF1A1A1A) else Color.White
                                     ),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                     shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.height(40.dp)
+                                    modifier = Modifier.height(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (simulateDriveActive) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1717,31 +1792,40 @@ fun MapScreen(
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
-                                        softWrap = false
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                             // Restrained dark-crimson outlined Stop control (solid red strictly reserved for SOS)
-                            val stopCrimson = if (palette.isNightMode) Color(0xFFFCA5A5) else Color(0xFF991B1B)
+                            val stopCrimson = if (palette.isNightMode) Color(0xFFFCA5A5) else palette.sosRed
                             OutlinedButton(
                                 onClick = {
                                     simulateDriveActive = false
+                                    isOverviewMode = false
+                                    sheetExpanded = false
                                     onStopRoute()
                                     routeSteps = emptyList()
                                     currentStepIndex = 0
                                 },
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = Color(0xFF991B1B).copy(alpha = if (palette.isNightMode) 0.18f else 0.08f),
+                                    containerColor = palette.sosRed.copy(alpha = if (palette.isNightMode) 0.18f else 0.08f),
                                     contentColor = stopCrimson
                                 ),
-                                border = BorderStroke(1.dp, Color(0xFF991B1B)),
+                                border = BorderStroke(1.dp, palette.sosRed.copy(alpha = 0.85f)),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(40.dp)
+                                modifier = Modifier.height(48.dp)
                             ) {
                                 Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(strings.stopRoute, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                Text(
+                                    text = strings.stopRoute,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                         }
@@ -1869,12 +1953,12 @@ fun MapScreen(
                             Text(
                                 text = "${strings.unitsShort}: ${selectedPin.dispatchedResources.joinToString(" • ")}",
                                 color = palette.textSecondary,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                             Text(
                                 text = "${selectedPin.agency} • ${selectedPin.dispatchGroup}",
                                 color = palette.textSecondary,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                         }
 
@@ -1944,10 +2028,12 @@ fun MapScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = droppedMapPin.label,
+                                text = CadDictionary.localizeDroppedPinLabel(droppedMapPin.label, language),
                                 color = palette.primaryAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = formatDisplayAddress(droppedMapPin.address),
@@ -1962,7 +2048,7 @@ fun MapScreen(
                             Text(
                                 text = if (bestRouteActive) "$latStr, $lngStr • ${strings.activeRoutePreserved}" else "$latStr, $lngStr",
                                 color = palette.textSecondary,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                         }
                     }
@@ -1978,15 +2064,23 @@ fun MapScreen(
                                 containerColor = palette.surfaceElevated,
                                 contentColor = palette.textPrimary
                             ),
-                            modifier = Modifier.weight(1f).height(44.dp)
+                            modifier = Modifier.weight(1f).height(56.dp)
                         ) {
-                            Text(strings.dismiss, color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = strings.dismiss,
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Button(
                             onClick = { onNavigateToDroppedPin(droppedMapPin) },
                             colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.4f).height(44.dp)
+                            modifier = Modifier.weight(1.4f).height(56.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Navigation,
@@ -1998,7 +2092,11 @@ fun MapScreen(
                             Text(
                                 text = if (bestRouteActive) strings.replaceRoute else strings.navigate,
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -2032,7 +2130,7 @@ fun MapScreen(
                         top = popoverTopInset,
                         bottom = popoverBottomInset,
                         start = 12.dp,
-                        end = 74.dp
+                        end = 78.dp
                     ),
                 contentAlignment = Alignment.BottomEnd
             ) {
@@ -2185,8 +2283,17 @@ private fun PinContextualMenuDialog(
                 PinMenuActionRow("${strings.tabNotes} (${incident.notes.size})", Icons.AutoMirrored.Rounded.Notes, palette.secondaryAccent, onNotes)
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
-                        Text(strings.close, color = palette.primaryAccent, fontWeight = FontWeight.SemiBold)
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = strings.close,
+                            color = palette.primaryAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -2206,17 +2313,25 @@ private fun PinMenuActionRow(
         color = palette.surfaceElevated,
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, palette.surfaceBorder),
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onClick() }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(
+                    text = title,
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
         }
@@ -2234,7 +2349,7 @@ private fun MapFloatingCircleButton(
 ) {
     val palette = LocalCadPalette.current
     val borderColor = if (isActive) {
-        if (palette.isNightMode) Color(0xFF93C5FD) else palette.secondaryAccent
+        palette.secondaryAccent
     } else {
         palette.surfaceBorder
     }
@@ -2244,7 +2359,7 @@ private fun MapFloatingCircleButton(
         shadowElevation = if (palette.isNightMode) 4.dp else 6.dp,
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
-            .size(42.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable { onClick() }
     ) {
@@ -2271,13 +2386,13 @@ private fun MapQuickChip(
     onLongClick: (() -> Unit)? = null
 ) {
     val palette = LocalCadPalette.current
-    // Uniform 44dp touch-target pills with subtle fills for reliable vehicle tapping
+    // Uniform 48dp touch-target pills with subtle fills for reliable vehicle tapping
     Surface(
         color = if (filled) accent else palette.surfaceElevated,
         shape = RoundedCornerShape(11.dp),
         border = if (filled) null else BorderStroke(1.dp, palette.surfaceBorder),
         modifier = modifier
-            .height(44.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(11.dp))
             .combinedClickable(
                 onClick = onClick,
@@ -2300,7 +2415,7 @@ private fun MapQuickChip(
                 text = label,
                 color = if (filled) Color.White else palette.textPrimary,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -2323,7 +2438,7 @@ private fun ExternalNavChooserDialog(
     val lng = incident.lng
 
     val providers = listOf(
-        Triple("Apple Maps", "maps.apple.com", "https://maps.apple.com/?daddr=$lat,$lng&dirflg=d"),
+        Triple(strings.get("NAV_PROVIDER_APPLE_MAPS"), "maps.apple.com", "https://maps.apple.com/?daddr=$lat,$lng&dirflg=d"),
         Triple("Google Maps", "google.com/maps", "https://www.google.com/maps/dir/?api=1&destination=$lat,$lng"),
         Triple("Waze", "waze.com", "https://waze.com/ul?ll=$lat,$lng&navigate=yes")
     )
@@ -2357,6 +2472,7 @@ private fun ExternalNavChooserDialog(
                     border = BorderStroke(1.5.dp, palette.primaryAccent),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 56.dp)
                         .clickable { onUseInAppOsm() }
                 ) {
                     Row(
@@ -2372,13 +2488,15 @@ private fun ExternalNavChooserDialog(
                                     Text(
                                         text = strings.get("TAG_DEFAULT"),
                                         color = Color.White,
-                                        fontSize = 9.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                             }
-                            Text(strings.get("NAV_IN_APP_SUBTITLE"), color = palette.textSecondary, fontSize = 11.sp)
+                            Text(strings.get("NAV_IN_APP_SUBTITLE"), color = palette.textSecondary, fontSize = 12.sp)
                         }
                         Icon(Icons.Rounded.Directions, contentDescription = null, tint = palette.primaryAccent, modifier = Modifier.size(20.dp))
                     }
@@ -2391,6 +2509,7 @@ private fun ExternalNavChooserDialog(
                         border = BorderStroke(1.dp, palette.surfaceBorder),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable {
                                 openExternalNavigation(url)
                                 onDismiss()
@@ -2403,7 +2522,7 @@ private fun ExternalNavChooserDialog(
                         ) {
                             Column {
                                 Text(name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(domain, color = palette.textSecondary, fontSize = 11.sp)
+                                Text(domain, color = palette.textSecondary, fontSize = 12.sp)
                             }
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = palette.primaryAccent, modifier = Modifier.size(18.dp))
                         }
@@ -2411,8 +2530,17 @@ private fun ExternalNavChooserDialog(
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
-                        Text(strings.cancel, color = palette.primaryAccent, fontWeight = FontWeight.SemiBold)
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = strings.cancel,
+                            color = palette.primaryAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -2465,27 +2593,32 @@ private fun TacticalLayersPopover(
                     Text(
                         text = "$discipline • $unitId",
                         color = palette.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Surface(
-                    color = palette.surfaceElevated,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, palette.surfaceBorder),
+                Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .clickable { onDismiss() }
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = strings.close,
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
+                    Surface(
+                        color = palette.surfaceElevated,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = strings.close,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -2518,7 +2651,7 @@ private fun TacticalLayersPopover(
                 TacticalLayerToggleRow(
                     label = strings.layerPublicAeds,
                     checked = config.publicAeds,
-                    accentColor = Color(0xFF10B981),
+                    accentColor = palette.statusGreen,
                     onCheckedChange = { checked -> onUpdate { it.copy(publicAeds = checked) } }
                 )
                 TacticalLayerToggleRow(
@@ -2565,7 +2698,7 @@ private fun TacticalLayersPopover(
             Text(
                 text = "$discipline • ${config.activeCount}",
                 color = palette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -2583,6 +2716,7 @@ private fun TacticalLayerToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable { onCheckedChange(!checked) }
             .padding(vertical = 2.dp),
@@ -2601,12 +2735,12 @@ private fun TacticalLayerToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            modifier = Modifier.scale(0.74f).height(26.dp),
+            modifier = Modifier.scale(0.78f),
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = accentColor,
-                uncheckedThumbColor = if (palette.isNightMode) Color(0xFFF1F5F9) else Color.White,
-                uncheckedTrackColor = if (palette.isNightMode) Color(0xFF475569) else Color(0xFFCBD5E1),
+                uncheckedThumbColor = if (palette.isNightMode) palette.textPrimary else Color.White,
+                uncheckedTrackColor = palette.surfaceBorder,
                 uncheckedBorderColor = palette.surfaceBorder
             )
         )
@@ -2682,7 +2816,7 @@ private fun FleetUnitInspectorSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "${unit.unitId} • ${unit.agencyLabel}",
+                    text = "${unit.unitId} • ${CadDictionary.localizeAgencyLabel(unit.agencyLabel, language)}",
                     color = palette.textPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
@@ -2709,30 +2843,36 @@ private fun FleetUnitInspectorSheet(
                         Text(
                             text = statusText,
                             color = palette.textPrimary,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Spacer(Modifier.width(6.dp))
-                Surface(
-                    color = palette.surfaceElevated,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, palette.surfaceBorder),
+                Spacer(Modifier.width(4.dp))
+                Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .clickable { onDismiss() }
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = strings.close,
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
+                    Surface(
+                        color = palette.surfaceElevated,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = strings.close,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -2783,7 +2923,7 @@ private fun FleetUnitInspectorSheet(
                         containerColor = palette.surfaceElevated,
                         contentColor = palette.textPrimary
                     ),
-                    modifier = Modifier.weight(1f).height(44.dp)
+                    modifier = Modifier.weight(1f).height(56.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Chat,
@@ -2792,7 +2932,14 @@ private fun FleetUnitInspectorSheet(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(7.dp))
-                    Text(strings.messageUnit, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    Text(
+                        text = strings.messageUnit,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Button(
                     onClick = { onRouteToUnit(unit) },
@@ -2801,7 +2948,7 @@ private fun FleetUnitInspectorSheet(
                         containerColor = palette.primaryAccent,
                         contentColor = Color.White
                     ),
-                    modifier = Modifier.weight(1f).height(44.dp)
+                    modifier = Modifier.weight(1f).height(56.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Navigation,
@@ -2810,7 +2957,14 @@ private fun FleetUnitInspectorSheet(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(7.dp))
-                    Text(strings.routeToUnit, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    Text(
+                        text = strings.routeToUnit,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -2834,8 +2988,13 @@ private fun HospitalFacilityInspectorSheet(
     val etaMins = ((distMeters / 11.5) / 60.0).roundToInt().coerceAtLeast(1)
     val localizedDesignation = CadDictionary.localizeHospitalDesignation(hospital.designation, language)
     val localizedEdStatus = CadDictionary.localizeHospitalEdStatus(hospital.edStatus, language)
-    val edBadgeBg = if (palette.isNightMode) Color(0xFF052E16) else palette.statusGreen.copy(alpha = 0.12f)
-    val edBadgeText = if (palette.isNightMode) Color(0xFFDCFCE7) else Color(0xFF14532D)
+    val edAccent = when {
+        "divert" in hospital.edStatus.lowercase() || "détournement" in hospital.edStatus.lowercase() -> palette.statusAmber
+        "closed" in hospital.edStatus.lowercase() || "fermée" in hospital.edStatus.lowercase() -> palette.sosRed
+        else -> palette.statusGreen
+    }
+    val edBadgeBg = edAccent.copy(alpha = if (palette.isNightMode) 0.22f else 0.12f)
+    val edBadgeText = if (palette.isNightMode) palette.textPrimary else edAccent
 
     Surface(
         color = palette.surface.copy(alpha = 0.98f),
@@ -2895,7 +3054,7 @@ private fun HospitalFacilityInspectorSheet(
                 Surface(
                     color = edBadgeBg,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, palette.statusGreen.copy(alpha = 0.65f))
+                    border = BorderStroke(1.dp, edAccent.copy(alpha = 0.65f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -2906,35 +3065,40 @@ private fun HospitalFacilityInspectorSheet(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(palette.statusGreen)
+                                .background(edAccent)
                         )
                         Text(
                             text = localizedEdStatus,
                             color = edBadgeText,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
                         )
                     }
                 }
-                Spacer(Modifier.width(6.dp))
-                Surface(
-                    color = palette.surfaceElevated,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, palette.surfaceBorder),
+                Spacer(Modifier.width(4.dp))
+                Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .clickable { onDismiss() }
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = strings.close,
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
+                    Surface(
+                        color = palette.surfaceElevated,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = strings.close,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -2967,7 +3131,7 @@ private fun HospitalFacilityInspectorSheet(
                     Text(
                         text = strings.activeRoutePreserved,
                         color = palette.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2978,10 +3142,10 @@ private fun HospitalFacilityInspectorSheet(
                 onClick = { onNavigateToHospital(hospital) },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (palette.isNightMode) Color(0xFF16A34A) else palette.statusGreen,
+                    containerColor = palette.primaryAccent,
                     contentColor = Color.White
                 ),
-                modifier = Modifier.fillMaxWidth().height(44.dp)
+                modifier = Modifier.fillMaxWidth().height(56.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Navigation,

@@ -248,10 +248,11 @@ internal class TacticalMapLayersController {
             val existing = fleetAnnotations[unit.unitId]
             val targetCoord = CLLocationCoordinate2DMake(unit.lat, unit.lng)
             if (existing == null) {
+                val localizedAgency = CadDictionary.localizeAgencyLabel(unit.agencyLabel, currentLang)
                 val ann = MKPointAnnotation().apply {
                     setCoordinate(targetCoord)
                     setTitle("FLEET_UNIT:${unit.unitId}")
-                    setSubtitle("${unit.status.label(isFrench).uppercase()} • ${unit.agencyLabel}")
+                    setSubtitle("${unit.status.label(isFrench).uppercase()} • $localizedAgency")
                 }
                 fleetAnnotations[unit.unitId] = ann
                 mapView.addAnnotation(ann)
@@ -303,7 +304,8 @@ internal class TacticalMapLayersController {
         unitLat: Double,
         unitLng: Double,
         agency: UnitAgency = UnitAgency.EMS,
-        isNavigating: Boolean = false
+        isNavigating: Boolean = false,
+        is3dCameraEnabled: Boolean = false
     ) {
         if (!unitLat.isFinite() || !unitLng.isFinite()) return
         lastOwnshipLat = unitLat
@@ -318,10 +320,10 @@ internal class TacticalMapLayersController {
             hasAnchor = true
         }
 
-        // Auto-flatten 3D building extrusions whenever tactical polygon layers are ON
+        // Auto-flatten 3D building extrusions whenever 2D mode is active or tactical polygon layers are ON
         // so dashed containment/staging polygons are never clipped by 3D walls, while preserving live traffic
         val hasActiveTacticalPolygons = config.policePerimetersAlpr || config.hazmatPreFire
-        val wantBuildings = config.buildings3dTraffic && !hasActiveTacticalPolygons
+        val wantBuildings = is3dCameraEnabled && config.buildings3dTraffic && !hasActiveTacticalPolygons
         val wantTraffic = config.buildings3dTraffic
         if (mapView.showsBuildings != wantBuildings) {
             mapView.showsBuildings = wantBuildings

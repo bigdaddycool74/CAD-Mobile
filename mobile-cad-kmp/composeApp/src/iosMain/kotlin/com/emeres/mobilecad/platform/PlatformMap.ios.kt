@@ -9,6 +9,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
+import com.emeres.mobilecad.i18n.AppLanguage
+import com.emeres.mobilecad.i18n.CadDictionary
 import com.emeres.mobilecad.i18n.LocalCadDictionary
 import com.emeres.mobilecad.model.FleetUnitMarker
 import com.emeres.mobilecad.model.HospitalFacility
@@ -107,6 +109,10 @@ actual fun PlatformMapView(
     val currentUnitLat by rememberUpdatedState(unitLat)
     val currentUnitLng by rememberUpdatedState(unitLng)
     val currentBearing by rememberUpdatedState(unitBearingDegrees)
+    val currentBestRouteActive by rememberUpdatedState(bestRouteActive)
+    val currentIsOverviewMode by rememberUpdatedState(isOverviewMode)
+    val currentChaseCameraActive by rememberUpdatedState(chaseCameraActive)
+    val currentIs3dCameraEnabled by rememberUpdatedState(is3dCameraEnabled)
     val currentIsNavigating by rememberUpdatedState(bestRouteActive && !isOverviewMode)
     val currentOnIncidentPinSelected by rememberUpdatedState(onIncidentPinSelected)
     val currentOnSosBeaconSelected by rememberUpdatedState(onSosBeaconSelected)
@@ -119,6 +125,7 @@ actual fun PlatformMapView(
     val incidentAnnotations = remember { mutableListOf<MKPointAnnotation>() }
     val sosAnnotations = remember { mutableMapOf<String, MKPointAnnotation>() }
     var lastRenderedIncidents by remember { mutableStateOf<List<ResponseIncident>>(emptyList()) }
+    var lastRenderedIncidentLanguage by remember { mutableStateOf<AppLanguage?>(null) }
     var lastRenderedSosAlerts by remember { mutableStateOf<List<SosAlert>>(emptyList()) }
     var lastZoomLevel by remember { mutableStateOf(zoomLevel) }
     var lastCenterTrigger by remember { mutableStateOf(centerTrigger) }
@@ -128,6 +135,8 @@ actual fun PlatformMapView(
     var lastAppliedPitch by remember { mutableStateOf(-1.0) }
     var lastAppliedZoomScale by remember { mutableStateOf(-1.0) }
     var smoothedHeadingDegrees by remember { mutableStateOf<Double?>(null) }
+    var lastAppliedIdle3dState by remember { mutableStateOf<Boolean?>(null) }
+    var wasRouteActive by remember { mutableStateOf(false) }
 
     fun computeRelativeBearing(bearingDegrees: Float, mapHeading: Double): Double =
         (((bearingDegrees.toDouble() - mapHeading) % 360.0) + 360.0) % 360.0
@@ -645,7 +654,8 @@ actual fun PlatformMapView(
                                 unitLat = currentUnitLat,
                                 unitLng = currentUnitLng,
                                 agency = currentUnitAgency,
-                                isNavigating = currentIsNavigating
+                                isNavigating = currentIsNavigating,
+                                is3dCameraEnabled = currentIs3dCameraEnabled
                             )
                         }
                     } catch (_: Throwable) {
@@ -657,7 +667,7 @@ actual fun PlatformMapView(
                 return try {
                     when (rendererForOverlay) {
                         is MKPolyline -> MKPolylineRenderer(polyline = rendererForOverlay).apply {
-                            strokeColor = UIColor.colorWithRed(0.05, green = 0.45, blue = 0.98, alpha = 1.0)
+                            strokeColor = UIColor.colorWithRed(0.145, green = 0.388, blue = 0.922, alpha = 1.0)
                             lineWidth = 6.0
                         }
                         is MKPolygon -> tacticalController.rendererForZonePolygon(rendererForOverlay)
@@ -710,7 +720,7 @@ actual fun PlatformMapView(
                 endCoordinate = end
             )
         )
-        currentOnRouteCalculated(steps, totalMeters, totalSeconds, emptyList())
+        currentOnRouteCalculated(steps, totalMeters, totalSeconds, listOf(start, end))
     }
 
     fun removeRoutePolylines(mv: MKMapView) {
@@ -760,7 +770,7 @@ actual fun PlatformMapView(
                 activeDirections = directions
                 directions.calculateDirectionsWithCompletionHandler { response, error ->
                     dispatch_async(dispatch_get_main_queue()) {
-                        if (requestSeq != routeRequestSeq) return@dispatch_async
+                        if (requestSeq != routeRequestSeq || !currentBestRouteActive) return@dispatch_async
                         val route = try {
                             val rawRoutes: Any? = response?.routes
                             (rawRoutes as? List<*>)?.firstOrNull() as? MKRoute
@@ -843,11 +853,11 @@ actual fun PlatformMapView(
                             }
 
                             try {
-                                if (!isOverviewMode && chaseCameraActive) {
+                                if (!currentIsOverviewMode && currentChaseCameraActive) {
                                     val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
                                         centerCoordinate = CLLocationCoordinate2DMake(currentUnitLat, currentUnitLng),
                                         fromDistance = 400.0,
-                                        pitch = if (is3dCameraEnabled) 45.0 else 0.0,
+                                        pitch = if (currentIs3dCameraEnabled) 45.0 else 0.0,
                                         heading = currentBearing.toDouble()
                                     )
                                     mv.setCamera(cam, animated = true)
@@ -855,12 +865,14 @@ actual fun PlatformMapView(
                                 } else {
                                     val midLat = (start.first + end.first) / 2.0
                                     val midLng = (start.second + end.second) / 2.0
-                                    val region = MKCoordinateRegionMakeWithDistance(
-                                        CLLocationCoordinate2DMake(midLat, midLng),
-                                        5500.0,
-                                        5500.0
+                                    val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
+                                        centerCoordinate = CLLocationCoordinate2DMake(midLat, midLng),
+                                        fromDistance = 6500.0,
+                                        pitch = if (currentIs3dCameraEnabled) 30.0 else 0.0,
+                                        heading = 0.0
                                     )
-                                    mv.setRegion(region, animated = true)
+                                    mv.setCamera(cam, animated = true)
+                                    applyVehiclePerspective(mv, animated = true)
                                 }
                             } catch (_: Throwable) {
                             }
@@ -877,62 +889,101 @@ actual fun PlatformMapView(
         }
     }
 
-    // Close-up 3D (45°) or 2D (0°) chase camera follow during Live Drive / Simulate Drive, or Overview zoom-out
-    LaunchedEffect(bestRouteActive, isOverviewMode, chaseCameraActive, is3dCameraEnabled, unitLat, unitLng, unitBearingDegrees) {
+    // Route Overview framing (runs once on overview/route/2D-3D change, never spammed by 30fps unit movement)
+    LaunchedEffect(bestRouteActive, isOverviewMode, is3dCameraEnabled, routeWaypoints, mapViewRef) {
         val mv = mapViewRef ?: return@LaunchedEffect
-        if (!bestRouteActive) return@LaunchedEffect
+        if (!bestRouteActive || !isOverviewMode || routeWaypoints.size < 2) return@LaunchedEffect
+        smoothedHeadingDegrees = null
         try {
-            if (isOverviewMode && routeWaypoints.size >= 2) {
-                val start = routeWaypoints.first()
-                val end = routeWaypoints.last()
-                val midLat = (start.first + end.first) / 2.0
-                val midLng = (start.second + end.second) / 2.0
-                val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
-                    centerCoordinate = CLLocationCoordinate2DMake(midLat, midLng),
-                    fromDistance = 6500.0,
-                    pitch = 0.0,
-                    heading = 0.0
-                )
-                mv.setCamera(cam, animated = true)
-                applyVehiclePerspective(mv, animated = true)
-            } else if (chaseCameraActive) {
-                val targetPitch = if (is3dCameraEnabled) 45.0 else 0.0
-                val rawHeading = unitBearingDegrees.toDouble()
-                val prevHeading = smoothedHeadingDegrees
-                val nextHeading = if (prevHeading == null) {
-                    rawHeading
-                } else {
-                    val shortestDelta = ((rawHeading - prevHeading + 540.0) % 360.0) - 180.0
-                    (prevHeading + shortestDelta * 0.42 + 360.0) % 360.0
-                }
-                smoothedHeadingDegrees = nextHeading
-                val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
-                    centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
-                    fromDistance = 400.0,
-                    pitch = targetPitch,
-                    heading = nextHeading
-                )
-                UIView.animateWithDuration(
-                    duration = 0.65,
-                    delay = 0.0,
-                    options = UIViewAnimationOptionCurveEaseOut or UIViewAnimationOptionAllowUserInteraction,
-                    animations = {
-                        mv.setCamera(cam, animated = false)
-                    },
-                    completion = null
-                )
-                applyVehiclePerspective(mv, animated = true)
-            } else {
-                smoothedHeadingDegrees = null
-            }
+            val start = routeWaypoints.first()
+            val end = routeWaypoints.last()
+            val midLat = (start.first + end.first) / 2.0
+            val midLng = (start.second + end.second) / 2.0
+            val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
+                centerCoordinate = CLLocationCoordinate2DMake(midLat, midLng),
+                fromDistance = 6500.0,
+                pitch = if (is3dCameraEnabled) 30.0 else 0.0,
+                heading = 0.0
+            )
+            mv.setCamera(cam, animated = true)
+            applyVehiclePerspective(mv, animated = true)
         } catch (_: Throwable) {
         }
     }
 
-    // Manual 2D (0°) / 3D (35°) camera pitch toggle while idle / patrolling (auto-zooms inside 2 km when enabling 3D)
-    LaunchedEffect(is3dCameraEnabled, mapViewRef) {
+    // Close-up 3D (45°) or 2D (0°) chase camera follow during Live Drive / Simulate Drive
+    LaunchedEffect(bestRouteActive, isOverviewMode, chaseCameraActive, is3dCameraEnabled, unitLat, unitLng, unitBearingDegrees, mapViewRef) {
         val mv = mapViewRef ?: return@LaunchedEffect
-        if (bestRouteActive && chaseCameraActive && !isOverviewMode) return@LaunchedEffect
+        if (!bestRouteActive || isOverviewMode || !chaseCameraActive) {
+            smoothedHeadingDegrees = null
+            return@LaunchedEffect
+        }
+        try {
+            val targetPitch = if (is3dCameraEnabled) 45.0 else 0.0
+            val rawHeading = unitBearingDegrees.toDouble()
+            val prevHeading = smoothedHeadingDegrees
+            val nextHeading = if (prevHeading == null) {
+                rawHeading
+            } else {
+                val shortestDelta = ((rawHeading - prevHeading + 540.0) % 360.0) - 180.0
+                (prevHeading + shortestDelta * 0.42 + 360.0) % 360.0
+            }
+            smoothedHeadingDegrees = nextHeading
+            val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
+                centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
+                fromDistance = 400.0,
+                pitch = targetPitch,
+                heading = nextHeading
+            )
+            UIView.animateWithDuration(
+                duration = 0.28,
+                delay = 0.0,
+                options = UIViewAnimationOptionCurveEaseOut or
+                    UIViewAnimationOptionAllowUserInteraction or
+                    UIViewAnimationOptionBeginFromCurrentState,
+                animations = {
+                    mv.setCamera(cam, animated = false)
+                },
+                completion = null
+            )
+            applyVehiclePerspective(mv, animated = true)
+        } catch (_: Throwable) {
+        }
+    }
+
+    // Idle/patrol 2D (0°) / 3D (35°) camera pitch toggle & clean north-up restore when stopping a route
+    LaunchedEffect(is3dCameraEnabled, bestRouteActive, mapViewRef) {
+        val mv = mapViewRef ?: return@LaunchedEffect
+        if (bestRouteActive) {
+            wasRouteActive = true
+            lastAppliedIdle3dState = is3dCameraEnabled
+            return@LaunchedEffect
+        }
+        if (wasRouteActive) {
+            wasRouteActive = false
+            smoothedHeadingDegrees = null
+            lastAppliedIdle3dState = is3dCameraEnabled
+            try {
+                val currentCam = mv.camera
+                val restoreDist = currentCam.centerCoordinateDistance.coerceAtLeast(1800.0)
+                val updatedCam = MKMapCamera.cameraLookingAtCenterCoordinate(
+                    centerCoordinate = currentCam.centerCoordinate,
+                    fromDistance = restoreDist,
+                    pitch = if (is3dCameraEnabled) 35.0 else 0.0,
+                    heading = 0.0
+                )
+                mv.setCamera(updatedCam, animated = true)
+                applyVehiclePerspective(mv, animated = true)
+            } catch (_: Throwable) {
+            }
+            return@LaunchedEffect
+        }
+        if (lastAppliedIdle3dState == null) {
+            lastAppliedIdle3dState = is3dCameraEnabled
+            return@LaunchedEffect
+        }
+        if (lastAppliedIdle3dState == is3dCameraEnabled) return@LaunchedEffect
+        lastAppliedIdle3dState = is3dCameraEnabled
         try {
             val currentCam = mv.camera
             val targetPitch = if (is3dCameraEnabled) 35.0 else 0.0
@@ -983,12 +1034,13 @@ actual fun PlatformMapView(
         }
     }
 
-    // Sync role-aware tactical map layers & MapKit POI filter after MKMapView is mounted
+    // Sync role-aware tactical map layers, 2D/3D building flattening & MapKit POI filter after MKMapView is mounted
     LaunchedEffect(
         mapViewRef,
         layerConfig,
         unitAgency,
         currentIsNavigating,
+        is3dCameraEnabled,
         (unitLat * 100.0).toInt(),
         (unitLng * 100.0).toInt(),
         dictSnapshot.language,
@@ -1002,7 +1054,8 @@ actual fun PlatformMapView(
                 unitLat = unitLat,
                 unitLng = unitLng,
                 agency = unitAgency,
-                isNavigating = currentIsNavigating
+                isNavigating = currentIsNavigating,
+                is3dCameraEnabled = is3dCameraEnabled
             )
         } catch (_: Throwable) {
         }
@@ -1015,6 +1068,9 @@ actual fun PlatformMapView(
                 showsUserLocation = true
                 showsCompass = true
                 showsScale = true
+                val hasActivePolygons = layerConfig.policePerimetersAlpr || layerConfig.hazmatPreFire
+                showsBuildings = is3dCameraEnabled && layerConfig.buildings3dTraffic && !hasActivePolygons
+                showsTraffic = layerConfig.buildings3dTraffic
                 layoutMargins = UIEdgeInsetsMake(
                     if (bestRouteActive) 144.0 else 16.0,
                     16.0,
@@ -1094,22 +1150,24 @@ actual fun PlatformMapView(
             }
             applyVehiclePerspective(mapView, animated = true)
 
-            // Refresh incident pins only when incident list changes (preserve unit, SOS, fleet & tactical annotations)
-            if (lastRenderedIncidents != incidents) {
+            // Refresh incident pins when incident list or active language changes (preserve unit, SOS, fleet & tactical annotations)
+            if (lastRenderedIncidents != incidents || lastRenderedIncidentLanguage != dictSnapshot.language) {
                 if (incidentAnnotations.isNotEmpty()) {
                     mapView.removeAnnotations(incidentAnnotations.toList())
                     incidentAnnotations.clear()
                 }
                 incidents.forEach { inc ->
+                    val localizedType = CadDictionary.localizeIncidentType(inc.responseType, dictSnapshot.language)
                     val pin = MKPointAnnotation().apply {
                         setCoordinate(CLLocationCoordinate2DMake(inc.lat, inc.lng))
                         setTitle("P${inc.priority} • ${inc.sequenceNumber}")
-                        setSubtitle("${inc.responseType} — ${inc.address}")
+                        setSubtitle("$localizedType — ${inc.address}")
                     }
                     incidentAnnotations.add(pin)
                     mapView.addAnnotation(pin)
                 }
                 lastRenderedIncidents = incidents
+                lastRenderedIncidentLanguage = dictSnapshot.language
             }
 
             // Sync pulsing SOS beacon annotations (always layered above other markers)
@@ -1157,25 +1215,41 @@ actual fun PlatformMapView(
                 val zoomIn = zoomLevel > lastZoomLevel
                 lastZoomLevel = zoomLevel
                 val factor = if (zoomIn) 0.5 else 2.0
-                val currentRegion = mapView.region.useContents {
-                    val latDelta = (span.latitudeDelta * factor).coerceIn(0.0012, 2.5)
-                    val lngDelta = (span.longitudeDelta * factor).coerceIn(0.0012, 2.5)
-                    MKCoordinateRegionMake(
-                        CLLocationCoordinate2DMake(center.latitude, center.longitude),
-                        MKCoordinateSpanMake(latDelta, lngDelta)
-                    )
+                val currentCam = mapView.camera
+                val targetDist = (currentCam.centerCoordinateDistance * factor).coerceIn(220.0, 120000.0)
+                val targetPitch = if (is3dCameraEnabled) {
+                    currentCam.pitch.coerceAtLeast(if (bestRouteActive && !isOverviewMode) 45.0 else 35.0)
+                } else {
+                    0.0
                 }
-                mapView.setRegion(currentRegion, animated = true)
+                val updatedCam = MKMapCamera.cameraLookingAtCenterCoordinate(
+                    centerCoordinate = currentCam.centerCoordinate,
+                    fromDistance = targetDist,
+                    pitch = targetPitch,
+                    heading = currentCam.heading
+                )
+                mapView.setCamera(updatedCam, animated = true)
+                applyVehiclePerspective(mapView, animated = true)
             }
 
             if (centerTrigger != lastCenterTrigger) {
                 lastCenterTrigger = centerTrigger
-                val region = MKCoordinateRegionMakeWithDistance(
-                    CLLocationCoordinate2DMake(unitLat, unitLng),
-                    3500.0,
-                    3500.0
+                val currentCam = mapView.camera
+                val targetPitch = if (is3dCameraEnabled) {
+                    if (bestRouteActive && !isOverviewMode) 45.0 else 35.0
+                } else {
+                    0.0
+                }
+                val targetDist = if (bestRouteActive && !isOverviewMode) 400.0 else 3500.0
+                val targetHeading = if (bestRouteActive && !isOverviewMode) unitBearingDegrees.toDouble() else currentCam.heading
+                val updatedCam = MKMapCamera.cameraLookingAtCenterCoordinate(
+                    centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
+                    fromDistance = targetDist,
+                    pitch = targetPitch,
+                    heading = targetHeading
                 )
-                mapView.setRegion(region, animated = true)
+                mapView.setCamera(updatedCam, animated = true)
+                applyVehiclePerspective(mapView, animated = true)
             }
         }
     )
