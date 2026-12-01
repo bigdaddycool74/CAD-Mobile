@@ -631,6 +631,7 @@ fun MobileCadApp() {
 
             if (state.showConfirmSendSos) {
                 ConfirmSendSosDialog(
+                    strings = strings,
                     resourceId = state.resourceId,
                     lat = unitLat,
                     lng = unitLng,

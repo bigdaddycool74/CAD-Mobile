@@ -391,6 +391,7 @@ fun MyDetailsAndProximityScreen(
 
 @Composable
 fun ConfirmSendSosDialog(
+    strings: CadStrings,
     resourceId: String,
     lat: Double,
     lng: Double,
@@ -408,6 +409,17 @@ fun ConfirmSendSosDialog(
         }
     }
 
+    val isFr = strings.navCalls.equals("Appels", ignoreCase = true)
+    val triggerTitle = if (isFr) "Déclencher une alerte SOS ?" else "Trigger Emergency SOS?"
+    val triggerBody = if (isFr) {
+        "Ceci diffusera une alerte SOS urgente avec les coordonnées GPS de l'unité $resourceId aux répartiteurs et aux unités à proximité."
+    } else {
+        "This will broadcast an urgent SOS alert with unit $resourceId GPS coordinates to dispatchers and nearby units."
+    }
+    val gpsActiveText = if (isFr) "GPS actif" else "GPS Active"
+    val cancelText = if (isFr) "Annuler" else "Cancel"
+    val sendSosText = if (isFr) "ENVOYER SOS" else "SEND SOS"
+
     val triggerTitleColor = if (palette.isNightMode) Color(0xFFF87171) else Color(0xFFB91C1C)
     Dialog(onDismissRequest = onCancel) {
         Card(
@@ -420,10 +432,10 @@ fun ConfirmSendSosDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(26.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Trigger Emergency SOS?", color = triggerTitleColor, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                    Text(triggerTitle, color = triggerTitleColor, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 }
                 Text(
-                    text = "This will broadcast an urgent SOS alert with unit $resourceId GPS coordinates to dispatchers and nearby units.",
+                    text = triggerBody,
                     color = palette.textPrimary,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
@@ -466,7 +478,7 @@ fun ConfirmSendSosDialog(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "$lat4, $lng4 • GPS Active",
+                                text = "$lat4, $lng4 • $gpsActiveText",
                                 color = palette.textSecondary,
                                 fontSize = 11.sp
                             )
@@ -479,9 +491,17 @@ fun ConfirmSendSosDialog(
                         onClick = onCancel,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, palette.surfaceBorder),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Text("Cancel", color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = cancelText,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                     Button(
                         onClick = onConfirm,
@@ -490,9 +510,17 @@ fun ConfirmSendSosDialog(
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Text("SEND SOS", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            text = sendSosText,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
