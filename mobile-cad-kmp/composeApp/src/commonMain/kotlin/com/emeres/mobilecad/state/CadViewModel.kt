@@ -7,6 +7,8 @@ import com.emeres.mobilecad.data.MockAvlRepository
 import com.emeres.mobilecad.data.MockCadBusRepository
 import com.emeres.mobilecad.data.MockGisRepository
 import com.emeres.mobilecad.data.defaultSosAlert
+import com.emeres.mobilecad.data.secondarySosAlert
+import com.emeres.mobilecad.data.tertiarySosAlert
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadDictionary
 import com.emeres.mobilecad.i18n.CadSync
@@ -84,12 +86,12 @@ data class CadUiState(
     val showServerSettings: Boolean = false,
     val showLoginSettingsModal: Boolean = false,
     val showConfirmSendSos: Boolean = false,
-    val activeSosAlerts: List<SosAlert> = listOf(defaultSosAlert()),
+    val activeSosAlerts: List<SosAlert> = listOf(defaultSosAlert(), secondarySosAlert(), tertiarySosAlert()),
     val showSosModal: Boolean = false,
     val activeSosIndex: Int = 0,
     val activeSosChatThreadId: String? = null,
     val activeSosChatEtaMinutes: Int = 4,
-    val unreadSosCount: Int = 1,
+    val unreadSosCount: Int = 3,
     val showPolygons: Boolean = true,
     val showMapGpsTelemetry: Boolean = false,
     val layerConfig: TacticalLayerConfig = TacticalLayerConfig.defaultForUnit("AMB1"),

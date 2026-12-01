@@ -53,15 +53,14 @@ data class CadPalette(
     val mapPolygonStroke: Color
 )
 
-// Single Strata Brand Blue (#2563EB Daylight / #3B82F6 Tactical Night)
-// Light Mode elevated hierarchy: #F3F5F8 canvas, #FFFFFF cards, #D8E0EA 1px borders
-// Secondary text boosted to >= 4.5:1 contrast in both modes
+// Single Strata Brand Blue (#2563EB) with zero cyan accents
+// Day: Page #F1F5F9, Card #FFFFFF, BorderStroke(1.dp, #CBD5E1)
 val DaylightPalette = CadPalette(
     isNightMode = false,
-    background = Color(0xFFF3F5F8),
+    background = Color(0xFFF1F5F9),
     surface = Color(0xFFFFFFFF),
     surfaceElevated = Color(0xFFF8FAFC),
-    surfaceBorder = Color(0xFFD8E0EA),
+    surfaceBorder = Color(0xFFCBD5E1),
     textPrimary = Color(0xFF0F172A),
     textSecondary = Color(0xFF475569),
     topBarBg = Color(0xFF0F172A),
@@ -71,7 +70,7 @@ val DaylightPalette = CadPalette(
     assignOrange = Color(0xFFD97706),
     sosRed = Color(0xFFDC2626),
     statusGreen = Color(0xFF15803D),
-    statusAmber = Color(0xFFB45309),
+    statusAmber = Color(0xFFF59E0B),
     statusBlue = Color(0xFF2563EB),
     statusGray = Color(0xFF475569),
     mapRoad = Color(0xFFFFFFFF),
@@ -82,44 +81,60 @@ val DaylightPalette = CadPalette(
     mapPolygonStroke = Color(0xFFDC2626)
 )
 
+// Night: Page #0B1220, Card #141B2D (~6% lighter), BorderStroke(1.dp, #3B4A63)
 val TacticalNightPalette = CadPalette(
     isNightMode = true,
-    background = Color(0xFF0B1120),
-    surface = Color(0xFF1E293B),
-    surfaceElevated = Color(0xFF273549),
-    surfaceBorder = Color(0xFF334155),
+    background = Color(0xFF0B1220),
+    surface = Color(0xFF141B2D),
+    surfaceElevated = Color(0xFF1E293B),
+    surfaceBorder = Color(0xFF3B4A63),
     textPrimary = Color(0xFFF1F5F9),
-    textSecondary = Color(0xFFB0BED0),
+    textSecondary = Color(0xFF94A3B8),
     topBarBg = Color(0xFF070B14),
     topBarText = Color(0xFFF8FAFC),
-    primaryAccent = Color(0xFF3B82F6),
-    secondaryAccent = Color(0xFF60A5FA),
+    primaryAccent = Color(0xFF2563EB),
+    secondaryAccent = Color(0xFF3B82F6),
     assignOrange = Color(0xFFF59E0B),
     sosRed = Color(0xFFDC2626),
     statusGreen = Color(0xFF22C55E),
     statusAmber = Color(0xFFF59E0B),
-    statusBlue = Color(0xFF3B82F6),
+    statusBlue = Color(0xFF2563EB),
     statusGray = Color(0xFF94A3B8),
     mapRoad = Color(0xFF334155),
     mapBlock = Color(0xFF1A202C),
     mapPark = Color(0xFF14332B),
-    mapRoute = Color(0xFF3B82F6),
+    mapRoute = Color(0xFF2563EB),
     mapPolygonFill = Color(0x44EF4444),
     mapPolygonStroke = Color(0xFFF87171)
 )
 
 val LocalCadPalette = staticCompositionLocalOf { DaylightPalette }
 
-private val CadTypography = Typography(
-    titleLarge = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal),
-    bodyMedium = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium)
+// Unified section header token (15.sp SemiBold) and 12.sp secondary floor (11.sp overline only)
+val CadSectionTitleStyle = TextStyle(
+    fontSize = 15.sp,
+    fontWeight = FontWeight.SemiBold,
+    letterSpacing = 0.sp
 )
 
-// Unified Chip & Badge Spec: 6.dp radius, consistent padding, >= 11.sp label size
+val CadOverlineStyle = TextStyle(
+    fontSize = 11.sp,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = 0.6.sp
+)
+
+private val CadTypography = Typography(
+    titleLarge = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+    titleMedium = CadSectionTitleStyle,
+    bodyLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal),
+    bodyMedium = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal),
+    bodySmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal),
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+    labelSmall = CadOverlineStyle
+)
+
+// Unified Chip & Badge Spec: 6.dp radius, consistent padding, >= 12.sp label size
 private val CadChipShape = RoundedCornerShape(6.dp)
 
 @Composable
@@ -130,9 +145,11 @@ fun CadPriorityBadge(
     val palette = LocalCadPalette.current
     val bg = when (priority) {
         1 -> palette.sosRed
-        2 -> if (palette.isNightMode) Color(0xFFD97706) else Color(0xFFD97706)
+        2 -> Color(0xFFF59E0B)
         else -> palette.primaryAccent
     }
+    // P2 amber fill uses #1A1A1A dark charcoal text for >= 4.5:1 outdoor sunlight contrast
+    val fg = if (priority == 2) Color(0xFF1A1A1A) else Color.White
     Surface(
         color = bg,
         shape = CadChipShape,
@@ -140,12 +157,12 @@ fun CadPriorityBadge(
     ) {
         Text(
             text = "P$priority",
-            color = Color.White,
+            color = fg,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }
@@ -157,20 +174,20 @@ fun CadStatePill(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalCadPalette.current
-    val textTint = if (palette.isNightMode) accent else accent
     Surface(
-        color = accent.copy(alpha = if (palette.isNightMode) 0.20f else 0.13f),
+        color = accent.copy(alpha = if (palette.isNightMode) 0.20f else 0.14f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         shape = CadChipShape,
         modifier = modifier
     ) {
         Text(
             text = label,
-            color = textTint,
+            color = accent,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }
@@ -190,23 +207,23 @@ fun CadMetaPill(
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint ?: palette.textSecondary,
-                    modifier = Modifier.size(12.dp)
+                    modifier = Modifier.size(13.dp)
                 )
             }
             Text(
                 text = text,
                 color = palette.textSecondary,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 softWrap = false
             )
@@ -215,32 +232,62 @@ fun CadMetaPill(
 }
 
 /**
- * Normalizes raw ALL-CAPS CAD street addresses (e.g. "1000 AV LAURIER E PMR MTL")
- * into clean, legible Title Case while preserving public-safety/municipal acronyms
- * (`PMR`, `MTL`, `LAV`, `QC`, `SDDH`, `PTV`) and compass directions uppercase.
+ * Formats elapsed duration safely past 60 minutes (`h:mm:ss` when >= 1 hour, `m:ss` under 1 hour).
+ * Pair with `fontFeatureSettings = "tnum"` on the rendering [Text].
+ */
+fun formatElapsedDuration(totalSeconds: Int): String {
+    val safe = totalSeconds.coerceAtLeast(0)
+    val hours = safe / 3600
+    val minutes = (safe % 3600) / 60
+    val seconds = safe % 60
+    val mm = minutes.toString().padStart(2, '0')
+    val ss = seconds.toString().padStart(2, '0')
+    return if (hours > 0) "$hours:$mm:$ss" else "$minutes:$ss"
+}
+
+/**
+ * Normalizes raw ALL-CAPS CAD street addresses and inconsistent abbreviations
+ * (e.g., `Boul.`/`Bd` -> `Boulevard`, `Av.` -> `Avenue`, `Ru`/`R.` -> `Rue`)
+ * into clean Title Case while keeping public-safety acronyms & compass points uppercase.
  */
 fun formatDisplayAddress(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return trimmed
-    val letters = trimmed.filter { it.isLetter() }
-    val isMostlyAllCaps = letters.isNotEmpty() && letters.count { it.isUpperCase() } >= (letters.length * 0.85)
-    if (!isMostlyAllCaps) return trimmed
 
+    val streetAbbrevMap = mapOf(
+        "BOUL" to "Boulevard",
+        "BD" to "Boulevard",
+        "BLVD" to "Boulevard",
+        "AV" to "Avenue",
+        "AVE" to "Avenue",
+        "RU" to "Rue",
+        "R" to "Rue",
+        "CH" to "Chemin",
+        "RTE" to "Route",
+        "PL" to "Place",
+        "ST" to "Saint",
+        "STE" to "Sainte"
+    )
     val lowerWords = setOf("de", "du", "des", "la", "le", "les", "et", "d", "l", "of")
     val keepUpper = setOf(
         "MTL", "LAV", "QC", "PMR", "SDDH", "PTV",
         "N", "S", "E", "O", "W", "NE", "NO", "SE", "SO"
     )
+
     return trimmed.split(Regex("\\s+")).mapIndexed { idx, token ->
         val core = token.trimEnd(',', '.', ';', ':').uppercase()
-        val trailingPunct = token.drop(core.length)
+        val trailingPunct = token.dropWhile { it.isLetterOrDigit() || it == '-' }
         when {
+            core in streetAbbrevMap -> streetAbbrevMap.getValue(core) + trailingPunct.removePrefix(".")
             core in keepUpper -> core + trailingPunct
             idx > 0 && core.lowercase() in lowerWords -> core.lowercase() + trailingPunct
             '-' in token -> token.split('-').joinToString("-") { part ->
                 val partUpper = part.trimEnd(',', '.', ';', ':').uppercase()
-                if (partUpper in keepUpper) part.uppercase()
-                else part.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                when {
+                    partUpper in streetAbbrevMap -> streetAbbrevMap.getValue(partUpper)
+                    partUpper in keepUpper -> part.uppercase()
+                    else -> part.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                }
             }
             else -> token.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
         }
@@ -260,6 +307,7 @@ fun MobileCadTheme(
             background = palette.background,
             surface = palette.surface,
             surfaceVariant = palette.surfaceElevated,
+            outline = palette.surfaceBorder,
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             error = palette.sosRed
@@ -271,6 +319,7 @@ fun MobileCadTheme(
             background = palette.background,
             surface = palette.surface,
             surfaceVariant = palette.surfaceElevated,
+            outline = palette.surfaceBorder,
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             error = palette.sosRed

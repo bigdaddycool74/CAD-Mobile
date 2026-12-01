@@ -635,6 +635,62 @@ class MockCadBusRepository : CadBusRepository {
             vehicles = emptyList(),
             callers = listOf(CallerInfo("911 Caller", "514-555-0188", "Neighbor across street")),
             availableFinalizationCodes = listOf("Standby Completed", "Cancelled", "Transported")
+        ),
+        ResponseIncident(
+            sequenceNumber = "260512-0014",
+            responseType = "Douleur thoracique",
+            priority = 2,
+            status = "Stacked",
+            address = "4250 BOUL SAINT-LAURENT MTL",
+            crossStreet = "Av Rachel E / Rue Marie-Anne E",
+            alarmLevel = 2,
+            origin = "CAD",
+            dispatchGroup = "MTL-NORD",
+            agency = "Urgences-santé",
+            createdTime = "11:18:10",
+            elapsedSeconds = 290,
+            isAssignedToMe = true,
+            isActive = false,
+            lat = 45.5184,
+            lng = -73.5831,
+            dispatchedResources = listOf("(S)AMB1", "(A)POL08"),
+            notes = listOf(
+                ResponseNote("N6", "11:18", "CTI1 Dispatch", "CADL1", "54yo female with radiating chest pain at pharmacy counter.", entryKind = "DISPATCH")
+            ),
+            tasks = listOf(
+                ResponseTask("T6", "Obtain 12-lead ECG & aspirin protocol", false)
+            ),
+            persons = emptyList(),
+            vehicles = emptyList(),
+            callers = emptyList(),
+            availableFinalizationCodes = listOf("Transported to Hospital", "Patient Refused Care")
+        ),
+        ResponseIncident(
+            sequenceNumber = "260512-0019",
+            responseType = "Danger routier",
+            priority = 2,
+            status = "Stacked",
+            address = "2100 RUE SHERBROOKE O MTL",
+            crossStreet = "Av Atwater / Rue Saint-Mathieu",
+            alarmLevel = 1,
+            origin = "CAD",
+            dispatchGroup = "MTL-NORD",
+            agency = "Urgences-santé",
+            createdTime = "11:25:40",
+            elapsedSeconds = 215,
+            isAssignedToMe = true,
+            isActive = false,
+            lat = 45.4912,
+            lng = -73.5849,
+            dispatchedResources = listOf("(S)AMB1"),
+            notes = listOf(
+                ResponseNote("N7", "11:25", "CTI1 Dispatch", "CADL1", "Downed tree limb blocking eastbound curb lane.", entryKind = "DISPATCH")
+            ),
+            tasks = emptyList(),
+            persons = emptyList(),
+            vehicles = emptyList(),
+            callers = emptyList(),
+            availableFinalizationCodes = listOf("Cleared — No Action Required", "Referred to Public Works")
         )
     )
 
@@ -817,4 +873,34 @@ fun defaultSosAlert(): SosAlert = SosAlert(
     agents = listOf("Agent2", "Jack Browne"),
     lat = 45.5410,
     lng = -73.6310
+)
+
+fun secondarySosAlert(): SosAlert = SosAlert(
+    unitId = "POL12",
+    radioId = "SPVM-8814",
+    gpsId = "POL12",
+    activeCall = "260511-0002",
+    address = "1000 AV LAURIER E PMR MTL",
+    crossStreets = "Ru Boyer / Av Christophe-Colomb",
+    dispatchGroup = "MTL-NORD",
+    station = "PDQ 38",
+    radioChannel = "OPS-2",
+    agents = listOf("Tremblay", "Côté"),
+    lat = 45.5285,
+    lng = -73.5842
+)
+
+fun tertiarySosAlert(): SosAlert = SosAlert(
+    unitId = "CHEF1",
+    radioId = "SIM-2104",
+    gpsId = "CHEF1",
+    activeCall = "260512-0009",
+    address = "4250 BOUL SAINT-LAURENT MTL",
+    crossStreets = "Av Rachel E / Rue Marie-Anne E",
+    dispatchGroup = "MTL-NORD",
+    station = "Caserne 21",
+    radioChannel = "TAC-FIRE-1",
+    agents = listOf("jeanchef", "Roy"),
+    lat = 45.5184,
+    lng = -73.5831
 )

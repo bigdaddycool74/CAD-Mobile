@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -154,6 +156,7 @@ fun MobileCadApp() {
     val activeIncident = incidents.firstOrNull { it.isActive }
     val selectedIncident = incidents.firstOrNull { it.sequenceNumber == state.selectedIncidentSeq } ?: activeIncident
     var showMoreSheet by remember { mutableStateOf(false) }
+    var statusMenuExpanded by remember { mutableStateOf(false) }
     var showColdSplash by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
@@ -223,6 +226,11 @@ fun MobileCadApp() {
                             isConnected = isConnected && !state.simulateDeadZone,
                             unitStatus = state.unitStatus,
                             unreadSosCount = state.unreadSosCount,
+                            isSelfSosActive = state.activeSosAlerts.any { it.unitId.equals(state.resourceId, ignoreCase = true) },
+                            isDetailScreen = state.currentScreen == CadScreen.RESPONSE_DETAILS,
+                            statusMenuExpanded = statusMenuExpanded,
+                            onStatusMenuExpandedChange = { statusMenuExpanded = it },
+                            showInlineIncomingSos = true,
                             onHomeClick = viewModel::navigateHome,
                             onSendSosClick = { viewModel.openConfirmSendSos(true) },
                             onIncomingSosBadgeClick = viewModel::openSosAlertsModal,
@@ -643,8 +651,18 @@ fun MobileCadApp() {
                     unitLng = unitLng,
                     onSelectIndex = viewModel::selectSosAlertIndex,
                     onDismiss = viewModel::dismissSosAlert,
-                    onMessage = viewModel::messageSosUnit,
-                    onNavigate = viewModel::navigateToSos
+                    onNavigate = viewModel::navigateToSos,
+                    onMessage = viewModel::messageSosUnit
+                )
+            }
+
+            if (state.isLoggedIn && statusMenuExpanded) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(90f)
+                        .background(Color.Black.copy(alpha = 0.32f))
+                        .clickable { statusMenuExpanded = false }
                 )
             }
 

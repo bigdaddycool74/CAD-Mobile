@@ -1,4 +1,9 @@
 package com.emeres.mobilecad.ui
+import kotlin.math.sqrt
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.atan2
+import kotlin.math.PI
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -391,6 +397,7 @@ fun ConfirmSendSosDialog(
     onCancel: () -> Unit,
     onConfirm: () -> Unit
 ) {
+    val palette = LocalCadPalette.current
     var civicAddress by remember(lat, lng) { mutableStateOf("Locating civic address...") }
     val lat4 = ((lat * 10000.0).toInt() / 10000.0)
     val lng4 = ((lng * 10000.0).toInt() / 10000.0)
@@ -401,30 +408,32 @@ fun ConfirmSendSosDialog(
         }
     }
 
+    val triggerTitleColor = if (palette.isNightMode) Color(0xFFF87171) else Color(0xFFB91C1C)
     Dialog(onDismissRequest = onCancel) {
         Card(
             modifier = Modifier.widthIn(max = 390.dp).fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF151A24)),
-            border = BorderStroke(2.dp, Color(0xFFEF4444)),
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
+            border = BorderStroke(2.dp, Color(0xFFDC2626)),
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(26.dp))
+                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(26.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Trigger Emergency SOS?", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Trigger Emergency SOS?", color = triggerTitleColor, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 }
                 Text(
                     text = "This will broadcast an urgent SOS alert with unit $resourceId GPS coordinates to dispatchers and nearby units.",
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 13.sp
+                    color = palette.textPrimary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
                 )
 
                 // Reverse-Geocoded Civic Address + Compact 4-Decimal GPS Card
                 Surface(
-                    color = Color(0xFF0E1420),
+                    color = palette.surfaceElevated,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFF2B3548)),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -436,20 +445,20 @@ fun ConfirmSendSosDialog(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFEF4444).copy(alpha = 0.2f)),
+                                .background(Color(0xFFDC2626).copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Place,
                                 contentDescription = null,
-                                tint = Color(0xFFEF4444),
+                                tint = Color(0xFFDC2626),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = civicAddress,
-                                color = Color.White,
+                                text = formatDisplayAddress(civicAddress),
+                                color = palette.textPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                                 maxLines = 2,
@@ -458,7 +467,7 @@ fun ConfirmSendSosDialog(
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = "$lat4, $lng4 • GPS Active",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp
                             )
                         }
@@ -468,17 +477,20 @@ fun ConfirmSendSosDialog(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
                         onClick = onCancel,
-                        shape = RoundedCornerShape(22.dp),
-                        border = BorderStroke(1.dp, Color(0xFF334155)),
-                        modifier = Modifier.weight(1f).height(46.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Text("Cancel", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Cancel", color = palette.textPrimary, fontWeight = FontWeight.Bold)
                     }
                     Button(
                         onClick = onConfirm,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier.weight(1f).height(46.dp)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFDC2626),
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         Text("SEND SOS", color = Color.White, fontWeight = FontWeight.ExtraBold)
                     }
@@ -492,172 +504,240 @@ fun ConfirmSendSosDialog(
 fun SosAlertDialog(
     strings: CadStrings,
     alert: SosAlert,
-    currentIndex: Int,
-    totalCount: Int,
-    unitLat: Double,
-    unitLng: Double,
-    onSelectIndex: (Int) -> Unit,
+    currentIndex: Int = 0,
+    totalCount: Int = 1,
+    unitLat: Double = 45.5580,
+    unitLng: Double = -73.7200,
+    onSelectIndex: (Int) -> Unit = {},
     onDismiss: () -> Unit,
-    onMessage: (SosAlert) -> Unit,
-    onNavigate: (SosAlert) -> Unit
+    onNavigate: (SosAlert) -> Unit,
+    onMessage: (SosAlert) -> Unit
 ) {
-    val dLat = (alert.lat - unitLat) * 111.32
-    val dLng = (alert.lng - unitLng) * 78.0
-    val distKm = ((kotlin.math.sqrt(dLat * dLat + dLng * dLng) * 10.0).toInt() / 10.0).coerceAtLeast(0.1)
-    val etaMin = ((distKm / 42.0) * 60.0).toInt().coerceAtLeast(1)
+    val palette = LocalCadPalette.current
+    val alertAccent = if (palette.isNightMode) Color(0xFFF87171) else Color(0xFFB91C1C)
+    val activeCallColor = if (palette.isNightMode) Color(0xFF60A5FA) else Color(0xFF1D4ED8)
+    val formattedAddress = formatDisplayAddress(alert.address)
+    val formattedCross = formatDisplayAddress(alert.crossStreets)
+    val dLat = (alert.lat - unitLat) * PI / 180.0
+    val dLng = (alert.lng - unitLng) * PI / 180.0
+    val a = sin(dLat / 2) * sin(dLat / 2) +
+        cos(unitLat * PI / 180.0) * cos(alert.lat * PI / 180.0) *
+        sin(dLng / 2) * sin(dLng / 2)
+    val distanceKm = 6371.0 * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+    val etaMinutes = ((distanceKm / 45.0) * 60.0).toInt().coerceAtLeast(1)
+    val formattedDist = ((distanceKm * 10.0).toInt() / 10.0).toString()
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF161922)),
-            border = BorderStroke(2.dp, Color(0xFFEF4444)),
-            shape = RoundedCornerShape(18.dp)
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
+            border = BorderStroke(1.5.dp, Color(0xFFDC2626)),
+            modifier = Modifier.fillMaxWidth(0.96f)
         ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 2-Line Header Row ("SOS ALERT" on line 1, full Unit ID on line 2) + Multi-SOS "< 1 of 2 >" Pager
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(26.dp))
-                        Spacer(Modifier.width(9.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = Color(0xFFDC2626),
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = strings.sosAlertTitle.uppercase(),
-                                color = Color(0xFFEF4444),
+                                text = strings.sosAlertTitle,
+                                color = alertAccent,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.sp,
-                                letterSpacing = 0.8.sp,
-                                maxLines = 1
+                                fontSize = 12.sp
                             )
                             Text(
                                 text = alert.unitId,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 19.sp,
-                                maxLines = 1
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 21.sp
                             )
                         }
                     }
+
                     if (totalCount > 1) {
                         Surface(
-                            color = Color(0xFF1F2430),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, Color(0xFF334155))
+                            color = palette.surfaceElevated,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, palette.surfaceBorder)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
-                                Text(
-                                    text = "‹",
-                                    color = if (currentIndex > 0) Color.White else Color(0xFF64748B),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clickable(enabled = currentIndex > 0) { onSelectIndex(currentIndex - 1) }
-                                        .padding(horizontal = 4.dp)
-                                )
+                                IconButton(
+                                    onClick = { onSelectIndex((currentIndex - 1 + totalCount) % totalCount) },
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Text(
+                                        text = "‹",
+                                        color = palette.textPrimary,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 18.sp
+                                    )
+                                }
                                 Text(
                                     text = "${currentIndex + 1} of $totalCount",
-                                    color = Color(0xFFE2E8F0),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "›",
-                                    color = if (currentIndex < totalCount - 1) Color.White else Color(0xFF64748B),
-                                    fontSize = 15.sp,
+                                    color = palette.textPrimary,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clickable(enabled = currentIndex < totalCount - 1) { onSelectIndex(currentIndex + 1) }
-                                        .padding(horizontal = 4.dp)
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
+                                IconButton(
+                                    onClick = { onSelectIndex((currentIndex + 1) % totalCount) },
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Text(
+                                        text = "›",
+                                        color = palette.textPrimary,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 18.sp
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                HorizontalDivider(color = Color(0xFFEF4444).copy(alpha = 0.45f))
 
-                Text("IDRadio: ${alert.radioId}", color = Color.White, fontSize = 13.sp)
-                Text("GPS: ${alert.gpsId}", color = Color.White, fontSize = 13.sp)
-                Text("Active Call: ${alert.activeCall}", color = Color(0xFF60A5FA), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text("Location: ${alert.address} (${alert.crossStreets})", color = Color.White, fontSize = 13.sp)
-                Text("Dispatch Group: ${alert.dispatchGroup} • ${alert.station}", color = Color(0xFFCBD5E1), fontSize = 12.sp)
-                Text("Radio Channel: ${alert.radioChannel}", color = Color.White, fontSize = 13.sp)
-                Text("Agents: ${alert.agents.joinToString(", ")}", color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                HorizontalDivider(color = palette.surfaceBorder)
 
-                Spacer(Modifier.height(8.dp))
-
-                // 2-Row Action Layout: Full-width Primary Navigate button on top, Dismiss + Message 50/50 below
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(212.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Button(
-                        onClick = { onNavigate(alert) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    Text(
+                        text = "Radio ID: ${alert.radioId}",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "GPS: ${alert.gpsId}",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${strings.get("LBL_ACTIVE_CALL").takeIf { it != "LBL_ACTIVE_CALL" } ?: "Active Call"}: ${alert.activeCall.ifBlank { "-" }}",
+                        color = if (alert.activeCall.isNotBlank()) activeCallColor else palette.textSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${strings.get("LBL_LOCATION").takeIf { it != "LBL_LOCATION" } ?: "Location"}: $formattedAddress ($formattedCross)",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${strings.dispatchGroup}: ${alert.dispatchGroup} • ${alert.station}",
+                        color = palette.textSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${strings.get("LBL_RADIO_CHANNEL").takeIf { it != "LBL_RADIO_CHANNEL" } ?: "Radio Channel"}: ${alert.radioChannel}",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${strings.get("LBL_AGENTS").takeIf { it != "LBL_AGENTS" } ?: "Agents"}: ${alert.agents.joinToString(", ")}",
+                        color = palette.textSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(Modifier.height(2.dp))
+
+                Button(
+                    onClick = { onNavigate(alert) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFDC2626),
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "${strings.navigate} • ${formattedDist} km • ${etaMinutes} min",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Navigate  •  $distKm km  •  $etaMin min",
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
+                            text = strings.dismiss,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
                             maxLines = 1,
                             softWrap = false
                         )
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    OutlinedButton(
+                        onClick = { onMessage(alert) },
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = onDismiss,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, Color(0xFF334155)),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier.weight(1f).height(44.dp)
-                        ) {
-                            Text(
-                                text = "Dismiss",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { onMessage(alert) },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, Color(0xFF334155)),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier.weight(1f).height(44.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Chat,
-                                contentDescription = "Message",
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Message",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Chat,
+                            contentDescription = null,
+                            tint = palette.textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = strings.messageUnit,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

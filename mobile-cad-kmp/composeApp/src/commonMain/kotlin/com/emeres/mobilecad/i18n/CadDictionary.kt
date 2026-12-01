@@ -119,6 +119,26 @@ object CadDictionary {
         return formatArgs(raw, args)
     }
 
+    fun localizeIncidentType(typeCodeOrRaw: String, lang: AppLanguage = activeLanguage): String {
+        val normalized = typeCodeOrRaw.trim()
+        if (normalized.isEmpty()) return normalized
+        if (normalized.startsWith("INC_TYPE_")) {
+            return getForLanguage(lang, normalized)
+        }
+        val key = when (normalized.lowercase()) {
+            "accident avec blessé", "accident avec blesse", "mva with injury", "motor vehicle collision with injury" -> "INC_TYPE_MVA_INJURY"
+            "arrêt cardiorespiratoire", "arret cardiorespiratoire", "cardiac arrest" -> "INC_TYPE_CARDIAC_ARREST"
+            "douleur thoracique", "chest pain", "chest pain / cardiac" -> "INC_TYPE_CHEST_PAIN"
+            "interception routière", "interception routiere", "traffic stop" -> "INC_TYPE_TRAFFIC_STOP"
+            "incendie de bâtiment", "incendie de batiment", "structure fire" -> "INC_TYPE_STRUCTURE_FIRE"
+            "conflit familial", "domestic disturbance" -> "INC_TYPE_DOMESTIC_DISTURBANCE"
+            "véhicule suspect", "vehicule suspect", "suspicious vehicle" -> "INC_TYPE_SUSPICIOUS_VEHICLE"
+            "danger routier", "road hazard" -> "INC_TYPE_ROAD_HAZARD"
+            else -> null
+        }
+        return if (key != null) getForLanguage(lang, key) else normalized
+    }
+
     private fun formatArgs(template: String, args: Array<out Any>): String {
         if (args.isEmpty()) return template
         var result = template
@@ -240,7 +260,7 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "TAG_STACKED": "STACKED",
   "TAB_DETAILS": "Details",
   "TAB_NOTES": "Notes",
-  "TAB_UNITS_TASKS": "Units / Tasks",
+  "TAB_UNITS": "Units", "TAB_UNITS_TASKS": "Units",
   "TAB_INVOLVED": "Involved",
   "TAB_FINALIZE": "Finalize",
   "LBL_ADDRESS": "Address",
@@ -257,7 +277,7 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "BTN_ATTACH_VOICE": "Voice Note",
   "LBL_TASKS": "Assigned Tasks",
   "LBL_DISPATCHED_RESOURCES": "Dispatched Resources",
-  "LBL_PERSONS": "Persons / Patients",
+  "LBL_PERSONS": "Persons",
   "LBL_VEHICLES": "Vehicles",
   "LBL_CALLERS": "Callers",
   "LBL_FINALIZE_CODES": "Finalization Codes",
@@ -267,7 +287,7 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "BTN_RECALCULATE": "Recalculate",
   "LBL_POLYGONS_TOGGLE": "Dynamic Polygons",
   "BTN_TRIGGER_SOS_TEST": "Test SOS",
-  "SOS_ALERT_TITLE": "SOS ALERT",
+  "SOS_ALERT_TITLE": "SOS ALERT", "UNIT_SOS_ALERT_BADGE": "UNIT SOS · {0}", "SOS_SELF_ACTIVE": "SOS ACTIVE",
   "BTN_IGNORE": "Ignore",
   "BTN_NAVIGATE": "Navigate",
   "SIA_LOCATION": "Incident Location",
@@ -347,7 +367,7 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "CHAT_ACTION_SEND_LIVE_ETA": "Send Live ETA",
   "SIA_SHEET_TITLE": "Self-Initiate Call (On-View)",
   "SIA_REFRESH_GPS": "Refresh GPS",
-  "SIA_GPS_LOCKED": "GPS Locked • ±{0}m • Tap to edit",
+  "SIA_GPS_LOCKED": "GPS Locked • ±{0}m • Edit",
   "SIA_GPS_ACQUIRING": "Acquiring GPS civic address...",
   "SIA_LOCATING_ADDRESS": "Locating civic address...",
   "SIA_ADDRESS_HINT": "Enter civic address...",
@@ -356,9 +376,19 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "SIA_TYPE_MEDICAL_ASSIST": "Medical Assist",
   "SIA_TYPE_SUSPICIOUS_VEHICLE": "Suspicious Vehicle",
   "SIA_TYPE_ROAD_HAZARD": "Road Hazard",
+  "SIA_SECTION_PLATE": "LICENSE PLATE",
+  "SIA_PLATE_HINT": "e.g., ABC 123",
   "SIA_SECTION_OBSERVATION": "INITIAL OBSERVATION",
-  "SIA_OBSERVATION_HINT": "Plate / Initial Observation...",
-  "SIA_BTN_CREATE_ON_SCENE": "Create Call & Set ON SCENE",
+  "SIA_OBSERVATION_HINT": "Enter initial scene observation...",
+  "SIA_BTN_CREATE_ON_SCENE": "Create Call & Set On Scene",
+  "INC_TYPE_MVA_INJURY": "Motor Vehicle Collision with Injury",
+  "INC_TYPE_CARDIAC_ARREST": "Cardiac Arrest",
+  "INC_TYPE_CHEST_PAIN": "Chest Pain / Cardiac",
+  "INC_TYPE_TRAFFIC_STOP": "Traffic Stop",
+  "INC_TYPE_STRUCTURE_FIRE": "Structure Fire",
+  "INC_TYPE_DOMESTIC_DISTURBANCE": "Domestic Disturbance",
+  "INC_TYPE_SUSPICIOUS_VEHICLE": "Suspicious Vehicle",
+  "INC_TYPE_ROAD_HAZARD": "Road Hazard",
   "LBL_UNIT_ID": "Unit ID",
   "LBL_PRIMARY_AGENT": "Primary Agent",
   "LBL_VEHICLE": "Vehicle",
@@ -439,7 +469,7 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "TAG_STACKED": "EN ATTENTE",
   "TAB_DETAILS": "Détails",
   "TAB_NOTES": "Notes",
-  "TAB_UNITS_TASKS": "Unités / Tâches",
+  "TAB_UNITS": "Unités", "TAB_UNITS_TASKS": "Unités",
   "TAB_INVOLVED": "Impliqués",
   "TAB_FINALIZE": "Finaliser",
   "LBL_ADDRESS": "Adresse",
@@ -456,7 +486,7 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "BTN_ATTACH_VOICE": "Note vocale",
   "LBL_TASKS": "Tâches assignées",
   "LBL_DISPATCHED_RESOURCES": "Ressources réparties",
-  "LBL_PERSONS": "Personnes / Patients",
+  "LBL_PERSONS": "Personnes",
   "LBL_VEHICLES": "Véhicules",
   "LBL_CALLERS": "Appelants",
   "LBL_FINALIZE_CODES": "Codes de finalisation",
@@ -466,7 +496,7 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "BTN_RECALCULATE": "Recalculer",
   "LBL_POLYGONS_TOGGLE": "Polygones dynamiques",
   "BTN_TRIGGER_SOS_TEST": "Test SOS",
-  "SOS_ALERT_TITLE": "ALERTE SOS",
+  "SOS_ALERT_TITLE": "ALERTE SOS", "UNIT_SOS_ALERT_BADGE": "ALERTE SOS · {0}", "SOS_SELF_ACTIVE": "SOS ACTIF",
   "BTN_IGNORE": "Ignorer",
   "BTN_NAVIGATE": "Naviguer",
   "SIA_LOCATION": "Emplacement de l'événement",
@@ -546,7 +576,7 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "CHAT_ACTION_SEND_LIVE_ETA": "Envoyer HPA en direct",
   "SIA_SHEET_TITLE": "Auto-initier un appel (Sur vue)",
   "SIA_REFRESH_GPS": "Actualiser GPS",
-  "SIA_GPS_LOCKED": "GPS verrouillé • ±{0}m • Toucher pour éditer",
+  "SIA_GPS_LOCKED": "GPS verrouillé • ±{0}m • Éditer",
   "SIA_GPS_ACQUIRING": "Acquisition de l'adresse civique GPS...",
   "SIA_LOCATING_ADDRESS": "Localisation de l'adresse civique...",
   "SIA_ADDRESS_HINT": "Saisir l'adresse civique...",
@@ -555,9 +585,19 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "SIA_TYPE_MEDICAL_ASSIST": "Assistance médicale",
   "SIA_TYPE_SUSPICIOUS_VEHICLE": "Véhicule suspect",
   "SIA_TYPE_ROAD_HAZARD": "Danger routier",
+  "SIA_SECTION_PLATE": "PLAQUE D'IMMATRICULATION",
+  "SIA_PLATE_HINT": "ex. ABC 123",
   "SIA_SECTION_OBSERVATION": "OBSERVATION INITIALE",
-  "SIA_OBSERVATION_HINT": "Plaque / Observation initiale...",
-  "SIA_BTN_CREATE_ON_SCENE": "Créer l'appel et SUR LES LIEUX",
+  "SIA_OBSERVATION_HINT": "Saisir l'observation initiale...",
+  "SIA_BTN_CREATE_ON_SCENE": "Créer l'appel et Sur les lieux",
+  "INC_TYPE_MVA_INJURY": "Accident avec blessé",
+  "INC_TYPE_CARDIAC_ARREST": "Arrêt cardiorespiratoire",
+  "INC_TYPE_CHEST_PAIN": "Douleur thoracique",
+  "INC_TYPE_TRAFFIC_STOP": "Interception routière",
+  "INC_TYPE_STRUCTURE_FIRE": "Incendie de bâtiment",
+  "INC_TYPE_DOMESTIC_DISTURBANCE": "Conflit familial",
+  "INC_TYPE_SUSPICIOUS_VEHICLE": "Véhicule suspect",
+  "INC_TYPE_ROAD_HAZARD": "Danger routier",
   "LBL_UNIT_ID": "Unité",
   "LBL_PRIMARY_AGENT": "Intervenant principal",
   "LBL_VEHICLE": "Véhicule",
