@@ -745,35 +745,143 @@ actual fun PlatformMapView(
         }
     }
 
+    fun projectForwardCoordinate(
+        lat: Double,
+        lng: Double,
+        bearingDegrees: Double,
+        distanceMeters: Double
+    ): Pair<Double, Double> {
+        val bearingRad = bearingDegrees * PI / 180.0
+        val latRad = lat * PI / 180.0
+        val dLat = (distanceMeters * cos(bearingRad)) / 111132.92
+        val metersPerDegLng = (111412.84 * cos(latRad)).coerceAtLeast(1.0)
+        val dLng = (distanceMeters * sin(bearingRad)) / metersPerDegLng
+        return (lat + dLat) to (lng + dLng)
+    }
+
+    fun computeRouteInitialBearing(points: List<Pair<Double, Double>>): Float? {
+        if (points.size < 2) return null
+        val origin = points.first()
+        var target = points[1]
+        for (i in 1 until points.size) {
+            val pt = points[i]
+            val dLat = (pt.first - origin.first) * PI / 180.0
+            val dLng = (pt.second - origin.second) * PI / 180.0
+            val r1 = origin.first * PI / 180.0
+            val r2 = pt.first * PI / 180.0
+            val a = sin(dLat / 2.0) * sin(dLat / 2.0) + cos(r1) * cos(r2) * sin(dLng / 2.0) * sin(dLng / 2.0)
+            val dist = 6371000.0 * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+            target = pt
+            if (dist >= 25.0) break
+        }
+        val phi1 = origin.first * PI / 180.0
+        val phi2 = target.first * PI / 180.0
+        val dLambda = (target.second - origin.second) * PI / 180.0
+        val y = sin(dLambda) * cos(phi2)
+        val x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLambda)
+        return ((atan2(y, x) * 180.0 / PI + 360.0) % 360.0).toFloat()
+    }
+
+    fun selectHeadingAwareRoute(
+        routes: List<MKRoute>,
+        travelHeadingDegrees: Float,
+        isReroute: Boolean
+    ): MKRoute? {
+        if (routes.isEmpty()) return null
+        if (!isReroute || travelHeadingDegrees <= 0.01f || routes.size == 1) return routes.first()
+
+        val fastestSec = routes.minOf { it.expectedTravelTime }.coerceAtLeast(1.0)
+        data class ScoredRoute(
+            val route: MKRoute,
+            val forwardAligned: Boolean,
+            val score: Double
+        )
+
+        val scored = routes.map { candidate ->
+            val pts = extractPolylinePoints(candidate.polyline)
+            val initBearing = computeRouteInitialBearing(pts)
+            val headingDelta = if (initBearing != null) {
+                kotlin.math.abs(UnitMarkerMetrics.shortestAngleDeltaDegrees(travelHeadingDegrees, initBearing)).toDouble()
+            } else {
+                0.0
+            }
+            val rawSteps = (candidate.steps as? List<*>).orEmpty()
+            val firstInstr = rawSteps
+                .mapNotNull { (it as? MKRouteStep)?.instructions as? String }
+                .firstOrNull { it.isNotBlank() }
+                ?.lowercase()
+                .orEmpty()
+            val startsWithUTurn = parseTurnDirection(firstInstr) == TurnDirection.U_TURN ||
+                "u-turn" in firstInstr ||
+                "demi-tour" in firstInstr ||
+                "turn around" in firstInstr
+
+            val isForwardAligned = !startsWithUTurn &&
+                headingDelta <= 75.0 &&
+                candidate.expectedTravelTime <= (fastestSec * 1.35 + 45.0)
+
+            val uTurnPenalty = if (startsWithUTurn) 240.0 else 0.0
+            val headingPenalty = if (headingDelta > 75.0) (headingDelta - 75.0) * 2.2 else headingDelta * 0.25
+            ScoredRoute(
+                route = candidate,
+                forwardAligned = isForwardAligned,
+                score = candidate.expectedTravelTime + uTurnPenalty + headingPenalty
+            )
+        }
+
+        val forwardBest = scored.filter { it.forwardAligned }.minByOrNull { it.route.expectedTravelTime }
+        return forwardBest?.route ?: scored.minByOrNull { it.score }?.route ?: routes.first()
+    }
+
     // Calculate real Apple MapKit street route & turn-by-turn steps when bestRouteActive is true
     LaunchedEffect(bestRouteActive, routeWaypoints, rerouteTrigger, mapViewRef) {
         val mv = mapViewRef ?: return@LaunchedEffect
         val requestSeq = ++routeRequestSeq
+        val isReroute = rerouteTrigger > 0
         try {
             activeDirections?.cancel()
             activeDirections = null
         } catch (_: Throwable) {
             activeDirections = null
         }
-        removeRoutePolylines(mv)
+        // Preserve the current route polyline while a silent background reroute is calculating, then swap atomically
+        if (!bestRouteActive || !isReroute) {
+            removeRoutePolylines(mv)
+        }
 
         if (bestRouteActive && routeWaypoints.size >= 2) {
-            val start = if (rerouteTrigger > 0) (currentUnitLat to currentUnitLng) else routeWaypoints.first()
+            val hasHeading = currentBearing > 0.01f
+            val start = if (isReroute) {
+                if (hasHeading) {
+                    projectForwardCoordinate(currentUnitLat, currentUnitLng, currentBearing.toDouble(), 14.0)
+                } else {
+                    currentUnitLat to currentUnitLng
+                }
+            } else {
+                routeWaypoints.first()
+            }
             val end = routeWaypoints.last()
             try {
                 val request = MKDirectionsRequest().apply {
                     source = MKMapItem(placemark = MKPlacemark(coordinate = CLLocationCoordinate2DMake(start.first, start.second)))
                     destination = MKMapItem(placemark = MKPlacemark(coordinate = CLLocationCoordinate2DMake(end.first, end.second)))
                     transportType = MKDirectionsTransportTypeAutomobile
+                    requestsAlternateRoutes = isReroute
                 }
                 val directions = MKDirections(request = request)
                 activeDirections = directions
                 directions.calculateDirectionsWithCompletionHandler { response, error ->
                     dispatch_async(dispatch_get_main_queue()) {
                         if (requestSeq != routeRequestSeq || !currentBestRouteActive) return@dispatch_async
+                        activeDirections = null
                         val route = try {
                             val rawRoutes: Any? = response?.routes
-                            (rawRoutes as? List<*>)?.firstOrNull() as? MKRoute
+                            val candidateRoutes = (rawRoutes as? List<*>)?.mapNotNull { it as? MKRoute }.orEmpty()
+                            selectHeadingAwareRoute(
+                                routes = candidateRoutes,
+                                travelHeadingDegrees = currentBearing,
+                                isReroute = isReroute
+                            )
                         } catch (_: Throwable) {
                             null
                         }

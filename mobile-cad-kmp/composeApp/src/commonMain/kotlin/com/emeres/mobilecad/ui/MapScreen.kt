@@ -190,6 +190,37 @@ private fun minDistanceToPolylineMeters(lat: Double, lng: Double, poly: List<Pai
     return minDist
 }
 
+private fun polylineNearestSegmentInfo(
+    lat: Double,
+    lng: Double,
+    poly: List<Pair<Double, Double>>
+): Pair<Double, Float?> {
+    if (poly.isEmpty()) return 0.0 to null
+    if (poly.size == 1) return haversineMeters(lat, lng, poly[0].first, poly[0].second) to null
+    var minDist = Double.MAX_VALUE
+    var bestIdx = 0
+    for (i in 0 until poly.size - 1) {
+        val d = pointToSegmentMeters(lat, lng, poly[i], poly[i + 1])
+        if (d < minDist) {
+            minDist = d
+            bestIdx = i
+        }
+    }
+    val a = poly[bestIdx]
+    val b = poly[bestIdx + 1]
+    val segBearing = if (haversineMeters(a.first, a.second, b.first, b.second) > 0.5) {
+        bearingDegrees(a.first, a.second, b.first, b.second)
+    } else {
+        null
+    }
+    return minDist to segBearing
+}
+
+private fun shortestAngleDeltaDegrees(a: Float, b: Float): Float {
+    val diff = kotlin.math.abs((a - b) % 360f)
+    return if (diff > 180f) 360f - diff else diff
+}
+
 private fun turnDirectionIcon(dir: TurnDirection): ImageVector = when (dir) {
     TurnDirection.LEFT -> Icons.Rounded.TurnLeft
     TurnDirection.RIGHT -> Icons.Rounded.TurnRight
@@ -644,8 +675,10 @@ fun MapScreen(
     var arrivedAtIncident by remember { mutableStateOf(false) }
     var routeGeneration by remember { mutableStateOf(0) }
     var isRecalculating by remember { mutableStateOf(false) }
-    var consecutiveOffRouteTicks by remember { mutableStateOf(0) }
-    var lastRerouteElapsedSec by remember { mutableStateOf(-999) }
+    var offRouteSinceElapsedSec by remember { mutableStateOf<Int?>(null) }
+    var lastRerouteCompletedElapsedSec by remember { mutableStateOf(-999) }
+    var pendingRerouteSwap by remember { mutableStateOf(false) }
+    var pendingRerouteVoiceGen by remember { mutableStateOf(-1) }
     var liveStepRemainingMeters by remember { mutableStateOf<Double?>(null) }
     var closestDistToCurrentEndMeters by remember { mutableStateOf(Double.MAX_VALUE) }
     var routeAnchorLat by remember { mutableStateOf<Double?>(null) }
@@ -686,7 +719,9 @@ fun MapScreen(
         liveStepRemainingMeters = null
         arrivedAtIncident = false
         isRecalculating = false
-        consecutiveOffRouteTicks = 0
+        offRouteSinceElapsedSec = null
+        pendingRerouteSwap = false
+        pendingRerouteVoiceGen = -1
         closestDistToCurrentEndMeters = Double.MAX_VALUE
         routeAnchorLat = unitLat
         routeAnchorLng = unitLng
@@ -696,7 +731,7 @@ fun MapScreen(
             totalDistanceMeters = 0.0
             totalDurationSeconds = 0.0
             unitBearingDegrees = 0f
-            lastRerouteElapsedSec = -999
+            lastRerouteCompletedElapsedSec = -999
         } else if (routeWaypoints.size >= 2) {
             unitBearingDegrees = computeBearingDegrees(
                 routeWaypoints[0].first,
@@ -858,19 +893,21 @@ fun MapScreen(
         closestDistToCurrentEndMeters = Double.MAX_VALUE
     }
 
-    // Live GPS: track currentStep.endCoordinate, advance within 25m, and detect missed turns / off-route (>45m x2)
+    // Live GPS: track currentStep.endCoordinate, advance within 25m, and trigger silent background reroute (~2.5-3s off-route)
     androidx.compose.runtime.LaunchedEffect(
         bestRouteActive,
         simulateDriveActive,
         isRecalculating,
         unitLat,
         unitLng,
+        elapsedTickerSeconds,
         actualRoutePolyline,
         routeSteps.size,
         currentStepIndex
     ) {
-        if (!bestRouteActive || simulateDriveActive || actualRoutePolyline.size < 2 || isRecalculating) {
+        if (!bestRouteActive || simulateDriveActive || actualRoutePolyline.size < 2) {
             if (!simulateDriveActive && !isRecalculating) liveStepRemainingMeters = null
+            offRouteSinceElapsedSec = null
             return@LaunchedEffect
         }
         val anchorLat = routeAnchorLat ?: unitLat.also { routeAnchorLat = it }
@@ -881,7 +918,7 @@ fun MapScreen(
         val distToEnd = maneuverEnd?.let { haversineMeters(unitLat, unitLng, it.first, it.second) }
         liveStepRemainingMeters = distToEnd
 
-        val offRouteDist = minDistanceToPolylineMeters(unitLat, unitLng, actualRoutePolyline)
+        val (offRouteDist, routeTangentBearing) = polylineNearestSegmentInfo(unitLat, unitLng, actualRoutePolyline)
         val nextStepPoly = routeSteps.getOrNull(currentStepIndex + 1)?.polylinePoints.orEmpty()
         val distToNextStep = if (nextStepPoly.size >= 2) {
             minDistanceToPolylineMeters(unitLat, unitLng, nextStepPoly)
@@ -904,7 +941,7 @@ fun MapScreen(
                     arrivedAtIncident = true
                     liveStepRemainingMeters = 0.0
                 }
-                consecutiveOffRouteTicks = 0
+                offRouteSinceElapsedSec = null
                 return@LaunchedEffect
             }
         }
@@ -920,36 +957,49 @@ fun MapScreen(
             closestDistToCurrentEndMeters = Double.MAX_VALUE
             liveStepRemainingMeters = resolveStepEndCoordinate(routeSteps, nextIdx, actualRoutePolyline)
                 ?.let { haversineMeters(unitLat, unitLng, it.first, it.second) }
-            consecutiveOffRouteTicks = 0
+            offRouteSinceElapsedSec = null
             return@LaunchedEffect
         }
 
-        val missedTurnOffRoute = passedTurn && distToNextStep > 25.0
-        if (offRouteDist > 45.0) {
-            consecutiveOffRouteTicks++
-        } else {
-            consecutiveOffRouteTicks = 0
+        // Wait until any in-flight background reroute finishes or post-reroute grace window (~4s) expires
+        val inPostRerouteGrace = lastRerouteCompletedElapsedSec >= 0 &&
+            (elapsedTickerSeconds - lastRerouteCompletedElapsedSec) < 4
+        if (isRecalculating || inPostRerouteGrace) {
+            offRouteSinceElapsedSec = null
+            return@LaunchedEffect
         }
 
-        val canRerouteNow = (elapsedTickerSeconds - lastRerouteElapsedSec) >= 8 || lastRerouteElapsedSec < 0
-        if (movedFromAnchorMeters > 20.0 && (missedTurnOffRoute || consecutiveOffRouteTicks >= 2) && canRerouteNow) {
-            consecutiveOffRouteTicks = 0
-            closestDistToCurrentEndMeters = Double.MAX_VALUE
-            lastRerouteElapsedSec = elapsedTickerSeconds
-            routeAnchorLat = unitLat
-            routeAnchorLng = unitLng
-            isRecalculating = true
-            routeGeneration++
-            spokenKeys.clear()
-            currentStepIndex = 0
-            liveStepRemainingMeters = null
-            onShowToast(strings.get("REROUTING_TOAST"))
-            if (!voiceMuted && effectiveVoiceMode != VoiceGuidanceMode.OFF) {
-                val voiceLang = if (isFrenchVoice) AppLanguage.FR else AppLanguage.EN
-                val recalcPrompt = CadDictionary.getForLanguage(voiceLang, "VOICE_RECALCULATING")
-                PlatformVoiceGuidance.speak(recalcPrompt, effectiveVoiceMode)
+        val hasLiveHeading = unitHeadingDegrees > 0.01f || liveTravelBearing != null
+        val headingDivergence = if (hasLiveHeading && routeTangentBearing != null) {
+            shortestAngleDeltaDegrees(effectiveUnitBearing, routeTangentBearing)
+        } else {
+            0f
+        }
+        val missedTurnOffRoute = passedTurn && distToNextStep > 25.0
+        val laterallyOffCorridor = offRouteDist > 38.0
+        val divergingOffCorridor = offRouteDist > 22.0 && hasLiveHeading && headingDivergence > 65f
+        val isOffRouteNow = missedTurnOffRoute || laterallyOffCorridor || divergingOffCorridor
+
+        if (isOffRouteNow) {
+            if (offRouteSinceElapsedSec == null) {
+                offRouteSinceElapsedSec = elapsedTickerSeconds
+                // Immediately silence any queued stale speech for the missed maneuver
+                PlatformVoiceGuidance.stop()
             }
-            rerouteTrigger++
+            val offRouteDurationSec = elapsedTickerSeconds - (offRouteSinceElapsedSec ?: elapsedTickerSeconds)
+            if (movedFromAnchorMeters > 15.0 && (missedTurnOffRoute || offRouteDurationSec >= 3)) {
+                offRouteSinceElapsedSec = null
+                closestDistToCurrentEndMeters = Double.MAX_VALUE
+                routeAnchorLat = unitLat
+                routeAnchorLng = unitLng
+                isRecalculating = true
+                pendingRerouteSwap = true
+                PlatformVoiceGuidance.stop()
+                // Keep top maneuver card & polyline steady in background until the new route resolves
+                rerouteTrigger++
+            }
+        } else {
+            offRouteSinceElapsedSec = null
         }
     }
 
@@ -959,6 +1009,7 @@ fun MapScreen(
     androidx.compose.runtime.LaunchedEffect(
         bestRouteActive,
         routeGeneration,
+        pendingRerouteVoiceGen,
         routeSteps.size,
         currentStepIndex,
         activeRemainingMeters,
@@ -995,6 +1046,36 @@ fun MapScreen(
 
         if (step == null || step.instruction.isBlank()) return@LaunchedEffect
         val localizedInstruction = localizeManeuverInstruction(step.instruction, isFrenchVoice)
+
+        // After a silent background reroute resolves, speak one clean turn instruction for the new route
+        if (pendingRerouteVoiceGen == routeGeneration) {
+            pendingRerouteVoiceGen = -1
+            val rerouteKey = "${routeGeneration}:${currentStepIndex}:REROUTE"
+            if (spokenKeys.add(rerouteKey)) {
+                val prompt = when {
+                    remMeters <= 120.0 -> {
+                        spokenKeys.add("${routeGeneration}:${currentStepIndex}:TURN_NOW")
+                        localizedInstruction
+                    }
+                    remMeters < 1000.0 -> {
+                        if (remMeters in 250.0..350.0) {
+                            spokenKeys.add("${routeGeneration}:${currentStepIndex}:APPROACH")
+                        } else if (remMeters > 800.0) {
+                            spokenKeys.add("${routeGeneration}:${currentStepIndex}:ADVANCE")
+                        }
+                        val roundedMeters = (((remMeters + 25.0) / 50.0).toInt() * 50).coerceAtLeast(100)
+                        CadDictionary.getForLanguage(voiceLang, "VOICE_IN_METERS_FMT", roundedMeters, localizedInstruction)
+                    }
+                    else -> {
+                        spokenKeys.add("${routeGeneration}:${currentStepIndex}:ADVANCE")
+                        val km = ((remMeters / 100.0).roundToInt() / 10.0).toString()
+                        CadDictionary.getForLanguage(voiceLang, "VOICE_IN_KM_FMT", km, localizedInstruction)
+                    }
+                }
+                PlatformVoiceGuidance.speak(prompt, effectiveVoiceMode)
+            }
+            return@LaunchedEffect
+        }
 
         // Skip redundant intermediate buckets when Simulate Drive runs at 4x-16x and the step completes in < 2s
         val simSpeedMps = (0.46 / 0.033) * simSpeedMultiplier
@@ -1137,6 +1218,9 @@ fun MapScreen(
             },
             onOffscreenSosChanged = { offscreen -> offscreenSosAlerts = offscreen },
             onRouteCalculated = { steps, dist, dur, fullPolyline ->
+                val wasReroute = pendingRerouteSwap
+                pendingRerouteSwap = false
+                val nextGen = routeGeneration + 1
                 routeSteps = steps
                 actualRoutePolyline = fullPolyline
                 totalDistanceMeters = dist
@@ -1149,15 +1233,19 @@ fun MapScreen(
                     simProgress = 0f
                     simStepRemainingMeters = null
                 }
-                routeGeneration++
+                routeGeneration = nextGen
                 spokenKeys.clear()
                 isRecalculating = false
-                consecutiveOffRouteTicks = 0
+                offRouteSinceElapsedSec = null
                 closestDistToCurrentEndMeters = Double.MAX_VALUE
                 routeAnchorLat = unitLat
                 routeAnchorLng = unitLng
                 liveStepRemainingMeters = resolveStepEndCoordinate(steps, 0, fullPolyline)
                     ?.let { haversineMeters(unitLat, unitLng, it.first, it.second) }
+                if (wasReroute) {
+                    lastRerouteCompletedElapsedSec = elapsedTickerSeconds
+                    pendingRerouteVoiceGen = nextGen
+                }
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -1172,25 +1260,23 @@ fun MapScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (bestRouteActive) {
-                val activeStep = when {
-                    isRecalculating -> RouteStepInfo(strings.get("REROUTING_TOAST"), 0.0)
-                    arrivedAtIncident -> RouteStepInfo(strings.arrivedAtIncident, 0.0)
-                    else -> {
-                        val rawStep = routeSteps.getOrNull(currentStepIndex)
-                            ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
-                        val localizedStep = rawStep.copy(
-                            instruction = localizeManeuverInstruction(rawStep.instruction, isFrenchUi),
-                            streetName = localizeManeuverInstruction(rawStep.streetName, isFrenchUi)
-                        )
-                        val exactRem = activeRemainingMeters
-                        if (exactRem != null && routeSteps.isNotEmpty()) {
-                            localizedStep.copy(distanceMeters = exactRem)
-                        } else {
-                            localizedStep
-                        }
+                val activeStep = if (arrivedAtIncident) {
+                    RouteStepInfo(strings.arrivedAtIncident, 0.0)
+                } else {
+                    val rawStep = routeSteps.getOrNull(currentStepIndex)
+                        ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
+                    val localizedStep = rawStep.copy(
+                        instruction = localizeManeuverInstruction(rawStep.instruction, isFrenchUi),
+                        streetName = localizeManeuverInstruction(rawStep.streetName, isFrenchUi)
+                    )
+                    val exactRem = activeRemainingMeters
+                    if (exactRem != null && routeSteps.isNotEmpty()) {
+                        localizedStep.copy(distanceMeters = exactRem)
+                    } else {
+                        localizedStep
                     }
                 }
-                val nextStep = if (arrivedAtIncident || isRecalculating) {
+                val nextStep = if (arrivedAtIncident) {
                     null
                 } else {
                     routeSteps.getOrNull(currentStepIndex + 1)?.let { rawNext ->
@@ -1209,7 +1295,7 @@ fun MapScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (routeSteps.isNotEmpty() && !isRecalculating) {
+                            if (routeSteps.isNotEmpty()) {
                                 currentStepIndex = (currentStepIndex + 1) % routeSteps.size
                             }
                         }
@@ -1241,7 +1327,7 @@ fun MapScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (isRecalculating) strings.recalculate else formatDistance(activeStep.distanceMeters),
+                                        text = formatDistance(activeStep.distanceMeters),
                                         color = if (palette.isNightMode) palette.secondaryAccent else palette.primaryAccent,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,

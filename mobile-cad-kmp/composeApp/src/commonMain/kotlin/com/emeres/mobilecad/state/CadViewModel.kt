@@ -365,11 +365,32 @@ class CadViewModel(
 
     private fun startLiveGpsTracking() {
         PlatformLocationService.startLiveUpdates { reading ->
+            val prevLat = avl.currentLat.value
+            val prevLng = avl.currentLng.value
             avl.updatePosition(reading.lat, reading.lng)
+            val resolvedHeading = reading.headingDegrees?.takeIf { it.isFinite() && it >= 0f }
+                ?: run {
+                    val dLatRad = (reading.lat - prevLat) * kotlin.math.PI / 180.0
+                    val dLngRad = (reading.lng - prevLng) * kotlin.math.PI / 180.0
+                    val rLat1 = prevLat * kotlin.math.PI / 180.0
+                    val rLat2 = reading.lat * kotlin.math.PI / 180.0
+                    val a = kotlin.math.sin(dLatRad / 2.0) * kotlin.math.sin(dLatRad / 2.0) +
+                        kotlin.math.cos(rLat1) * kotlin.math.cos(rLat2) *
+                        kotlin.math.sin(dLngRad / 2.0) * kotlin.math.sin(dLngRad / 2.0)
+                    val movedMeters = 6371000.0 * 2.0 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1.0 - a))
+                    if (movedMeters > 2.5) {
+                        val y = kotlin.math.sin(dLngRad) * kotlin.math.cos(rLat2)
+                        val x = kotlin.math.cos(rLat1) * kotlin.math.sin(rLat2) -
+                            kotlin.math.sin(rLat1) * kotlin.math.cos(rLat2) * kotlin.math.cos(dLngRad)
+                        ((kotlin.math.atan2(y, x) * 180.0 / kotlin.math.PI + 360.0) % 360.0).toFloat()
+                    } else {
+                        null
+                    }
+                }
             _uiState.update {
                 it.copy(
                     liveAccuracyMeters = reading.accuracyMeters,
-                    unitHeadingDegrees = reading.headingDegrees ?: it.unitHeadingDegrees
+                    unitHeadingDegrees = resolvedHeading ?: it.unitHeadingDegrees
                 )
             }
         }
