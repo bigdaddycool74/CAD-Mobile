@@ -118,6 +118,7 @@ actual fun PlatformMapView(
     var lastRenderedUnitKey by remember { mutableStateOf("") }
     var lastAppliedBearing by remember { mutableStateOf(-999f) }
     var lastAppliedPitch by remember { mutableStateOf(-1.0) }
+    var smoothedHeadingDegrees by remember { mutableStateOf<Double?>(null) }
 
     fun buildVehiclePerspectiveTransform(bearingDegrees: Float, mapPitch: Double) =
         if (mapPitch > 20.0) {
@@ -650,15 +651,33 @@ actual fun PlatformMapView(
                 applyVehiclePerspective(mv, animated = true)
             } else if (chaseCameraActive) {
                 val targetPitch = if (is3dCameraEnabled) 45.0 else 0.0
-                val pitchDelta = kotlin.math.abs(mv.camera.pitch - targetPitch)
+                val rawHeading = unitBearingDegrees.toDouble()
+                val prevHeading = smoothedHeadingDegrees
+                val nextHeading = if (prevHeading == null) {
+                    rawHeading
+                } else {
+                    val shortestDelta = ((rawHeading - prevHeading + 540.0) % 360.0) - 180.0
+                    (prevHeading + shortestDelta * 0.42 + 360.0) % 360.0
+                }
+                smoothedHeadingDegrees = nextHeading
                 val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
                     centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
                     fromDistance = 400.0,
                     pitch = targetPitch,
-                    heading = unitBearingDegrees.toDouble()
+                    heading = nextHeading
                 )
-                mv.setCamera(cam, animated = pitchDelta >= 10.0)
-                applyVehiclePerspective(mv, animated = pitchDelta >= 10.0)
+                UIView.animateWithDuration(
+                    duration = 0.65,
+                    delay = 0.0,
+                    options = UIViewAnimationOptionCurveEaseOut or UIViewAnimationOptionAllowUserInteraction,
+                    animations = {
+                        mv.setCamera(cam, animated = false)
+                    },
+                    completion = null
+                )
+                applyVehiclePerspective(mv, animated = true)
+            } else {
+                smoothedHeadingDegrees = null
             }
         } catch (_: Throwable) {
         }
@@ -758,9 +777,31 @@ actual fun PlatformMapView(
                 UIUserInterfaceStyle.UIUserInterfaceStyleLight
             }
 
-            // Update unit annotation coordinate & smooth 350ms bearing rotation; rebuild view if agency/unit changed
+            // Smoothly glide ownship marker between 1 Hz CoreLocation ticks (teleport only on large >150m jumps)
             val unitKey = "$unitId|${unitAgency.name}"
-            unitAnnotation.setCoordinate(CLLocationCoordinate2DMake(unitLat, unitLng))
+            val prevLat = unitAnnotation.coordinate.useContents { latitude }
+            val prevLng = unitAnnotation.coordinate.useContents { longitude }
+            val dLatRad = (unitLat - prevLat) * PI / 180.0
+            val dLngRad = (unitLng - prevLng) * PI / 180.0
+            val rLat1 = prevLat * PI / 180.0
+            val rLat2 = unitLat * PI / 180.0
+            val havA = sin(dLatRad / 2.0) * sin(dLatRad / 2.0) +
+                cos(rLat1) * cos(rLat2) * sin(dLngRad / 2.0) * sin(dLngRad / 2.0)
+            val jumpMeters = 6371000.0 * 2.0 * atan2(sqrt(havA), sqrt(1.0 - havA))
+            val nextCoord = CLLocationCoordinate2DMake(unitLat, unitLng)
+            if (jumpMeters in 0.4..150.0 && lastRenderedUnitKey == unitKey) {
+                UIView.animateWithDuration(
+                    duration = 0.85,
+                    delay = 0.0,
+                    options = UIViewAnimationOptionCurveLinear or UIViewAnimationOptionAllowUserInteraction,
+                    animations = {
+                        unitAnnotation.setCoordinate(nextCoord)
+                    },
+                    completion = null
+                )
+            } else {
+                unitAnnotation.setCoordinate(nextCoord)
+            }
             unitAnnotation.setTitle(unitId)
             if (lastRenderedUnitKey != unitKey) {
                 mapView.removeAnnotation(unitAnnotation)

@@ -452,7 +452,10 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "SYNC_BTN_FORCE_QUEUED": "Force Sync Now ({0} Queued)",
   "SYNC_SIMULATE_DEAD_ZONE": "Simulate Dead Zone",
   "SYNC_SIMULATE_DEAD_ZONE_SUB": "Queue status changes & notes offline",
-  "POI_SENSITIVE_SHORT": "Sensitive"
+  "POI_SENSITIVE_SHORT": "Sensitive",
+  "REROUTING_TOAST": "Rerouting...",
+  "VOICE_IN_METERS_FMT": "In {0} meters, {1}",
+  "VOICE_IN_KM_FMT": "In {0} kilometers, {1}"
 }"""
 
 private const val EMBEDDED_DEFAULT_FR_JSON = """{
@@ -696,5 +699,8 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "SYNC_BTN_FORCE_QUEUED": "Forcer la synchro ({0} en file)",
   "SYNC_SIMULATE_DEAD_ZONE": "Simuler zone morte",
   "SYNC_SIMULATE_DEAD_ZONE_SUB": "Mettre en file statuts et notes hors ligne",
-  "POI_SENSITIVE_SHORT": "Sensible"
+  "POI_SENSITIVE_SHORT": "Sensible",
+  "REROUTING_TOAST": "Recalcul de l'itinéraire...",
+  "VOICE_IN_METERS_FMT": "Dans {0} mètres, {1}",
+  "VOICE_IN_KM_FMT": "Dans {0} kilomètres, {1}"
 }"""

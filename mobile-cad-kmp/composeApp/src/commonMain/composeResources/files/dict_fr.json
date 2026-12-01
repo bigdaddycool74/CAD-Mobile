@@ -256,5 +256,8 @@
   "SYNC_SIMULATE_DEAD_ZONE": "Simuler zone morte",
   "SYNC_SIMULATE_DEAD_ZONE_SUB": "Mettre en file statuts et notes hors ligne",
 
-  "POI_SENSITIVE_SHORT": "Sensible"
+  "POI_SENSITIVE_SHORT": "Sensible",
+  "REROUTING_TOAST": "Recalcul de l'itinéraire...",
+  "VOICE_IN_METERS_FMT": "Dans {0} mètres, {1}",
+  "VOICE_IN_KM_FMT": "Dans {0} kilomètres, {1}"
 }

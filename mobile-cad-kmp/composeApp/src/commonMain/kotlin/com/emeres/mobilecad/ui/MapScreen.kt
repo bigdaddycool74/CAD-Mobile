@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.emeres.mobilecad.i18n.AppLanguage
+import com.emeres.mobilecad.i18n.CadDictionary
 import com.emeres.mobilecad.i18n.CadStrings
 import com.emeres.mobilecad.i18n.localizeIncidentStatus
 import com.emeres.mobilecad.model.DroppedMapPin
@@ -156,11 +157,34 @@ private fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Doub
     return 6371000.0 * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
 }
 
+private fun pointToSegmentMeters(
+    lat: Double,
+    lng: Double,
+    a: Pair<Double, Double>,
+    b: Pair<Double, Double>
+): Double {
+    val refLatRad = ((a.first + b.first) * 0.5) * PI / 180.0
+    val metersPerDegLat = 111132.92
+    val metersPerDegLng = (111412.84 * cos(refLatRad)).coerceAtLeast(1.0)
+    val ax = 0.0
+    val ay = 0.0
+    val bx = (b.second - a.second) * metersPerDegLng
+    val by = (b.first - a.first) * metersPerDegLat
+    val px = (lng - a.second) * metersPerDegLng
+    val py = (lat - a.first) * metersPerDegLat
+    val abLenSq = bx * bx + by * by
+    val t = if (abLenSq <= 1e-6) 0.0 else (((px - ax) * bx + (py - ay) * by) / abLenSq).coerceIn(0.0, 1.0)
+    val projLat = a.first + t * (b.first - a.first)
+    val projLng = a.second + t * (b.second - a.second)
+    return haversineMeters(lat, lng, projLat, projLng)
+}
+
 private fun minDistanceToPolylineMeters(lat: Double, lng: Double, poly: List<Pair<Double, Double>>): Double {
     if (poly.isEmpty()) return 0.0
+    if (poly.size == 1) return haversineMeters(lat, lng, poly[0].first, poly[0].second)
     var minDist = Double.MAX_VALUE
-    for (pt in poly) {
-        val d = haversineMeters(lat, lng, pt.first, pt.second)
+    for (i in 0 until poly.size - 1) {
+        val d = pointToSegmentMeters(lat, lng, poly[i], poly[i + 1])
         if (d < minDist) minDist = d
     }
     return minDist
@@ -371,40 +395,73 @@ fun MapScreen(
         }
     }
 
-    // Live GPS: advance within 30m of current step's endCoordinate and reroute if moved >45m off polyline
-    var lastRerouteOrigin by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    androidx.compose.runtime.LaunchedEffect(bestRouteActive, simulateDriveActive, unitLat, unitLng, actualRoutePolyline) {
-        if (!bestRouteActive || simulateDriveActive || actualRoutePolyline.size < 2) return@LaunchedEffect
+    // Live GPS: compute real-time distance to maneuver intersection, advance within 30m, and reroute on confirmed off-route
+    var consecutiveOffRouteTicks by remember { mutableStateOf(0) }
+    var lastRerouteElapsedSec by remember { mutableStateOf(-999) }
+    var liveStepRemainingMeters by remember { mutableStateOf<Double?>(null) }
+    var spokenPreviewStepIndex by remember { mutableStateOf(-1) }
+    var spokenApproachStepIndex by remember { mutableStateOf(-1) }
+    var spokenArrival by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(bestRouteActive, rerouteTrigger) {
+        consecutiveOffRouteTicks = 0
+        liveStepRemainingMeters = null
+        spokenPreviewStepIndex = -1
+        spokenApproachStepIndex = -1
+        spokenArrival = false
+    }
+
+    androidx.compose.runtime.LaunchedEffect(bestRouteActive, simulateDriveActive, unitLat, unitLng, actualRoutePolyline, routeSteps.size, currentStepIndex) {
+        if (!bestRouteActive || simulateDriveActive || actualRoutePolyline.size < 2) {
+            if (!simulateDriveActive) liveStepRemainingMeters = null
+            return@LaunchedEffect
+        }
         val maneuverEnd = routeSteps.getOrNull(currentStepIndex)?.endCoordinate
             ?: routeSteps.getOrNull(currentStepIndex + 1)?.polylinePoints?.firstOrNull()
         if (maneuverEnd != null) {
             val distToNext = haversineMeters(unitLat, unitLng, maneuverEnd.first, maneuverEnd.second)
-            if (distToNext <= 30.0 && currentStepIndex < routeSteps.lastIndex) {
-                currentStepIndex++
+            liveStepRemainingMeters = distToNext
+            if (distToNext <= 30.0) {
+                if (currentStepIndex < routeSteps.lastIndex) {
+                    currentStepIndex++
+                } else {
+                    arrivedAtIncident = true
+                }
             }
-        }
-        val prevOrigin = lastRerouteOrigin
-        val movedSinceLastReroute = if (prevOrigin == null) {
-            lastRerouteOrigin = unitLat to unitLng
-            0.0
         } else {
-            haversineMeters(prevOrigin.first, prevOrigin.second, unitLat, unitLng)
+            liveStepRemainingMeters = null
         }
-        if (movedSinceLastReroute >= 25.0) {
-            val offRouteDist = minDistanceToPolylineMeters(unitLat, unitLng, actualRoutePolyline)
-            if (offRouteDist > 45.0) {
-                lastRerouteOrigin = unitLat to unitLng
+
+        val offRouteDist = minDistanceToPolylineMeters(unitLat, unitLng, actualRoutePolyline)
+        if (offRouteDist > 38.0) {
+            consecutiveOffRouteTicks++
+            val canRerouteNow = (elapsedTickerSeconds - lastRerouteElapsedSec) >= 6 || lastRerouteElapsedSec < 0
+            if (consecutiveOffRouteTicks >= 2 && canRerouteNow) {
+                consecutiveOffRouteTicks = 0
+                lastRerouteElapsedSec = elapsedTickerSeconds
+                onShowToast(CadDictionary.get("REROUTING_TOAST"))
                 rerouteTrigger++
             }
+        } else {
+            consecutiveOffRouteTicks = 0
         }
     }
 
     val effectiveUnitLat = simLat ?: unitLat
     val effectiveUnitLng = simLng ?: unitLng
     val effectiveUnitBearing = if (simulateDriveActive || simProgress > 0f) unitBearingDegrees else unitHeadingDegrees
+    val activeRemainingMeters = simStepRemainingMeters ?: liveStepRemainingMeters
 
-    // Speak turn-by-turn maneuver instructions in both Live Navigation and Simulate Drive
-    androidx.compose.runtime.LaunchedEffect(bestRouteActive, routeSteps.size, currentStepIndex, arrivedAtIncident, voiceGuidanceMode, voiceMuted) {
+    // Distance-gated voice prompts: only speak direct turn command within 160m approach window
+    androidx.compose.runtime.LaunchedEffect(
+        bestRouteActive,
+        routeSteps.size,
+        currentStepIndex,
+        activeRemainingMeters,
+        arrivedAtIncident,
+        voiceGuidanceMode,
+        voiceMuted
+    ) {
         if (!bestRouteActive || voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
             if (!bestRouteActive || voiceMuted) {
                 PlatformVoiceGuidance.stop()
@@ -412,17 +469,38 @@ fun MapScreen(
             return@LaunchedEffect
         }
         if (arrivedAtIncident) {
-            val arrivalText = if (PlatformVoiceGuidance.isFrenchActive(voiceGuidanceMode)) {
-                "Arrivé sur les lieux"
-            } else {
-                "Arrived at incident"
+            if (!spokenArrival) {
+                spokenArrival = true
+                val arrivalText = if (PlatformVoiceGuidance.isFrenchActive(voiceGuidanceMode)) {
+                    "Arrivé sur les lieux"
+                } else {
+                    "Arrived at incident"
+                }
+                PlatformVoiceGuidance.speak(arrivalText, voiceGuidanceMode)
             }
-            PlatformVoiceGuidance.speak(arrivalText, voiceGuidanceMode)
-        } else {
-            val step = routeSteps.getOrNull(currentStepIndex)
-            if (step != null && step.instruction.isNotBlank()) {
+            return@LaunchedEffect
+        }
+
+        val step = routeSteps.getOrNull(currentStepIndex) ?: return@LaunchedEffect
+        if (step.instruction.isBlank()) return@LaunchedEffect
+        val remMeters = activeRemainingMeters ?: step.distanceMeters
+
+        if (remMeters <= 165.0) {
+            if (spokenApproachStepIndex != currentStepIndex) {
+                spokenApproachStepIndex = currentStepIndex
+                spokenPreviewStepIndex = currentStepIndex
                 PlatformVoiceGuidance.speak(step.instruction, voiceGuidanceMode)
             }
+        } else if (remMeters >= 280.0 && spokenPreviewStepIndex != currentStepIndex && spokenApproachStepIndex != currentStepIndex) {
+            spokenPreviewStepIndex = currentStepIndex
+            val leadIn = if (remMeters >= 1000.0) {
+                val km = ((remMeters / 100.0).roundToInt() / 10.0).toString()
+                CadDictionary.get("VOICE_IN_KM_FMT", km, step.instruction)
+            } else {
+                val roundedMeters = (((remMeters + 25.0) / 50.0).toInt() * 50).coerceAtLeast(100)
+                CadDictionary.get("VOICE_IN_METERS_FMT", roundedMeters, step.instruction)
+            }
+            PlatformVoiceGuidance.speak(leadIn, voiceGuidanceMode)
         }
     }
 
@@ -549,7 +627,7 @@ fun MapScreen(
                 } else {
                     val baseStep = routeSteps.getOrNull(currentStepIndex)
                         ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
-                    val exactRem = simStepRemainingMeters
+                    val exactRem = activeRemainingMeters
                     if (exactRem != null && routeSteps.isNotEmpty()) {
                         baseStep.copy(distanceMeters = exactRem)
                     } else {
