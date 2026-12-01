@@ -179,10 +179,14 @@ actual fun PlatformMapView(
             unitId = unitId,
             bearingDegrees = unitBearingDegrees,
             unitAgency = unitAgency,
+            zoomLevel = zoomLevel,
+            isNavigating = bestRouteActive && !isOverviewMode,
+            cameraPitchDegrees = if (is3dCameraEnabled) 45f else 0f,
+            nightMode = nightMode,
             modifier = Modifier.offset {
                 IntOffset(
-                    x = (unitPt.x - 42f).roundToInt(),
-                    y = (unitPt.y - 34f).roundToInt()
+                    x = (unitPt.x - 40f).roundToInt(),
+                    y = (unitPt.y - 40f).roundToInt()
                 )
             }
         )

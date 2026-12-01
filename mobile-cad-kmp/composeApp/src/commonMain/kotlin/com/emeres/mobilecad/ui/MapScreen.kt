@@ -782,9 +782,25 @@ fun MapScreen(
         }
     }
 
+    var lastLiveGpsCoord by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var liveTravelBearing by remember { mutableStateOf<Float?>(null) }
+    androidx.compose.runtime.LaunchedEffect(unitLat, unitLng) {
+        val prev = lastLiveGpsCoord
+        if (prev != null && haversineMeters(prev.first, prev.second, unitLat, unitLng) > 2.5) {
+            liveTravelBearing = computeBearingDegrees(prev.first, prev.second, unitLat, unitLng)
+        }
+        lastLiveGpsCoord = unitLat to unitLng
+    }
+
     val effectiveUnitLat = simLat ?: unitLat
     val effectiveUnitLng = simLng ?: unitLng
-    val effectiveUnitBearing = if (simulateDriveActive || simProgress > 0f) unitBearingDegrees else unitHeadingDegrees
+    val effectiveUnitBearing = when {
+        simulateDriveActive || simProgress > 0f -> unitBearingDegrees
+        unitHeadingDegrees > 0.01f -> unitHeadingDegrees
+        liveTravelBearing != null -> liveTravelBearing!!
+        bestRouteActive -> unitBearingDegrees
+        else -> 0f
+    }
 
     val isFrenchUi = language == AppLanguage.FR
     val effectiveVoiceMode = when {

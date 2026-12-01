@@ -21,6 +21,7 @@ import com.emeres.mobilecad.model.TurnDirection
 import com.emeres.mobilecad.model.extractStreetName
 import com.emeres.mobilecad.model.parseTurnDirection
 import com.emeres.mobilecad.ui.UnitAgency
+import com.emeres.mobilecad.ui.UnitMarkerMetrics
 import com.emeres.mobilecad.ui.resolveUnitAgency
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
@@ -31,8 +32,10 @@ import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGAffineTransformConcat
 import platform.CoreGraphics.CGAffineTransformMakeRotation
 import platform.CoreGraphics.CGAffineTransformMakeScale
+import platform.CoreGraphics.CGAffineTransformMakeTranslation
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
 import platform.CoreLocation.CLLocationCoordinate2D
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.Foundation.NSMakeRange
@@ -102,6 +105,7 @@ actual fun PlatformMapView(
     val currentUnitLat by rememberUpdatedState(unitLat)
     val currentUnitLng by rememberUpdatedState(unitLng)
     val currentBearing by rememberUpdatedState(unitBearingDegrees)
+    val currentIsNavigating by rememberUpdatedState(bestRouteActive && !isOverviewMode)
     val currentOnIncidentPinSelected by rememberUpdatedState(onIncidentPinSelected)
     val currentOnSosBeaconSelected by rememberUpdatedState(onSosBeaconSelected)
     val currentOnFleetUnitSelected by rememberUpdatedState(onFleetUnitSelected)
@@ -118,45 +122,100 @@ actual fun PlatformMapView(
     var lastCenterTrigger by remember { mutableStateOf(centerTrigger) }
     var lastFocusSosTrigger by remember { mutableStateOf(focusSosTrigger) }
     var lastRenderedUnitKey by remember { mutableStateOf("") }
-    var lastAppliedBearing by remember { mutableStateOf(-999f) }
+    var lastAppliedRelativeBearing by remember { mutableStateOf(-999.0) }
     var lastAppliedPitch by remember { mutableStateOf(-1.0) }
+    var lastAppliedZoomScale by remember { mutableStateOf(-1.0) }
     var smoothedHeadingDegrees by remember { mutableStateOf<Double?>(null) }
 
-    fun buildVehiclePerspectiveTransform(bearingDegrees: Float, mapPitch: Double) =
-        if (mapPitch > 20.0) {
-            val scaleY = (1.0 - ((mapPitch - 20.0) / 100.0).coerceIn(0.0, 0.28))
-            CGAffineTransformConcat(
-                CGAffineTransformMakeRotation(bearingDegrees.toDouble() * PI / 180.0),
-                CGAffineTransformMakeScale(1.0, scaleY)
-            )
-        } else {
-            CGAffineTransformMakeRotation(bearingDegrees.toDouble() * PI / 180.0)
-        }
+    fun computeRelativeBearing(bearingDegrees: Float, mapHeading: Double): Double =
+        (((bearingDegrees.toDouble() - mapHeading) % 360.0) + 360.0) % 360.0
+
+    fun buildVehiclePerspectiveTransform(
+        relativeBearingDegrees: Double,
+        mapPitch: Double,
+        zoomScale: Double
+    ) = CGAffineTransformConcat(
+        CGAffineTransformMakeRotation(relativeBearingDegrees * PI / 180.0),
+        CGAffineTransformMakeScale(zoomScale, zoomScale * UnitMarkerMetrics.roadPlaneScaleY(mapPitch))
+    )
+
+    fun buildGroundShadowTransform(mapPitch: Double, zoomScale: Double) = run {
+        val grounding = UnitMarkerMetrics.roadPlaneGroundingIntensity(mapPitch)
+        val scaleY = UnitMarkerMetrics.roadPlaneScaleY(mapPitch)
+        val sx = zoomScale * (0.94 + grounding * 0.14)
+        val sy = zoomScale * scaleY * (0.68 - grounding * 0.12)
+        val dy = grounding * 4.5
+        CGAffineTransformConcat(
+            CGAffineTransformMakeScale(sx, sy),
+            CGAffineTransformMakeTranslation(0.0, dy)
+        )
+    }
+
+    fun buildPillOffsetTransform(mapPitch: Double, zoomScale: Double) = run {
+        val scaleY = UnitMarkerMetrics.roadPlaneScaleY(mapPitch)
+        val dy = (((zoomScale * scaleY) - 1.0) * 18.0).coerceIn(-10.0, 8.0)
+        CGAffineTransformMakeTranslation(0.0, dy)
+    }
 
     fun applyVehiclePerspective(mv: MKMapView, animated: Boolean) {
         val unitView = mv.viewForAnnotation(unitAnnotation) ?: return
         val vehicleImg = unitView.viewWithTag(1001L) ?: return
+        val pillView = unitView.viewWithTag(1002L)
+        val groundShadow = unitView.viewWithTag(1003L)
         val pitch = mv.camera.pitch
-        val bearingChanged = kotlin.math.abs(currentBearing - lastAppliedBearing) >= 1.0f
-        val pitchChanged = kotlin.math.abs(pitch - lastAppliedPitch) >= 2.0
-        if (!bearingChanged && !pitchChanged) return
-        lastAppliedBearing = currentBearing
+        val relBearing = computeRelativeBearing(currentBearing, mv.camera.heading)
+        val zoomScale = UnitMarkerMetrics.ownshipScaleForCameraDistance(
+            cameraDistanceMeters = mv.camera.centerCoordinateDistance,
+            isNavigating = currentIsNavigating
+        )
+        val bearingDelta = kotlin.math.abs(
+            UnitMarkerMetrics.shortestAngleDeltaDegrees(lastAppliedRelativeBearing.toFloat(), relBearing.toFloat())
+        )
+        val bearingChanged = lastAppliedRelativeBearing < -500.0 || bearingDelta >= 0.8f
+        val pitchChanged = kotlin.math.abs(pitch - lastAppliedPitch) >= 1.5
+        val scaleChanged = kotlin.math.abs(zoomScale - lastAppliedZoomScale) >= 0.02
+        if (!bearingChanged && !pitchChanged && !scaleChanged) return
+
+        lastAppliedRelativeBearing = relBearing
         lastAppliedPitch = pitch
-        val transform = buildVehiclePerspectiveTransform(currentBearing, pitch)
-        if (!animated) {
-            vehicleImg.setTransform(transform)
-        } else {
-            UIView.animateWithDuration(0.20) {
-                vehicleImg.setTransform(transform)
+        lastAppliedZoomScale = zoomScale
+
+        val vehicleTransform = buildVehiclePerspectiveTransform(relBearing, pitch, zoomScale)
+        val shadowTransform = buildGroundShadowTransform(pitch, zoomScale)
+        val shadowAlpha = 0.24 + UnitMarkerMetrics.roadPlaneGroundingIntensity(pitch) * 0.42
+        val pillTransform = buildPillOffsetTransform(pitch, zoomScale)
+
+        val applyBlock = {
+            vehicleImg.setTransform(vehicleTransform)
+            groundShadow?.let {
+                it.setTransform(shadowTransform)
+                it.alpha = shadowAlpha
             }
+            pillView?.setTransform(pillTransform)
+        }
+
+        if (!animated) {
+            applyBlock()
+        } else {
+            UIView.animateWithDuration(
+                duration = UnitMarkerMetrics.BEARING_ANIMATION_SEC,
+                delay = 0.0,
+                options = UIViewAnimationOptionCurveEaseInOut or
+                    UIViewAnimationOptionAllowUserInteraction or
+                    UIViewAnimationOptionBeginFromCurrentState,
+                animations = {
+                    applyBlock()
+                },
+                completion = null
+            )
         }
     }
 
     fun buildUnitAnnotationView(annotation: MKAnnotationProtocol): MKAnnotationView {
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = "UnitMarker3D").apply {
             canShowCallout = false
-            setFrame(CGRectMake(0.0, 0.0, 120.0, 102.0))
-            setCenterOffset(CGPointMake(0.0, 12.0))
+            setFrame(CGRectMake(0.0, 0.0, 136.0, 118.0))
+            setCenterOffset(CGPointMake(0.0, 17.0))
             backgroundColor = UIColor.clearColor
             displayPriority = MKFeatureDisplayPriorityRequired
             zPriority = MKAnnotationViewZPriorityMax
@@ -170,51 +229,80 @@ actual fun PlatformMapView(
             UnitAgency.FIRE -> "marker_fire"
         }
 
-        val vehicleImageView = UIImageView(frame = CGRectMake(28.0, 0.0, 64.0, 64.0)).apply {
+        val initPitch = mapViewRef?.camera?.pitch ?: 0.0
+        val initHeading = mapViewRef?.camera?.heading ?: 0.0
+        val initDist = mapViewRef?.camera?.centerCoordinateDistance ?: 4500.0
+        val initRelBearing = computeRelativeBearing(currentBearing, initHeading)
+        val initScale = UnitMarkerMetrics.ownshipScaleForCameraDistance(initDist, currentIsNavigating)
+        val initGrounding = UnitMarkerMetrics.roadPlaneGroundingIntensity(initPitch)
+
+        val haloColor = when (agency) {
+            UnitAgency.EMS -> UIColor.colorWithRed(0.94, 0.27, 0.27, 0.48)
+            UnitAgency.POLICE -> UIColor.colorWithRed(0.23, 0.51, 0.96, 0.48)
+            UnitAgency.FIRE -> UIColor.colorWithRed(0.98, 0.45, 0.09, 0.48)
+        }
+
+        // Soft road-plane ground contact shadow and subtle agency halo underneath the vehicle puck
+        val groundShadowView = UIView(frame = CGRectMake(34.0, 14.0, 68.0, 68.0)).apply {
+            tag = 1003L
+            backgroundColor = UIColor.colorWithRed(0.02, 0.04, 0.08, 0.52)
+            layer.cornerRadius = 34.0
+            layer.borderWidth = 1.5
+            layer.borderColor = haloColor.CGColor
+            layer.shadowColor = UIColor.blackColor.CGColor
+            layer.shadowOpacity = 0.65f
+            layer.shadowRadius = 7.0
+            layer.shadowOffset = CGSizeMake(0.0, 2.0)
+            alpha = 0.24 + initGrounding * 0.42
+            setTransform(buildGroundShadowTransform(initPitch, initScale))
+        }
+        view.addSubview(groundShadowView)
+
+        val vehicleImageView = UIImageView(frame = CGRectMake(36.0, 10.0, 64.0, 64.0)).apply {
             tag = 1001L
             image = UIImage.imageNamed(assetName)
             contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
-            val initPitch = mapViewRef?.camera?.pitch ?: 0.0
-            setTransform(buildVehiclePerspectiveTransform(currentBearing, initPitch))
+            setTransform(buildVehiclePerspectiveTransform(initRelBearing, initPitch, initScale))
         }
         view.addSubview(vehicleImageView)
 
-        val pillWidth = (currentUnitId.length * 9.0 + 42.0).coerceIn(76.0, 118.0)
-        val pillX = (120.0 - pillWidth) / 2.0
+        val pillWidth = (currentUnitId.length * 9.0 + 42.0).coerceIn(76.0, 128.0)
+        val pillX = (136.0 - pillWidth) / 2.0
 
         val (capsuleBg, rimColor, symbolName, symbolTint) = when (agency) {
             UnitAgency.EMS -> listOf(
-                UIColor.colorWithRed(0.14, 0.04, 0.06, 0.94),
-                UIColor.colorWithRed(0.97, 0.44, 0.44, 0.85),
+                UIColor.colorWithRed(0.14, 0.04, 0.06, 0.96),
+                UIColor.colorWithRed(0.97, 0.44, 0.44, 0.90),
                 "heart.fill",
                 UIColor.colorWithRed(1.0, 0.48, 0.48, 1.0)
             )
             UnitAgency.POLICE -> listOf(
-                UIColor.colorWithRed(0.06, 0.11, 0.22, 0.94),
-                UIColor.colorWithRed(0.38, 0.65, 0.98, 0.85),
+                UIColor.colorWithRed(0.06, 0.11, 0.22, 0.96),
+                UIColor.colorWithRed(0.38, 0.65, 0.98, 0.90),
                 "shield.fill",
                 UIColor.colorWithRed(0.58, 0.77, 0.99, 1.0)
             )
             UnitAgency.FIRE -> listOf(
-                UIColor.colorWithRed(0.18, 0.05, 0.05, 0.94),
-                UIColor.colorWithRed(0.98, 0.57, 0.24, 0.85),
+                UIColor.colorWithRed(0.18, 0.05, 0.05, 0.96),
+                UIColor.colorWithRed(0.98, 0.57, 0.24, 0.90),
                 "flame.fill",
                 UIColor.colorWithRed(0.98, 0.57, 0.24, 1.0)
             )
         }
 
-        // High-contrast dark capsule backdrop rendered explicitly via UIView.backgroundColor
-        // so white callsign text stays crisp over bright daytime Light Mode map tiles
-        val pillView = UIView(frame = CGRectMake(pillX, 58.0, pillWidth, 26.0)).apply {
+        // Upright, horizontal, high-contrast dark capsule underneath the vehicle marker
+        // so white callsign text stays crisp in both Day (light tiles) and Night modes
+        val pillView = UIView(frame = CGRectMake(pillX, 82.0, pillWidth, 26.0)).apply {
             tag = 1002L
             backgroundColor = capsuleBg as UIColor
             layer.cornerRadius = 13.0
             layer.borderWidth = 1.5
             layer.borderColor = (rimColor as UIColor).CGColor
             layer.shadowColor = UIColor.blackColor.CGColor
-            layer.shadowOpacity = 0.50f
+            layer.shadowOpacity = 0.55f
             layer.shadowRadius = 4.0
             layer.masksToBounds = false
+            setTransform(buildPillOffsetTransform(initPitch, initScale))
         }
 
         val iconView = UIImageView(frame = CGRectMake(9.0, 6.0, 14.0, 14.0)).apply {
@@ -857,7 +945,7 @@ actual fun PlatformMapView(
                     mapView.addAnnotation(unitAnnotation)
                 }
             }
-            applyVehiclePerspective(mapView, animated = !chaseCameraActive)
+            applyVehiclePerspective(mapView, animated = true)
 
             // Refresh incident pins only when incident list changes (preserve unit, SOS, fleet & tactical annotations)
             if (lastRenderedIncidents != incidents) {

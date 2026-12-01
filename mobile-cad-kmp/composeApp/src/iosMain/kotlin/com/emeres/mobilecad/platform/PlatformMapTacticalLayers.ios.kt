@@ -7,14 +7,19 @@ import com.emeres.mobilecad.model.HospitalFacility
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.TacticalLayerConfig
 import com.emeres.mobilecad.ui.UnitAgency
+import com.emeres.mobilecad.ui.UnitMarkerMetrics
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGAffineTransformConcat
 import platform.CoreGraphics.CGAffineTransformMakeRotation
+import platform.CoreGraphics.CGAffineTransformMakeScale
+import platform.CoreGraphics.CGAffineTransformMakeTranslation
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
 import platform.CoreLocation.CLLocationCoordinate2D
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.Foundation.NSNumber
@@ -71,6 +76,8 @@ internal class TacticalMapLayersController {
     private var showSecondaryPoiLabels: Boolean = false
     private var lastFleetLanguage: AppLanguage = CadDictionary.activeLanguage
     private var lastPoiLanguage: AppLanguage = CadDictionary.activeLanguage
+    private var lastActiveIncidentSeq: String? = null
+    private var compactRoutineFleetPills: Boolean = false
 
     private val secondaryLabelStyles = setOf(
         TacticalPoiStyle.AED,
@@ -85,6 +92,41 @@ internal class TacticalMapLayersController {
 
     fun hospitalForPoiId(id: String): HospitalFacility? = hospitalCache[id]
 
+    private fun isUnitAssignedToActiveIncident(unit: FleetUnitMarker): Boolean {
+        val activeSeq = lastActiveIncidentSeq ?: return false
+        return unit.activeIncident?.equals(activeSeq, ignoreCase = true) == true
+    }
+
+    private fun computeFleetRelativeBearing(headingDegrees: Float, mapHeading: Double): Double =
+        (((headingDegrees.toDouble() - mapHeading) % 360.0) + 360.0) % 360.0
+
+    private fun buildFleetVehicleTransform(
+        relativeBearingDegrees: Double,
+        mapPitch: Double,
+        zoomScale: Double
+    ) = CGAffineTransformConcat(
+        CGAffineTransformMakeRotation(relativeBearingDegrees * PI / 180.0),
+        CGAffineTransformMakeScale(zoomScale, zoomScale * UnitMarkerMetrics.roadPlaneScaleY(mapPitch))
+    )
+
+    private fun buildFleetShadowTransform(mapPitch: Double, zoomScale: Double) = run {
+        val grounding = UnitMarkerMetrics.roadPlaneGroundingIntensity(mapPitch)
+        val scaleY = UnitMarkerMetrics.roadPlaneScaleY(mapPitch)
+        val sx = zoomScale * (0.94 + grounding * 0.14)
+        val sy = zoomScale * scaleY * (0.68 - grounding * 0.12)
+        val dy = grounding * 3.5
+        CGAffineTransformConcat(
+            CGAffineTransformMakeScale(sx, sy),
+            CGAffineTransformMakeTranslation(0.0, dy)
+        )
+    }
+
+    private fun buildFleetPillOffsetTransform(mapPitch: Double, zoomScale: Double) = run {
+        val scaleY = UnitMarkerMetrics.roadPlaneScaleY(mapPitch)
+        val dy = (((zoomScale * scaleY) - 1.0) * 12.0).coerceIn(-6.0, 6.0)
+        CGAffineTransformMakeTranslation(0.0, dy)
+    }
+
     fun syncFleetUnits(
         mapView: MKMapView,
         fleetUnits: List<FleetUnitMarker>,
@@ -96,13 +138,16 @@ internal class TacticalMapLayersController {
         activeSosUnitIds: Set<String>
     ) {
         val hasLayoutBounds = mapView.bounds.useContents { size.width > 1.0 && size.height > 1.0 }
-        val isZoomedWithin2Km = if (hasLayoutBounds) {
-            mapView.region.useContents { span.latitudeDelta > 0.0 && span.latitudeDelta < 0.02 }
+        val latDelta = if (hasLayoutBounds) {
+            mapView.region.useContents { span.latitudeDelta }
         } else {
-            false
+            1.0
         }
+        val isZoomedWithin2Km = hasLayoutBounds && latDelta > 0.0 && latDelta < 0.02
+        val isZoomedWithin6Km = hasLayoutBounds && latDelta > 0.0 && latDelta < 0.06
+        val canShowAssignedOnly = activeIncidentSeq != null && isZoomedWithin6Km
 
-        if (!enabled || !isZoomedWithin2Km) {
+        if (!enabled || (!isZoomedWithin2Km && !canShowAssignedOnly)) {
             if (fleetAnnotations.isNotEmpty()) {
                 mapView.removeAnnotations(fleetAnnotations.values.toList())
                 fleetAnnotations.clear()
@@ -111,18 +156,27 @@ internal class TacticalMapLayersController {
             return
         }
 
+        val activeIncidentChanged = activeIncidentSeq != lastActiveIncidentSeq
+        lastActiveIncidentSeq = activeIncidentSeq
+
+        val compactNow = latDelta >= 0.013
+        val compactChanged = compactNow != compactRoutineFleetPills
+        compactRoutineFleetPills = compactNow
+
         val visibleUnits = fleetUnits.filter { unit ->
             val notSelf = !unit.unitId.equals(loggedInUnitId, ignoreCase = true)
             val notSosBeacon = unit.unitId.uppercase() !in activeSosUnitIds
+            val isAssigned = isUnitAssignedToActiveIncident(unit)
             val matchesDiscipline = showAllAgencies ||
                 TacticalLayerConfig.matchesDiscipline(unit.unitId, activeAgency.name)
-            notSelf && notSosBeacon && matchesDiscipline
+            val passesZoomClutterGuard = isAssigned || (isZoomedWithin2Km && matchesDiscipline)
+            notSelf && notSosBeacon && passesZoomClutterGuard
         }
         val currentLang = CadDictionary.activeLanguage
         val isFrench = currentLang == AppLanguage.FR
         val langChanged = currentLang != lastFleetLanguage
         lastFleetLanguage = currentLang
-        if (langChanged && fleetAnnotations.isNotEmpty()) {
+        if ((langChanged || compactChanged || activeIncidentChanged) && fleetAnnotations.isNotEmpty()) {
             mapView.removeAnnotations(fleetAnnotations.values.toList())
             fleetAnnotations.clear()
         }
@@ -132,6 +186,10 @@ internal class TacticalMapLayersController {
             fleetAnnotations.remove(staleId)?.let { mapView.removeAnnotation(it) }
             fleetCache.remove(staleId)
         }
+
+        val pitch = mapView.camera.pitch
+        val mapHeading = mapView.camera.heading
+        val shadowAlpha = 0.22 + UnitMarkerMetrics.roadPlaneGroundingIntensity(pitch) * 0.40
 
         visibleUnits.forEach { unit ->
             if (!unit.lat.isFinite() || !unit.lng.isFinite()) return@forEach
@@ -156,8 +214,31 @@ internal class TacticalMapLayersController {
                 }
                 val view = mapView.viewForAnnotation(existing)
                 val img = view?.viewWithTag(2001L) as? UIImageView
-                if (img != null && (prev == null || prev.headingDegrees != unit.headingDegrees)) {
-                    img.setTransform(CGAffineTransformMakeRotation(unit.headingDegrees.toDouble() * PI / 180.0))
+                val pill = view?.viewWithTag(2002L)
+                val shadow = view?.viewWithTag(2003L)
+                if (img != null) {
+                    val isAssigned = isUnitAssignedToActiveIncident(unit)
+                    val zoomScale = UnitMarkerMetrics.fleetScaleForLatDelta(latDelta, isAssigned)
+                    val relBearing = computeFleetRelativeBearing(unit.headingDegrees, mapHeading)
+                    val vTransform = buildFleetVehicleTransform(relBearing, pitch, zoomScale)
+                    val sTransform = buildFleetShadowTransform(pitch, zoomScale)
+                    val pTransform = buildFleetPillOffsetTransform(pitch, zoomScale)
+                    UIView.animateWithDuration(
+                        duration = UnitMarkerMetrics.BEARING_ANIMATION_SEC,
+                        delay = 0.0,
+                        options = UIViewAnimationOptionCurveEaseInOut or
+                            UIViewAnimationOptionAllowUserInteraction or
+                            UIViewAnimationOptionBeginFromCurrentState,
+                        animations = {
+                            img.setTransform(vTransform)
+                            shadow?.let {
+                                it.setTransform(sTransform)
+                                it.alpha = shadowAlpha
+                            }
+                            pill?.setTransform(pTransform)
+                        },
+                        completion = null
+                    )
                 }
             }
         }
@@ -382,12 +463,30 @@ internal class TacticalMapLayersController {
         annotation: MKAnnotationProtocol,
         unit: FleetUnitMarker
     ): MKAnnotationView {
+        val isAssigned = isUnitAssignedToActiveIncident(unit)
+        val hasLayoutBounds = mapView.bounds.useContents { size.width > 1.0 && size.height > 1.0 }
+        val latDelta = if (hasLayoutBounds) {
+            mapView.region.useContents { span.latitudeDelta }.coerceAtLeast(0.001)
+        } else {
+            0.01
+        }
+        val pitch = mapView.camera.pitch
+        val mapHeading = mapView.camera.heading
+        val zoomScale = UnitMarkerMetrics.fleetScaleForLatDelta(latDelta, isAssigned)
+        val grounding = UnitMarkerMetrics.roadPlaneGroundingIntensity(pitch)
+        val relBearing = computeFleetRelativeBearing(unit.headingDegrees, mapHeading)
+
         val view = MKAnnotationView(annotation = annotation, reuseIdentifier = null).apply {
             canShowCallout = false
-            setFrame(CGRectMake(0.0, 0.0, 152.0, 76.0))
-            setCenterOffset(CGPointMake(0.0, -6.0))
+            setFrame(CGRectMake(0.0, 0.0, 156.0, 88.0))
+            setCenterOffset(CGPointMake(0.0, 14.0))
             backgroundColor = UIColor.clearColor
-            layer.zPosition = 500.0
+            displayPriority = if (isAssigned) {
+                MKFeatureDisplayPriorityDefaultHigh
+            } else {
+                MKFeatureDisplayPriorityDefaultLow
+            }
+            layer.zPosition = if (isAssigned) 650.0 else 500.0
         }
 
         val u = unit.unitId.uppercase()
@@ -397,37 +496,73 @@ internal class TacticalMapLayersController {
             else -> "marker_ambulance"
         }
 
-        val (pillBorder, statusTextColor) = when (unit.status) {
+        val (pillBorder, statusAccentColor) = when (unit.status) {
             ResourceStatus.ON_SCENE -> Pair(
-                UIColor.colorWithRed(0.38, 0.65, 0.98, 0.9),
+                UIColor.colorWithRed(0.38, 0.65, 0.98, 0.94),
                 UIColor.colorWithRed(0.58, 0.78, 1.0, 1.0)
             )
             ResourceStatus.EN_ROUTE, ResourceStatus.DISPATCHED -> Pair(
-                UIColor.colorWithRed(0.96, 0.62, 0.04, 0.9),
+                UIColor.colorWithRed(0.96, 0.62, 0.04, 0.94),
                 UIColor.colorWithRed(0.99, 0.83, 0.30, 1.0)
             )
             else -> Pair(
-                UIColor.colorWithRed(0.13, 0.77, 0.37, 0.9),
+                UIColor.colorWithRed(0.13, 0.77, 0.37, 0.94),
                 UIColor.colorWithRed(0.53, 0.94, 0.67, 1.0)
             )
         }
 
-        val isFrench = CadDictionary.activeLanguage == AppLanguage.FR
-        val pillText = "${unit.unitId} • ${unit.status.label(isFrench).uppercase()}"
-        val pillWidth = (pillText.length * 6.8 + 18.0).coerceIn(96.0, 148.0)
-        val pillX = (152.0 - pillWidth) / 2.0
-        val pillView = UIView(frame = CGRectMake(pillX, 0.0, pillWidth, 22.0)).apply {
-            backgroundColor = UIColor.colorWithRed(0.08, 0.11, 0.17, 0.92)
-            layer.cornerRadius = 11.0
+        // Soft road-plane ground shadow and subtle status halo beneath the fleet vehicle puck
+        val groundShadow = UIView(frame = CGRectMake(54.0, 10.0, 48.0, 48.0)).apply {
+            tag = 2003L
+            backgroundColor = UIColor.colorWithRed(0.02, 0.04, 0.08, 0.50)
+            layer.cornerRadius = 24.0
             layer.borderWidth = 1.2
             layer.borderColor = pillBorder.CGColor
             layer.shadowColor = UIColor.blackColor.CGColor
-            layer.shadowOpacity = 0.45f
-            layer.shadowRadius = 3.0
+            layer.shadowOpacity = 0.55f
+            layer.shadowRadius = 5.0
+            layer.shadowOffset = CGSizeMake(0.0, 1.5)
+            alpha = 0.22 + grounding * 0.40
+            setTransform(buildFleetShadowTransform(pitch, zoomScale))
+        }
+        view.addSubview(groundShadow)
+
+        val vehicleImg = UIImageView(frame = CGRectMake(56.0, 6.0, 44.0, 44.0)).apply {
+            tag = 2001L
+            image = UIImage.imageNamed(assetName)
+            contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
+            setTransform(buildFleetVehicleTransform(relBearing, pitch, zoomScale))
+        }
+        view.addSubview(vehicleImg)
+
+        // Upright, horizontal, high-contrast callsign pill directly underneath the vehicle marker
+        val isFrench = CadDictionary.activeLanguage == AppLanguage.FR
+        val showCompactPill = compactRoutineFleetPills && !isAssigned
+        val pillText = if (showCompactPill) {
+            unit.unitId
+        } else {
+            "${unit.unitId} • ${unit.status.label(isFrench).uppercase()}"
+        }
+        val pillWidth = if (showCompactPill) {
+            (pillText.length * 8.0 + 20.0).coerceIn(56.0, 96.0)
+        } else {
+            (pillText.length * 6.8 + 20.0).coerceIn(96.0, 150.0)
+        }
+        val pillX = (156.0 - pillWidth) / 2.0
+        val pillView = UIView(frame = CGRectMake(pillX, 56.0, pillWidth, 22.0)).apply {
+            tag = 2002L
+            backgroundColor = UIColor.colorWithRed(0.06, 0.09, 0.15, 0.95)
+            layer.cornerRadius = 11.0
+            layer.borderWidth = if (isAssigned) 1.6 else 1.2
+            layer.borderColor = pillBorder.CGColor
+            layer.shadowColor = UIColor.blackColor.CGColor
+            layer.shadowOpacity = 0.52f
+            layer.shadowRadius = 3.5
+            setTransform(buildFleetPillOffsetTransform(pitch, zoomScale))
         }
         val label = UILabel(frame = CGRectMake(6.0, 1.0, pillWidth - 12.0, 20.0)).apply {
             text = pillText
-            textColor = statusTextColor
+            textColor = if (showCompactPill) UIColor.whiteColor else statusAccentColor
             font = UIFont.boldSystemFontOfSize(10.5)
             textAlignment = NSTextAlignmentCenter
             adjustsFontSizeToFitWidth = true
@@ -435,14 +570,6 @@ internal class TacticalMapLayersController {
         }
         pillView.addSubview(label)
         view.addSubview(pillView)
-
-        val vehicleImg = UIImageView(frame = CGRectMake(54.0, 24.0, 44.0, 44.0)).apply {
-            tag = 2001L
-            image = UIImage.imageNamed(assetName)
-            contentMode = UIViewContentMode.UIViewContentModeScaleAspectFit
-            setTransform(CGAffineTransformMakeRotation(unit.headingDegrees.toDouble() * PI / 180.0))
-        }
-        view.addSubview(vehicleImg)
         return view
     }
 
