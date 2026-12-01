@@ -297,6 +297,7 @@ fun ChatScreen(
     onInspectAddress: (String) -> Unit,
     onShowToast: (String) -> Unit
 ) {
+    val chatDict = LocalCadDictionary.current
     val activeThread = threads.firstOrNull { it.id == selectedThreadId }
     if (activeThread == null) {
         ChatConversationListView(
@@ -325,7 +326,10 @@ fun ChatScreen(
             onSendAudioNote = onSendAudioNote,
             onSendPhoto = onSendPhoto,
             onBuildLiveEta = onBuildLiveEta,
-            onAcknowledgeBolo = { onAcknowledgeBolo(activeThread.id) },
+            onAcknowledgeBolo = {
+                onAcknowledgeBolo(activeThread.id)
+                onShowToast(chatDict.get("CHAT_BOLO_ACK_TOAST"))
+            },
             onOpenIncident = onOpenIncident,
             onInspectAddress = onInspectAddress,
             onShowToast = onShowToast
@@ -515,10 +519,11 @@ private fun ChatConversationListView(
             }
             item {
                 val boloLabel = dict.get("CHAT_FILTER_BOLOS")
+                val boloAccent = if (unackBoloCount > 0) palette.statusAmber else palette.primaryAccent
                 ChatCompactFilterPill(
                     label = if (unackBoloCount > 0) "$boloLabel ($unackBoloCount)" else boloLabel,
                     selected = filter == ChatFilter.BOLOS,
-                    accent = palette.primaryAccent,
+                    accent = boloAccent,
                     highlightBorder = unackBoloCount > 0,
                     onClick = { filter = ChatFilter.BOLOS }
                 )
@@ -694,7 +699,9 @@ private fun ChatCompactFilterPill(
         else -> palette.surfaceBorder
     }
     val textColor = when {
+        selected && accent == palette.statusAmber && !palette.isNightMode -> Color(0xFF1A1A1A)
         selected -> Color.White
+        highlightBorder && accent == palette.statusAmber && !palette.isNightMode -> Color(0xFFB45309)
         highlightBorder -> accent
         else -> palette.textSecondary
     }
@@ -909,6 +916,7 @@ private fun SwipeableChatThreadRow(
                 Spacer(Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
+                    val rowDict = LocalCadDictionary.current
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -929,31 +937,35 @@ private fun SwipeableChatThreadRow(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             if (thread.isBolo) {
+                                val ackBg = if (palette.isNightMode) Color(0xFF22C55E).copy(alpha = 0.2f) else Color(0xFFDCFCE7)
+                                val ackTxt = if (palette.isNightMode) Color(0xFF86EFAC) else Color(0xFF15803D)
+                                val boloBg = if (palette.isNightMode) Color(0xFFF59E0B).copy(alpha = 0.22f) else Color(0xFFFEF3C7)
+                                val boloTxt = if (palette.isNightMode) Color(0xFFFCD34D) else Color(0xFFB45309)
                                 Surface(
-                                    color = if (thread.isAcknowledged) Color(0xFF22C55E).copy(alpha = 0.2f) else Color(0xFFF59E0B).copy(alpha = 0.22f),
+                                    color = if (thread.isAcknowledged) ackBg else boloBg,
                                     shape = RoundedCornerShape(6.dp),
                                     border = BorderStroke(1.dp, if (thread.isAcknowledged) Color(0xFF22C55E) else Color(0xFFF59E0B))
                                 ) {
                                     Text(
-                                        text = if (thread.isAcknowledged) "ACK" else "BOLO",
-                                        color = if (thread.isAcknowledged) Color(0xFF86EFAC) else Color(0xFFFCD34D),
-                                        fontSize = 9.sp,
+                                        text = if (thread.isAcknowledged) rowDict.get("CHAT_BOLO_ACK_TAG") else rowDict.get("CHAT_BOLO_TAG"),
+                                        color = if (thread.isAcknowledged) ackTxt else boloTxt,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                             } else if (thread.hasUnreadUrgent) {
                                 Surface(
-                                    color = Color(0xFFEF4444).copy(alpha = 0.22f),
+                                    color = if (palette.isNightMode) Color(0xFFEF4444).copy(alpha = 0.22f) else Color(0xFFFEE2E2),
                                     shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(1.dp, Color(0xFFEF4444))
+                                    border = BorderStroke(1.dp, Color(0xFFDC2626))
                                 ) {
                                     Text(
-                                        text = "! URGENT",
-                                        color = Color(0xFFFCA5A5),
-                                        fontSize = 9.sp,
+                                        text = "! ${rowDict.get("CHAT_URGENT_TAG")}",
+                                        color = if (palette.isNightMode) Color(0xFFFCA5A5) else Color(0xFFB91C1C),
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                             }
@@ -975,8 +987,12 @@ private fun SwipeableChatThreadRow(
                             }
                         }
                         Spacer(Modifier.width(6.dp))
+                        val rowTimeText = when (lastMsg?.timestamp?.lowercase()) {
+                            "now", "just now" -> rowDict.get("CHAT_BOLO_JUST_NOW")
+                            else -> lastMsg?.timestamp ?: ""
+                        }
                         Text(
-                            text = lastMsg?.timestamp ?: "",
+                            text = rowTimeText,
                             color = palette.textSecondary,
                             fontSize = 11.sp
                         )
@@ -989,8 +1005,18 @@ private fun SwipeableChatThreadRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        val previewDict = LocalCadDictionary.current
+                        val previewSnippet = lastMsg?.let { msg ->
+                            val rawBody = msg.body.removePrefix("${msg.sender}:").trim()
+                            val cleanBody = if (rawBody.startsWith("Voice Note (")) {
+                                rawBody.replaceFirst("Voice Note", previewDict.get("CHAT_VOICE_NOTE_LABEL"))
+                            } else {
+                                rawBody
+                            }
+                            "${msg.sender}: $cleanBody"
+                        } ?: previewDict.get("CHAT_NO_MESSAGES_YET")
                         Text(
-                            text = lastMsg?.let { "${it.sender}: ${it.body}" } ?: "No messages yet — tap to start",
+                            text = previewSnippet,
                             color = if (thread.hasUnreadUrgent || (thread.isBolo && !thread.isAcknowledged)) palette.textPrimary else palette.textSecondary,
                             fontSize = 12.sp,
                             maxLines = 2,
@@ -1088,12 +1114,13 @@ private fun NewConversationSheetContent(
     onCreateBolo: (title: String, category: String, body: String) -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val dict = LocalCadDictionary.current
     var mode by remember { mutableStateOf(NewChatMode.DIRECT) }
     var filterQuery by remember { mutableStateOf("") }
     var groupName by remember { mutableStateOf("") }
     var selectedMembers by remember { mutableStateOf(setOf("CTI1", "AMB2")) }
     var boloTitle by remember { mutableStateOf("") }
-    var boloCategory by remember { mutableStateOf("VEHICLE BOLO") }
+    var boloCategoryKey by remember { mutableStateOf("CHAT_BOLO_CAT_VEHICLE") }
     var boloBody by remember { mutableStateOf("") }
 
     val directory = remember(units) {
@@ -1128,7 +1155,7 @@ private fun NewConversationSheetContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "New Conversation",
+            text = dict.get("CHAT_NEW_CONVERSATION"),
             color = palette.textPrimary,
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp
@@ -1139,9 +1166,9 @@ private fun NewConversationSheetContent(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
-                Triple(NewChatMode.DIRECT, "Direct", palette.primaryAccent),
-                Triple(NewChatMode.GROUP, "Group", palette.assignOrange),
-                Triple(NewChatMode.BOLO, "BOLO", Color(0xFFF59E0B))
+                Triple(NewChatMode.DIRECT, dict.get("CHAT_MODE_DIRECT"), palette.primaryAccent),
+                Triple(NewChatMode.GROUP, dict.get("CHAT_MODE_GROUP"), palette.assignOrange),
+                Triple(NewChatMode.BOLO, dict.get("CHAT_MODE_BOLO"), Color(0xFFF59E0B))
             ).forEach { (m, label, accent) ->
                 val active = mode == m
                 Surface(
@@ -1159,7 +1186,11 @@ private fun NewConversationSheetContent(
                     ) {
                         Text(
                             text = label,
-                            color = if (active) Color.White else palette.textSecondary,
+                            color = when {
+                                active && m == NewChatMode.BOLO -> Color(0xFF1A1A1A)
+                                active -> Color.White
+                                else -> palette.textSecondary
+                            },
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp
                         )
@@ -1173,7 +1204,7 @@ private fun NewConversationSheetContent(
                 OutlinedTextField(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
-                    placeholder = { Text("Filter units (CTI1, AMB2, POL1, ENG2...)", fontSize = 13.sp) },
+                    placeholder = { Text(dict.get("CHAT_FILTER_UNITS_HINT"), fontSize = 13.sp) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -1233,15 +1264,15 @@ private fun NewConversationSheetContent(
                 OutlinedTextField(
                     value = groupName,
                     onValueChange = { groupName = it },
-                    label = { Text("Group Name", fontSize = 12.sp) },
-                    placeholder = { Text("e.g. TAC-111 Staging Group", fontSize = 13.sp) },
+                    label = { Text(dict.get("CHAT_GROUP_NAME_LABEL"), fontSize = 12.sp) },
+                    placeholder = { Text(dict.get("CHAT_GROUP_NAME_HINT"), fontSize = 13.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Text(
-                    text = "Select Units (${selectedMembers.size} selected)",
+                    text = dict.get("CHAT_SELECT_UNITS_COUNT", selectedMembers.size),
                     color = palette.textSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
@@ -1278,26 +1309,27 @@ private fun NewConversationSheetContent(
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Text("Create Tactical Group", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(dict.get("CHAT_BTN_CREATE_GROUP"), color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
 
             NewChatMode.BOLO -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("VEHICLE BOLO", "ROAD CLOSURE", "OFFICER SAFETY").forEach { cat ->
-                        val chosen = boloCategory == cat
+                val categoryKeys = listOf("CHAT_BOLO_CAT_VEHICLE", "CHAT_BOLO_CAT_ROAD", "CHAT_BOLO_CAT_SAFETY")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(categoryKeys, key = { it }) { catKey ->
+                        val chosen = boloCategoryKey == catKey
                         FilterChip(
                             selected = chosen,
-                            onClick = { boloCategory = cat },
-                            label = { Text(cat, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                            onClick = { boloCategoryKey = catKey },
+                            label = { Text(dict.get(catKey), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
                         )
                     }
                 }
                 OutlinedTextField(
                     value = boloTitle,
                     onValueChange = { boloTitle = it },
-                    label = { Text("Bulletin Title", fontSize = 12.sp) },
-                    placeholder = { Text("e.g. BOLO • White Ford Transit", fontSize = 13.sp) },
+                    label = { Text(dict.get("CHAT_BOLO_TITLE_LABEL"), fontSize = 12.sp) },
+                    placeholder = { Text(dict.get("CHAT_BOLO_TITLE_HINT"), fontSize = 13.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -1305,17 +1337,18 @@ private fun NewConversationSheetContent(
                 OutlinedTextField(
                     value = boloBody,
                     onValueChange = { boloBody = it },
-                    label = { Text("Dispatch Notice Details", fontSize = 12.sp) },
-                    placeholder = { Text("Include plate, address, or incident #...", fontSize = 13.sp) },
+                    label = { Text(dict.get("CHAT_BOLO_DETAILS_LABEL"), fontSize = 12.sp) },
+                    placeholder = { Text(dict.get("CHAT_BOLO_DETAILS_HINT"), fontSize = 13.sp) },
                     minLines = 3,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
                     onClick = {
+                        val localizedCat = dict.get(boloCategoryKey)
                         onCreateBolo(
                             boloTitle.trim().ifEmpty { "Dispatch Bulletin" },
-                            boloCategory,
+                            localizedCat,
                             boloBody.trim().ifEmpty { "Operational notice issued by supervisor." }
                         )
                     },
@@ -1325,7 +1358,7 @@ private fun NewConversationSheetContent(
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Text("Broadcast BOLO Bulletin", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(dict.get("CHAT_BTN_BROADCAST_BOLO"), color = Color(0xFF1A1A1A), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1755,8 +1788,14 @@ private fun ChatThreadDetailView(
                         }
                         val detailDict = LocalCadDictionary.current
                         val isFrench = detailDict.language == AppLanguage.FR
+                        val localizedBoloCat = when (thread.boloCategory?.uppercase()) {
+                            "VEHICLE BOLO" -> detailDict.get("CHAT_BOLO_CAT_VEHICLE")
+                            "ROAD CLOSURE" -> detailDict.get("CHAT_BOLO_CAT_ROAD")
+                            "OFFICER SAFETY" -> detailDict.get("CHAT_BOLO_CAT_SAFETY")
+                            else -> thread.boloCategory ?: detailDict.get("CHAT_MODE_BOLO")
+                        }
                         val statusText = when {
-                            thread.isBolo -> "${thread.boloCategory ?: detailDict.get("CHAT_FILTER_BOLOS")} • Broadcast"
+                            thread.isBolo -> detailDict.get("CHAT_BOLO_BROADCAST_SUB", localizedBoloCat)
                             thread.isGroup -> "${detailDict.get("CHAT_FILTER_GROUPS")} • XMPP"
                             unitStatus != null -> "${unitStatus.label(isFrench)} • XMPP"
                             thread.online -> detailDict.get("CHAT_STATUS_ONLINE")
@@ -1764,8 +1803,12 @@ private fun ChatThreadDetailView(
                         }
                         Text(
                             text = statusText,
-                            color = if (thread.isBolo) Color(0xFFFCD34D) else palette.textSecondary,
-                            fontSize = 11.sp
+                            color = if (thread.isBolo) {
+                                if (palette.isNightMode) Color(0xFFFCD34D) else Color(0xFFB45309)
+                            } else {
+                                palette.textSecondary
+                            },
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -1806,6 +1849,7 @@ private fun ChatThreadDetailView(
             }
 
             if (thread.isBolo) {
+                val boloFooterDict = LocalCadDictionary.current
                 // Read-Only BOLO Footer with Acknowledge Action
                 Surface(
                     color = palette.surface,
@@ -1817,10 +1861,14 @@ private fun ChatThreadDetailView(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (thread.isAcknowledged) {
+                            val localizedAckWhen = when (thread.acknowledgedAt?.lowercase()) {
+                                "just now" -> boloFooterDict.get("CHAT_BOLO_JUST_NOW")
+                                else -> thread.acknowledgedAt
+                            }
                             Surface(
-                                color = Color(0xFF22C55E).copy(alpha = 0.18f),
+                                color = if (palette.isNightMode) Color(0xFF22C55E).copy(alpha = 0.18f) else Color(0xFFDCFCE7),
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, Color(0xFF22C55E)),
+                                border = BorderStroke(1.dp, if (palette.isNightMode) Color(0xFF22C55E) else Color(0xFF16A34A)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1830,14 +1878,14 @@ private fun ChatThreadDetailView(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = "Acknowledged",
-                                        tint = Color(0xFF22C55E),
+                                        contentDescription = boloFooterDict.get("CHAT_BOLO_ACKNOWLEDGED"),
+                                        tint = if (palette.isNightMode) Color(0xFF22C55E) else Color(0xFF15803D),
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = "Acknowledged${thread.acknowledgedAt?.let { " • $it" } ?: ""}",
-                                        color = Color(0xFF86EFAC),
+                                        text = "${boloFooterDict.get("CHAT_BOLO_ACKNOWLEDGED")}${localizedAckWhen?.let { " • $it" } ?: ""}",
+                                        color = if (palette.isNightMode) Color(0xFF86EFAC) else Color(0xFF14532D),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
@@ -1855,13 +1903,13 @@ private fun ChatThreadDetailView(
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
-                                    tint = Color.Black,
+                                    tint = Color(0xFF1A1A1A),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "Acknowledge Bulletin",
-                                    color = Color.Black,
+                                    text = boloFooterDict.get("CHAT_BTN_ACKNOWLEDGE_BOLO"),
+                                    color = Color(0xFF1A1A1A),
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 14.sp
                                 )
@@ -1926,7 +1974,7 @@ private fun ChatThreadDetailView(
                             TacticalQuickReply(quickDict.get("CHAT_QUICK_ON_SCENE"), quickDict.get("CHAT_QUICK_ON_SCENE")),
                             TacticalQuickReply(quickDict.get("CHAT_QUICK_COPY"), quickDict.get("CHAT_QUICK_COPY")),
                             TacticalQuickReply(quickDict.get("CHAT_QUICK_STAGING"), quickDict.get("CHAT_QUICK_STAGING")),
-                            TacticalQuickReply(quickDict.get("CHAT_QUICK_NEED_PD"), quickDict.get("CHAT_QUICK_NEED_PD"), isUrgent = true),
+                            TacticalQuickReply(quickDict.get("CHAT_QUICK_NEED_PD"), quickDict.get("CHAT_QUICK_NEED_PD")),
                             TacticalQuickReply(quickDict.get("CHAT_ACTION_SEND_LIVE_ETA"), "", isLiveEta = true)
                         )
                     }
@@ -1936,18 +1984,19 @@ private fun ChatThreadDetailView(
                         .fillMaxWidth()
                         .background(palette.background)
                         .padding(vertical = 6.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    contentPadding = PaddingValues(start = 10.dp, end = 22.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(quickReplies, key = { it.label }) { chip ->
                         val chipBorder = when {
-                            chip.isUrgent -> Color(0xFFEF4444).copy(alpha = 0.78f)
-                            chip.isLiveEta -> Color(0xFF3B82F6).copy(alpha = 0.7f)
+                            chip.isUrgent -> Color(0xFFDC2626)
+                            chip.isLiveEta -> palette.primaryAccent
                             else -> palette.surfaceBorder
                         }
                         val chipText = when {
-                            chip.isUrgent -> Color(0xFFFCA5A5)
-                            chip.isLiveEta -> Color(0xFF7DD3FC)
+                            chip.isUrgent && palette.isNightMode -> Color(0xFFFCA5A5)
+                            chip.isUrgent -> Color(0xFFB91C1C)
+                            chip.isLiveEta -> palette.primaryAccent
                             else -> palette.textPrimary
                         }
                         Surface(
@@ -2032,8 +2081,9 @@ private fun ChatThreadDetailView(
                                             }
                                         }
                                     }
+                                    val recDict = LocalCadDictionary.current
                                     Text(
-                                        text = if (recordingCancelled) "Release to cancel" else "◀ Slide to cancel",
+                                        text = if (recordingCancelled) recDict.get("CHAT_RELEASE_TO_CANCEL") else recDict.get("CHAT_SLIDE_TO_CANCEL"),
                                         color = if (recordingCancelled) Color(0xFFEF4444) else palette.textSecondary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -2061,27 +2111,32 @@ private fun ChatThreadDetailView(
                                 }
                             }
 
+                            val composerDict = LocalCadDictionary.current
                             // ! Urgent Toggle Pill
                             Surface(
-                                color = if (isUrgent) Color(0xFFEF4444) else palette.background,
+                                color = if (isUrgent) Color(0xFFDC2626) else palette.background,
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(
                                     1.dp,
                                     if (isUrgent) Color(0xFFF59E0B) else palette.surfaceBorder
                                 ),
                                 modifier = Modifier
-                                    .height(38.dp)
+                                    .height(44.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable { isUrgent = !isUrgent }
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "! Urgent",
-                                        color = if (isUrgent) Color.White else Color(0xFFF59E0B),
-                                        fontSize = 11.sp,
+                                        text = composerDict.get("CHAT_URGENT_TOGGLE"),
+                                        color = when {
+                                            isUrgent -> Color.White
+                                            palette.isNightMode -> Color(0xFFFBBF24)
+                                            else -> Color(0xFFB45309)
+                                        },
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                 }
@@ -2091,7 +2146,7 @@ private fun ChatThreadDetailView(
                             OutlinedTextField(
                                 value = draft,
                                 onValueChange = { draft = it },
-                                placeholder = { Text(strings.typeMessage, fontSize = 13.sp) },
+                                placeholder = { Text(composerDict.get("CHAT_TYPE_MESSAGE"), fontSize = 13.sp) },
                                 singleLine = false,
                                 maxLines = 4,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
@@ -2359,13 +2414,15 @@ private fun ChatThreadDetailView(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val auditHeaderDict = LocalCadDictionary.current
+                    val rowDict = LocalCadDictionary.current
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Delivery & Read Audit",
+                            text = auditHeaderDict.get("CHAT_AUDIT_TITLE"),
                             color = palette.textPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
@@ -2393,9 +2450,13 @@ private fun ChatThreadDetailView(
                                 fontSize = 14.sp
                             )
                             val auditDict = LocalCadDictionary.current
+                            val localizedAuditTime = when (r.timestamp?.lowercase()) {
+                                "now", "just now" -> auditDict.get("CHAT_BOLO_JUST_NOW")
+                                else -> r.timestamp ?: ""
+                            }
                             val (statusLabel, color) = when (r.status) {
-                                DeliveryReceiptStatus.READ -> "${auditDict.get("CHAT_STATUS_READ")} ${r.timestamp ?: ""}".trim() to palette.primaryAccent
-                                DeliveryReceiptStatus.DELIVERED -> "Delivered" to palette.textSecondary
+                                DeliveryReceiptStatus.READ -> "${auditDict.get("CHAT_STATUS_READ")} $localizedAuditTime".trim() to palette.primaryAccent
+                                DeliveryReceiptStatus.DELIVERED -> auditDict.get("CHAT_STATUS_DELIVERED") to palette.textSecondary
                                 DeliveryReceiptStatus.SENT -> auditDict.get("CHAT_STATUS_SENT") to palette.textSecondary.copy(alpha = 0.7f)
                             }
                             Text(
@@ -2496,16 +2557,27 @@ private fun ChatMessageBubble(
         msg.photoFilePath?.let { PlatformPhotoPicker.loadImageBitmap(it) }
     }
 
+    val bubbleDict = LocalCadDictionary.current
     val bubbleBg = when {
-        msg.isUrgent && msg.isFromMe -> Color(0xFF7F1D1D)
-        msg.isUrgent -> Color(0xFF2B1318)
+        msg.isUrgent && msg.isFromMe -> if (palette.isNightMode) Color(0xFF7F1D1D) else Color(0xFFB91C1C)
+        msg.isUrgent -> if (palette.isNightMode) Color(0xFF2B1318) else Color(0xFFFEF2F2)
         msg.isFromMe -> palette.primaryAccent
         else -> palette.surface
     }
     val bubbleBorder = when {
-        msg.isUrgent -> BorderStroke(1.dp, palette.sosRed.copy(alpha = 0.85f))
+        msg.isUrgent -> BorderStroke(1.5.dp, palette.sosRed)
         msg.isFromMe -> null
         else -> BorderStroke(1.dp, palette.surfaceBorder)
+    }
+    val bubbleBodyColor = when {
+        msg.isFromMe -> Color.White
+        msg.isUrgent && palette.isNightMode -> Color.White
+        else -> palette.textPrimary
+    }
+    val bubbleMetaColor = when {
+        msg.isFromMe -> Color.White.copy(alpha = 0.82f)
+        msg.isUrgent && palette.isNightMode -> Color.White.copy(alpha = 0.78f)
+        else -> palette.textSecondary
     }
 
     Column(
@@ -2546,9 +2618,9 @@ private fun ChatMessageBubble(
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
-                                    text = "URGENT",
+                                    text = bubbleDict.get("CHAT_URGENT_TAG"),
                                     color = Color.White,
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
@@ -2668,7 +2740,7 @@ private fun ChatMessageBubble(
                     } else {
                         Text(
                             text = msg.body,
-                            color = if (msg.isFromMe || msg.isUrgent) Color.White else palette.textPrimary,
+                            color = bubbleBodyColor,
                             fontSize = 14.sp
                         )
                     }
@@ -2680,14 +2752,25 @@ private fun ChatMessageBubble(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            val lightIncomingSurface = !msg.isFromMe && !palette.isNightMode
                             entities.forEach { entity ->
-                                val chipBg = if (entity.isIncident) {
-                                    Color(0xFFF59E0B).copy(alpha = 0.22f)
-                                } else {
-                                    Color(0xFF2563EB).copy(alpha = 0.24f)
+                                val chipBg = when {
+                                    entity.isIncident && lightIncomingSurface -> Color(0xFFFEF3C7)
+                                    entity.isIncident -> Color(0xFFF59E0B).copy(alpha = 0.22f)
+                                    lightIncomingSurface -> Color(0xFFDBEAFE)
+                                    else -> Color(0xFF2563EB).copy(alpha = 0.24f)
                                 }
-                                val chipBorder = if (entity.isIncident) Color(0xFFF59E0B) else Color(0xFF3B82F6)
-                                val chipText = if (entity.isIncident) Color(0xFFFDE68A) else Color(0xFFBAE6FD)
+                                val chipBorder = if (entity.isIncident) {
+                                    if (lightIncomingSurface) Color(0xFFD97706) else Color(0xFFF59E0B)
+                                } else {
+                                    if (lightIncomingSurface) Color(0xFF2563EB) else Color(0xFF3B82F6)
+                                }
+                                val chipText = when {
+                                    entity.isIncident && lightIncomingSurface -> Color(0xFF92400E)
+                                    entity.isIncident -> Color(0xFFFDE68A)
+                                    lightIncomingSurface -> Color(0xFF1E40AF)
+                                    else -> Color(0xFFBAE6FD)
+                                }
                                 Surface(
                                     color = chipBg,
                                     shape = RoundedCornerShape(8.dp),
@@ -2725,11 +2808,15 @@ private fun ChatMessageBubble(
                         }
                     }
 
+                    val bubbleTimeText = when (msg.timestamp.lowercase()) {
+                        "now", "just now" -> bubbleDict.get("CHAT_BOLO_JUST_NOW")
+                        else -> msg.timestamp
+                    }
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "${msg.sender} • ${msg.timestamp}",
-                        color = if (msg.isFromMe || msg.isUrgent) Color.White.copy(alpha = 0.78f) else palette.textSecondary,
-                        fontSize = 10.sp
+                        text = "${msg.sender} • $bubbleTimeText",
+                        color = bubbleMetaColor,
+                        fontSize = 11.sp
                     )
                 }
             }
@@ -2753,10 +2840,14 @@ private fun ChatMessageBubble(
                 )
             } else if (!isGroupThread && isLatestOutgoing) {
                 Spacer(Modifier.height(3.dp))
+                val localizedReadAt = when (msg.readAt?.lowercase()) {
+                    "now", "just now" -> receiptDict.get("CHAT_BOLO_JUST_NOW")
+                    else -> msg.readAt
+                }
                 val receiptText = when (msg.deliveryStatus) {
                     DeliveryReceiptStatus.SENT -> receiptDict.get("CHAT_STATUS_SENT")
-                    DeliveryReceiptStatus.DELIVERED -> "Delivered"
-                    DeliveryReceiptStatus.READ -> "${receiptDict.get("CHAT_STATUS_READ")}${msg.readAt?.let { " $it" } ?: ""}"
+                    DeliveryReceiptStatus.DELIVERED -> receiptDict.get("CHAT_STATUS_DELIVERED")
+                    DeliveryReceiptStatus.READ -> "${receiptDict.get("CHAT_STATUS_READ")}${localizedReadAt?.let { " $it" } ?: ""}"
                 }
                 val receiptColor = if (msg.deliveryStatus == DeliveryReceiptStatus.READ) {
                     palette.primaryAccent

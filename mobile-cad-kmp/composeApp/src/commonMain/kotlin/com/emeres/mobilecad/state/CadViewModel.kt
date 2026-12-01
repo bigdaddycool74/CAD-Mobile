@@ -1364,7 +1364,7 @@ class CadViewModel(
         _uiState.update {
             it.copy(
                 selectedChatThreadId = id,
-                toastMessage = "BOLO bulletin broadcast"
+                toastMessage = CadDictionary.get("CHAT_BOLO_BROADCAST_TOAST")
             )
         }
     }
@@ -1505,7 +1505,7 @@ class CadViewModel(
         _uiState.update {
             it.copy(
                 selectedChatThreadId = newId,
-                toastMessage = if (isGroup) "Group created: $title" else "Chat opened: $title"
+                toastMessage = if (isGroup) CadDictionary.get("CHAT_GROUP_CREATED_TOAST", title) else CadDictionary.get("CHAT_OPENED_TOAST", title)
             )
         }
     }
