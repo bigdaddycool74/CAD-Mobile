@@ -501,9 +501,18 @@ actual fun PlatformMapView(
 
     fun removeRoutePolylines(mv: MKMapView) {
         try {
-            val stalePolylines = mv.overlays.filterIsInstance<MKPolyline>()
-            if (stalePolylines.isNotEmpty()) {
-                mv.removeOverlays(stalePolylines)
+            val rawOverlays: Any? = mv.overlays
+            val currentOverlays = (rawOverlays as? List<*>) ?: emptyList<Any?>()
+            if (currentOverlays.isNotEmpty()) {
+                val stalePolylines = ArrayList<MKPolyline>()
+                for (ov in currentOverlays) {
+                    if (ov is MKPolyline) {
+                        stalePolylines.add(ov)
+                    }
+                }
+                if (stalePolylines.isNotEmpty()) {
+                    mv.removeOverlays(stalePolylines)
+                }
             }
             activePolyline?.let { mv.removeOverlay(it) }
         } catch (_: Throwable) {
@@ -539,7 +548,8 @@ actual fun PlatformMapView(
                     dispatch_async(dispatch_get_main_queue()) {
                         if (requestSeq != routeRequestSeq) return@dispatch_async
                         val route = try {
-                            response?.routes?.firstOrNull() as? MKRoute
+                            val rawRoutes: Any? = response?.routes
+                            (rawRoutes as? List<*>)?.firstOrNull() as? MKRoute
                         } catch (_: Throwable) {
                             null
                         }
@@ -556,7 +566,8 @@ actual fun PlatformMapView(
                             val masterPoints = mutableListOf<Pair<Double, Double>>()
                             val parsedSteps = mutableListOf<RouteStepInfo>()
                             try {
-                                val rawSteps = route.steps
+                                val rawStepsAny: Any? = route.steps
+                                val rawSteps = (rawStepsAny as? List<*>) ?: emptyList<Any?>()
                                 val totalRaw = rawSteps.size
                                 for (idx in 0 until totalRaw) {
                                     val step = rawSteps[idx] as? MKRouteStep ?: continue
