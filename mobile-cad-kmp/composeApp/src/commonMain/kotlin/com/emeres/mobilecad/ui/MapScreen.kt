@@ -202,6 +202,80 @@ private fun turnDirectionIcon(dir: TurnDirection): ImageVector = when (dir) {
     TurnDirection.STRAIGHT -> Icons.Rounded.Straight
 }
 
+private fun localizeManeuverInstruction(raw: String, isFrench: Boolean): String {
+    val trimmed = raw.trim()
+    if (!isFrench || trimmed.isEmpty()) return trimmed
+
+    val prefixRules = listOf(
+        "Turn slight left onto " to "Tournez légèrement à gauche sur ",
+        "Turn slight right onto " to "Tournez légèrement à droite sur ",
+        "Turn slight left toward " to "Tournez légèrement à gauche vers ",
+        "Turn slight right toward " to "Tournez légèrement à droite vers ",
+        "Turn sharp left onto " to "Tournez fortement à gauche sur ",
+        "Turn sharp right onto " to "Tournez fortement à droite sur ",
+        "Turn left onto " to "Tournez à gauche sur ",
+        "Turn right onto " to "Tournez à droite sur ",
+        "Turn left toward " to "Tournez à gauche vers ",
+        "Turn right toward " to "Tournez à droite vers ",
+        "Turn left at " to "Tournez à gauche à ",
+        "Turn right at " to "Tournez à droite à ",
+        "Turn left" to "Tournez à gauche",
+        "Turn right" to "Tournez à droite",
+        "Keep left toward " to "Restez à gauche vers ",
+        "Keep right toward " to "Restez à droite vers ",
+        "Keep left onto " to "Restez à gauche sur ",
+        "Keep right onto " to "Restez à droite sur ",
+        "Keep left at the fork" to "Restez à gauche à la bifurcation",
+        "Keep right at the fork" to "Restez à droite à la bifurcation",
+        "Keep left" to "Restez à gauche",
+        "Keep right" to "Restez à droite",
+        "Continue onto " to "Continuez sur ",
+        "Continue on " to "Continuez sur ",
+        "Continue toward " to "Continuez vers ",
+        "Continue straight onto " to "Continuez tout droit sur ",
+        "Continue straight" to "Continuez tout droit",
+        "Merge onto " to "Engagez-vous sur ",
+        "Merge toward " to "Engagez-vous vers ",
+        "Take the exit toward " to "Prenez la sortie vers ",
+        "Take the exit onto " to "Prenez la sortie sur ",
+        "Take exit " to "Prenez la sortie ",
+        "Take the ramp onto " to "Prenez la bretelle vers ",
+        "Take the ramp toward " to "Prenez la bretelle vers ",
+        "Make a U-turn onto " to "Faites demi-tour sur ",
+        "Make a U-turn at " to "Faites demi-tour à ",
+        "Make a U-turn" to "Faites demi-tour",
+        "Head north on " to "Dirigez-vous vers le nord sur ",
+        "Head south on " to "Dirigez-vous vers le sud sur ",
+        "Head east on " to "Dirigez-vous vers l'est sur ",
+        "Head west on " to "Dirigez-vous vers l'ouest sur ",
+        "Head northeast on " to "Dirigez-vous vers le nord-est sur ",
+        "Head northwest on " to "Dirigez-vous vers le nord-ouest sur ",
+        "Head southeast on " to "Dirigez-vous vers le sud-est sur ",
+        "Head southwest on " to "Dirigez-vous vers le sud-ouest sur ",
+        "Proceed to " to "Dirigez-vous vers ",
+        "Enter the roundabout and take the 1st exit onto " to "Entrez dans le rond-point et prenez la 1re sortie sur ",
+        "Enter the roundabout and take the 2nd exit onto " to "Entrez dans le rond-point et prenez la 2e sortie sur ",
+        "Enter the roundabout and take the 3rd exit onto " to "Entrez dans le rond-point et prenez la 3e sortie sur ",
+        "Enter the roundabout" to "Entrez dans le rond-point",
+        "Arrive at " to "Arrivée à ",
+        "Your destination is on the left" to "Votre destination est à gauche",
+        "Your destination is on the right" to "Votre destination est à droite",
+        "You have arrived at your destination" to "Vous êtes arrivé à destination"
+    )
+
+    var result = trimmed
+    for ((enPrefix, frPrefix) in prefixRules) {
+        if (result.startsWith(enPrefix, ignoreCase = true)) {
+            result = frPrefix + result.substring(enPrefix.length)
+            break
+        }
+    }
+    return result
+        .replace(" toward ", " vers ", ignoreCase = true)
+        .replace(" onto ", " sur ", ignoreCase = true)
+        .replace(" destination", " destination", ignoreCase = true)
+}
+
 @Composable
 fun MapScreen(
     strings: CadStrings,
@@ -452,17 +526,26 @@ fun MapScreen(
     val effectiveUnitBearing = if (simulateDriveActive || simProgress > 0f) unitBearingDegrees else unitHeadingDegrees
     val activeRemainingMeters = simStepRemainingMeters ?: liveStepRemainingMeters
 
-    // Distance-gated voice prompts: only speak direct turn command within 160m approach window
+    val isFrenchUi = language == AppLanguage.FR
+    val effectiveVoiceMode = when {
+        voiceGuidanceMode == VoiceGuidanceMode.OFF -> VoiceGuidanceMode.OFF
+        voiceGuidanceMode == VoiceGuidanceMode.AUTO_DEVICE ->
+            if (isFrenchUi) VoiceGuidanceMode.FRENCH else VoiceGuidanceMode.ENGLISH
+        else -> voiceGuidanceMode
+    }
+
+    // Distance-gated voice prompts: follow active app language (FR/EN) and speak direct turn command within 165m
     androidx.compose.runtime.LaunchedEffect(
         bestRouteActive,
         routeSteps.size,
         currentStepIndex,
         activeRemainingMeters,
         arrivedAtIncident,
-        voiceGuidanceMode,
+        effectiveVoiceMode,
+        isFrenchUi,
         voiceMuted
     ) {
-        if (!bestRouteActive || voiceMuted || voiceGuidanceMode == VoiceGuidanceMode.OFF) {
+        if (!bestRouteActive || voiceMuted || effectiveVoiceMode == VoiceGuidanceMode.OFF) {
             if (!bestRouteActive || voiceMuted) {
                 PlatformVoiceGuidance.stop()
             }
@@ -471,36 +554,37 @@ fun MapScreen(
         if (arrivedAtIncident) {
             if (!spokenArrival) {
                 spokenArrival = true
-                val arrivalText = if (PlatformVoiceGuidance.isFrenchActive(voiceGuidanceMode)) {
+                val arrivalText = if (isFrenchUi || PlatformVoiceGuidance.isFrenchActive(effectiveVoiceMode)) {
                     "Arrivé sur les lieux"
                 } else {
                     "Arrived at incident"
                 }
-                PlatformVoiceGuidance.speak(arrivalText, voiceGuidanceMode)
+                PlatformVoiceGuidance.speak(arrivalText, effectiveVoiceMode)
             }
             return@LaunchedEffect
         }
 
         val step = routeSteps.getOrNull(currentStepIndex) ?: return@LaunchedEffect
         if (step.instruction.isBlank()) return@LaunchedEffect
+        val localizedInstruction = localizeManeuverInstruction(step.instruction, isFrenchUi)
         val remMeters = activeRemainingMeters ?: step.distanceMeters
 
         if (remMeters <= 165.0) {
             if (spokenApproachStepIndex != currentStepIndex) {
                 spokenApproachStepIndex = currentStepIndex
                 spokenPreviewStepIndex = currentStepIndex
-                PlatformVoiceGuidance.speak(step.instruction, voiceGuidanceMode)
+                PlatformVoiceGuidance.speak(localizedInstruction, effectiveVoiceMode)
             }
         } else if (remMeters >= 280.0 && spokenPreviewStepIndex != currentStepIndex && spokenApproachStepIndex != currentStepIndex) {
             spokenPreviewStepIndex = currentStepIndex
             val leadIn = if (remMeters >= 1000.0) {
                 val km = ((remMeters / 100.0).roundToInt() / 10.0).toString()
-                CadDictionary.get("VOICE_IN_KM_FMT", km, step.instruction)
+                CadDictionary.get("VOICE_IN_KM_FMT", km, localizedInstruction)
             } else {
                 val roundedMeters = (((remMeters + 25.0) / 50.0).toInt() * 50).coerceAtLeast(100)
-                CadDictionary.get("VOICE_IN_METERS_FMT", roundedMeters, step.instruction)
+                CadDictionary.get("VOICE_IN_METERS_FMT", roundedMeters, localizedInstruction)
             }
-            PlatformVoiceGuidance.speak(leadIn, voiceGuidanceMode)
+            PlatformVoiceGuidance.speak(leadIn, effectiveVoiceMode)
         }
     }
 
@@ -625,16 +709,29 @@ fun MapScreen(
                 val activeStep = if (arrivedAtIncident) {
                     RouteStepInfo(strings.arrivedAtIncident, 0.0)
                 } else {
-                    val baseStep = routeSteps.getOrNull(currentStepIndex)
+                    val rawStep = routeSteps.getOrNull(currentStepIndex)
                         ?: RouteStepInfo("Proceed to ${activeRouteAddress ?: selectedPin?.address ?: "destination"}", 350.0)
+                    val localizedStep = rawStep.copy(
+                        instruction = localizeManeuverInstruction(rawStep.instruction, isFrenchUi),
+                        streetName = localizeManeuverInstruction(rawStep.streetName, isFrenchUi)
+                    )
                     val exactRem = activeRemainingMeters
                     if (exactRem != null && routeSteps.isNotEmpty()) {
-                        baseStep.copy(distanceMeters = exactRem)
+                        localizedStep.copy(distanceMeters = exactRem)
                     } else {
-                        baseStep
+                        localizedStep
                     }
                 }
-                val nextStep = if (arrivedAtIncident) null else routeSteps.getOrNull(currentStepIndex + 1)
+                val nextStep = if (arrivedAtIncident) {
+                    null
+                } else {
+                    routeSteps.getOrNull(currentStepIndex + 1)?.let { rawNext ->
+                        rawNext.copy(
+                            instruction = localizeManeuverInstruction(rawNext.instruction, isFrenchUi),
+                            streetName = localizeManeuverInstruction(rawNext.streetName, isFrenchUi)
+                        )
+                    }
+                }
 
                 Surface(
                     color = Color(0xFF1C1C1E).copy(alpha = 0.96f),
