@@ -89,6 +89,7 @@ actual fun PlatformMapView(
     var mapViewRef by remember { mutableStateOf<MKMapView?>(null) }
     var activePolyline by remember { mutableStateOf<MKPolyline?>(null) }
     var activeDirections by remember { mutableStateOf<MKDirections?>(null) }
+    var routeRequestSeq by remember { mutableStateOf(0) }
     val tacticalController = remember { TacticalMapLayersController() }
 
     val currentIncidents by rememberUpdatedState(incidents)
@@ -498,20 +499,33 @@ actual fun PlatformMapView(
         currentOnRouteCalculated(steps, totalMeters, totalSeconds, emptyList())
     }
 
+    fun removeRoutePolylines(mv: MKMapView) {
+        try {
+            val stalePolylines = mv.overlays.filterIsInstance<MKPolyline>()
+            if (stalePolylines.isNotEmpty()) {
+                mv.removeOverlays(stalePolylines)
+            }
+            activePolyline?.let { mv.removeOverlay(it) }
+        } catch (_: Throwable) {
+        } finally {
+            activePolyline = null
+        }
+    }
+
     // Calculate real Apple MapKit street route & turn-by-turn steps when bestRouteActive is true
     LaunchedEffect(bestRouteActive, routeWaypoints, rerouteTrigger, mapViewRef) {
         val mv = mapViewRef ?: return@LaunchedEffect
+        val requestSeq = ++routeRequestSeq
         try {
             activeDirections?.cancel()
             activeDirections = null
-            activePolyline?.let { mv.removeOverlay(it) }
-            activePolyline = null
         } catch (_: Throwable) {
-            activePolyline = null
+            activeDirections = null
         }
+        removeRoutePolylines(mv)
 
         if (bestRouteActive && routeWaypoints.size >= 2) {
-            val start = if (rerouteTrigger > 0) (unitLat to unitLng) else routeWaypoints.first()
+            val start = if (rerouteTrigger > 0) (currentUnitLat to currentUnitLng) else routeWaypoints.first()
             val end = routeWaypoints.last()
             try {
                 val request = MKDirectionsRequest().apply {
@@ -523,6 +537,7 @@ actual fun PlatformMapView(
                 activeDirections = directions
                 directions.calculateDirectionsWithCompletionHandler { response, error ->
                     dispatch_async(dispatch_get_main_queue()) {
+                        if (requestSeq != routeRequestSeq) return@dispatch_async
                         val route = try {
                             response?.routes?.firstOrNull() as? MKRoute
                         } catch (_: Throwable) {
@@ -531,7 +546,7 @@ actual fun PlatformMapView(
                         if (route != null) {
                             val poly = route.polyline
                             try {
-                                activePolyline?.let { mv.removeOverlay(it) }
+                                removeRoutePolylines(mv)
                                 activePolyline = poly
                                 mv.delegate = delegate
                                 mv.addOverlay(poly)
@@ -581,7 +596,13 @@ actual fun PlatformMapView(
                             }
 
                             val finalSteps = if (parsedSteps.isNotEmpty()) {
-                                parsedSteps
+                                parsedSteps.mapIndexed { idx, s ->
+                                    val resolvedEnd = s.endCoordinate
+                                        ?: parsedSteps.getOrNull(idx + 1)?.polylinePoints?.firstOrNull()
+                                        ?: fullPoints.lastOrNull()
+                                        ?: end
+                                    if (resolvedEnd != s.endCoordinate) s.copy(endCoordinate = resolvedEnd) else s
+                                }
                             } else {
                                 val routeName = runCatching { (route.name as? String)?.trim().orEmpty() }.getOrDefault("")
                                 listOf(
@@ -591,7 +612,7 @@ actual fun PlatformMapView(
                                         direction = TurnDirection.STRAIGHT,
                                         streetName = routeName,
                                         polylinePoints = fullPoints,
-                                        endCoordinate = fullPoints.lastOrNull()
+                                        endCoordinate = fullPoints.lastOrNull() ?: end
                                     )
                                 )
                             }
@@ -599,10 +620,10 @@ actual fun PlatformMapView(
                             try {
                                 if (!isOverviewMode && chaseCameraActive) {
                                     val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
-                                        centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
+                                        centerCoordinate = CLLocationCoordinate2DMake(currentUnitLat, currentUnitLng),
                                         fromDistance = 400.0,
                                         pitch = if (is3dCameraEnabled) 45.0 else 0.0,
-                                        heading = unitBearingDegrees.toDouble()
+                                        heading = currentBearing.toDouble()
                                     )
                                     mv.setCamera(cam, animated = true)
                                     applyVehiclePerspective(mv, animated = true)

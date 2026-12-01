@@ -129,7 +129,11 @@ actual fun PlatformMapView(
         if (bestRouteActive && routeWaypoints.size >= 2) {
             onRouteCalculated(
                 listOf(
-                    RouteStepInfo("Proceed to destination", 2520.0)
+                    RouteStepInfo(
+                        instruction = "Proceed to destination",
+                        distanceMeters = 2520.0,
+                        endCoordinate = routeWaypoints.lastOrNull()
+                    )
                 ),
                 2520.0,
                 360.0,

@@ -455,7 +455,9 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "POI_SENSITIVE_SHORT": "Sensitive",
   "REROUTING_TOAST": "Rerouting...",
   "VOICE_IN_METERS_FMT": "In {0} meters, {1}",
-  "VOICE_IN_KM_FMT": "In {0} kilometers, {1}"
+  "VOICE_IN_KM_FMT": "In {0} kilometers, {1}",
+  "VOICE_RECALCULATING": "Recalculating",
+  "VOICE_ARRIVED": "Arrived at incident"
 }"""
 
 private const val EMBEDDED_DEFAULT_FR_JSON = """{
@@ -702,5 +704,7 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "POI_SENSITIVE_SHORT": "Sensible",
   "REROUTING_TOAST": "Recalcul de l'itinéraire...",
   "VOICE_IN_METERS_FMT": "Dans {0} mètres, {1}",
-  "VOICE_IN_KM_FMT": "Dans {0} kilomètres, {1}"
+  "VOICE_IN_KM_FMT": "Dans {0} kilomètres, {1}",
+  "VOICE_RECALCULATING": "Recalcul de l'itinéraire",
+  "VOICE_ARRIVED": "Arrivé sur les lieux"
 }"""
