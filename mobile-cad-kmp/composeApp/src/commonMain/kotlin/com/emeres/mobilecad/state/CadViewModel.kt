@@ -966,7 +966,7 @@ class CadViewModel(
         unackedElapsedBySeq.keys.retainAll(activeSeqs)
         overdueLoggedSeqs.retainAll(activeSeqs)
         pending.forEach { inc ->
-            unackedElapsedBySeq.putIfAbsent(inc.sequenceNumber, 0)
+            unackedElapsedBySeq.getOrPut(inc.sequenceNumber) { 0 }
         }
         val lead = pending.first()
         val leadElapsed = unackedElapsedBySeq[lead.sequenceNumber] ?: 0
