@@ -693,7 +693,9 @@ private const val EMBEDDED_DEFAULT_EN_JSON = """{
   "SHIFT_LOG_INVOLVED_PERSON_SUB_FMT": "Person: {0} ({1})",
   "SHIFT_LOG_INVOLVED_VEHICLE_SUB_FMT": "Vehicle: {0} ({1})",
   "SHIFT_LOG_INVOLVED_CALLER_SUB_FMT": "Caller / RP: {0}",
-  "INVOLVED_ADDED_TOAST_FMT": "Added to #{0}: {1}"
+  "INVOLVED_ADDED_TOAST_FMT": "Added to #{0}: {1}",
+  "BTN_LOCATE_ON_MAP": "Locate on Map",
+  "LBL_OWN_UNIT": "This Unit"
 }"""
 
 private const val EMBEDDED_DEFAULT_FR_JSON = """{
@@ -1106,5 +1108,7 @@ private const val EMBEDDED_DEFAULT_FR_JSON = """{
   "SHIFT_LOG_INVOLVED_PERSON_SUB_FMT": "Personne : {0} ({1})",
   "SHIFT_LOG_INVOLVED_VEHICLE_SUB_FMT": "Véhicule : {0} ({1})",
   "SHIFT_LOG_INVOLVED_CALLER_SUB_FMT": "Appelant : {0}",
-  "INVOLVED_ADDED_TOAST_FMT": "Ajouté à #{0} : {1}"
+  "INVOLVED_ADDED_TOAST_FMT": "Ajouté à #{0} : {1}",
+  "BTN_LOCATE_ON_MAP": "Localiser sur la carte",
+  "LBL_OWN_UNIT": "Cette unité"
 }"""

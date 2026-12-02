@@ -111,7 +111,8 @@ internal fun SelfInitiateOnViewSheet(
     fallbackLat: Double,
     fallbackLng: Double,
     onDismiss: () -> Unit,
-    onCreate: (address: String, callType: String, observation: String, lat: Double?, lng: Double?) -> Unit
+    onCreate: (address: String, callType: String, observation: String, lat: Double?, lng: Double?) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalCadPalette.current
     val dict = LocalCadDictionary.current
@@ -152,7 +153,7 @@ internal fun SelfInitiateOnViewSheet(
     val gpsSubText = if (palette.isNightMode) Color(0xFF86EFAC) else Color(0xFF15803D)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(palette.surface)
     ) {
@@ -176,6 +177,7 @@ internal fun SelfInitiateOnViewSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .navigationBarsPadding()

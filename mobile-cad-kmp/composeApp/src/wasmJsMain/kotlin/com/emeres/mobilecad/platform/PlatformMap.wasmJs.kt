@@ -101,6 +101,7 @@ actual fun PlatformMapView(
     is3dCameraEnabled: Boolean,
     chaseCameraActive: Boolean,
     isOverviewMode: Boolean,
+    routeOverviewTrigger: Int,
     rerouteTrigger: Int,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
     onSosBeaconSelected: (SosAlert) -> Unit,

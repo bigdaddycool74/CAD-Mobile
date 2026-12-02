@@ -60,6 +60,7 @@ actual fun PlatformMapView(
     is3dCameraEnabled: Boolean,
     chaseCameraActive: Boolean,
     isOverviewMode: Boolean,
+    routeOverviewTrigger: Int,
     rerouteTrigger: Int,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
     onSosBeaconSelected: (SosAlert) -> Unit,
@@ -76,11 +77,76 @@ actual fun PlatformMapView(
 ) {
     val palette = LocalCadPalette.current
     var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var overviewScaleOverride by remember { mutableStateOf<Float?>(null) }
     var canvasSize by remember { mutableStateOf(Size(430f, 700f)) }
     val zoomFactor = 2.0.pow((zoomLevel - 13).toDouble()).toFloat()
+    val effectiveScale = overviewScaleOverride ?: (4200f * zoomFactor)
+
+    LaunchedEffect(zoomLevel) {
+        overviewScaleOverride = null
+    }
 
     LaunchedEffect(centerTrigger) {
+        overviewScaleOverride = null
         panOffset = Offset.Zero
+    }
+
+    LaunchedEffect(bestRouteActive) {
+        if (!bestRouteActive) {
+            overviewScaleOverride = null
+        }
+    }
+
+    LaunchedEffect(chaseCameraActive) {
+        if (chaseCameraActive) {
+            overviewScaleOverride = null
+            panOffset = Offset.Zero
+        }
+    }
+
+    LaunchedEffect(focusSosTrigger) {
+        if (chaseCameraActive) return@LaunchedEffect
+        val target = focusSosTarget ?: return@LaunchedEffect
+        if (focusSosTrigger <= 0) return@LaunchedEffect
+        overviewScaleOverride = null
+        val scale = 4200f * zoomFactor
+        panOffset = Offset(
+            x = -((target.lng - unitLng).toFloat() * scale),
+            y = ((target.lat - unitLat).toFloat() * scale * 1.35f)
+        )
+    }
+
+    LaunchedEffect(bestRouteActive, isOverviewMode, routeOverviewTrigger, routeWaypoints, canvasSize) {
+        if (!bestRouteActive || !isOverviewMode || routeWaypoints.size < 2) return@LaunchedEffect
+        if (canvasSize.width <= 100f || canvasSize.height <= 100f) return@LaunchedEffect
+        val allPoints = routeWaypoints + (unitLat to unitLng)
+        val minLat = allPoints.minOf { it.first }
+        val maxLat = allPoints.maxOf { it.first }
+        val minLng = allPoints.minOf { it.second }
+        val maxLng = allPoints.maxOf { it.second }
+
+        val topPad = 150f
+        val bottomPad = 190f
+        val leftPad = 48f
+        val rightPad = 84f
+        val availW = (canvasSize.width - leftPad - rightPad).coerceAtLeast(80f)
+        val availH = (canvasSize.height - topPad - bottomPad).coerceAtLeast(80f)
+        val dLng = (maxLng - minLng).coerceAtLeast(0.004)
+        val dLat = (maxLat - minLat).coerceAtLeast(0.004)
+        val fitScale = minOf(
+            availW / dLng.toFloat(),
+            availH / (dLat.toFloat() * 1.35f)
+        ).coerceIn(600f, 18000f)
+
+        val midLat = (minLat + maxLat) / 2.0
+        val midLng = (minLng + maxLng) / 2.0
+        val safeCenterX = leftPad + availW / 2f
+        val safeCenterY = topPad + availH / 2f
+        overviewScaleOverride = fitScale
+        panOffset = Offset(
+            x = (safeCenterX - canvasSize.width / 2f) - ((midLng - unitLng).toFloat() * fitScale),
+            y = (safeCenterY - canvasSize.height / 2f) + ((midLat - unitLat).toFloat() * fitScale * 1.35f)
+        )
     }
 
     LaunchedEffect(bestRouteActive, routeWaypoints, rerouteTrigger) {
@@ -103,9 +169,8 @@ actual fun PlatformMapView(
     fun project(lat: Double, lng: Double, size: Size): Offset {
         val baseLat = unitLat
         val baseLng = unitLng
-        val scale = 4200f * zoomFactor
-        val x = size.width / 2f + ((lng - baseLng).toFloat() * scale) + panOffset.x
-        val y = size.height / 2f - ((lat - baseLat).toFloat() * scale * 1.35f) + panOffset.y
+        val x = size.width / 2f + ((lng - baseLng).toFloat() * effectiveScale) + panOffset.x
+        val y = size.height / 2f - ((lat - baseLat).toFloat() * effectiveScale * 1.35f) + panOffset.y
         return Offset(x, y)
     }
 
@@ -114,7 +179,7 @@ actual fun PlatformMapView(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.mapBlock)
-            .pointerInput(incidents, zoomLevel, panOffset) {
+            .pointerInput(incidents, zoomLevel, panOffset, effectiveScale) {
                 detectTapGestures { tapOffset ->
                     val hit = incidents.firstOrNull { inc ->
                         val pt = project(inc.lat, inc.lng, canvasSize)
@@ -131,7 +196,7 @@ actual fun PlatformMapView(
             }
     ) {
         canvasSize = size
-        val step = 72f * zoomFactor
+        val step = (72f * (effectiveScale / 4200f)).coerceAtLeast(24f)
         var gx = (panOffset.x % step)
         while (gx < size.width) {
             drawLine(palette.mapRoad, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 5f)

@@ -43,6 +43,7 @@ import com.emeres.mobilecad.model.SosAlert
 import com.emeres.mobilecad.model.TacticalLayerConfig
 import com.emeres.mobilecad.model.ThemePreference
 import com.emeres.mobilecad.model.UnitReadReceipt
+import com.emeres.mobilecad.model.UnitResource
 import com.emeres.mobilecad.model.VoiceGuidanceMode
 import com.emeres.mobilecad.platform.AppStorage
 import com.emeres.mobilecad.platform.PlatformBiometricAuth
@@ -108,6 +109,7 @@ data class CadUiState(
     val activeRouteTitle: String? = null,
     val activeRouteAddress: String? = null,
     val droppedMapPin: DroppedMapPin? = null,
+    val focusedMapUnit: FleetUnitMarker? = null,
     val msiResults: List<MsiQueryResult> = emptyList(),
     val selectedChatThreadId: String? = null,
     val elapsedTickerSeconds: Int = 0,
@@ -1974,6 +1976,8 @@ class CadViewModel(
         _uiState.update {
             it.copy(
                 selectedIncidentSeq = target.sequenceNumber,
+                droppedMapPin = null,
+                focusedMapUnit = null,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
                 activeRouteTitle = "P${target.priority} • ${CadDictionary.localizeIncidentType(target.responseType, _uiState.value.language)}",
@@ -2012,6 +2016,58 @@ class CadViewModel(
         _uiState.update { it.copy(layerConfig = transform(it.layerConfig)) }
     }
 
+    private fun UnitResource.toFleetUnitMarker(): FleetUnitMarker = FleetUnitMarker(
+        unitId = unitId,
+        agencyLabel = agency,
+        status = status,
+        activeIncident = activeIncident,
+        crew = agents,
+        lat = lat,
+        lng = lng
+    )
+
+    fun messageUnit(unit: UnitResource) {
+        messageFleetUnit(unit.toFleetUnitMarker())
+    }
+
+    fun routeToUnit(unit: UnitResource) {
+        routeToFleetUnit(unit.toFleetUnitMarker())
+    }
+
+    fun locateUnitOnMap(unit: UnitResource) {
+        val ownUnitId = _uiState.value.resourceId
+        if (unit.unitId.equals(ownUnitId, ignoreCase = true)) {
+            _uiState.update {
+                it.copy(
+                    droppedMapPin = null,
+                    focusedMapUnit = null,
+                    currentScreen = CadScreen.MAP
+                )
+            }
+            locateDeviceGps()
+            return
+        }
+        val existing = _fleetUnits.value.firstOrNull { it.unitId.equals(unit.unitId, ignoreCase = true) }
+        val marker = existing ?: unit.toFleetUnitMarker().also { created ->
+            _fleetUnits.update { list -> list + created }
+        }
+        _uiState.update {
+            it.copy(
+                droppedMapPin = null,
+                focusedMapUnit = marker,
+                layerConfig = it.layerConfig.copy(
+                    liveFleetUnits = true,
+                    showAllAgencies = true
+                ),
+                currentScreen = CadScreen.MAP
+            )
+        }
+    }
+
+    fun clearFocusedMapUnit() {
+        _uiState.update { it.copy(focusedMapUnit = null) }
+    }
+
     fun messageFleetUnit(unit: FleetUnitMarker) {
         val threadId = cadBus.createChatThread(
             title = "${unit.unitId} [${unit.crew.firstOrNull() ?: unit.agencyLabel}]",
@@ -2033,6 +2089,8 @@ class CadViewModel(
         val localizedAgency = CadDictionary.localizeAgencyLabel(unit.agencyLabel, lang)
         _uiState.update {
             it.copy(
+                droppedMapPin = null,
+                focusedMapUnit = null,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
                 activeRouteTitle = CadDictionary.getForLanguage(lang, "MAP_UNIT_ROUTE_TITLE_FMT", unit.unitId, localizedAgency),
@@ -2052,6 +2110,8 @@ class CadViewModel(
         val edStatus = CadDictionary.localizeHospitalEdStatus(hospital.edStatus, lang)
         _uiState.update {
             it.copy(
+                droppedMapPin = null,
+                focusedMapUnit = null,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
                 activeRouteTitle = "${hospital.name} • $designation",
@@ -2187,6 +2247,8 @@ class CadViewModel(
         _uiState.update {
             it.copy(
                 showSosModal = false,
+                droppedMapPin = null,
+                focusedMapUnit = null,
                 unitStatus = ResourceStatus.EN_ROUTE,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
@@ -2463,6 +2525,7 @@ class CadViewModel(
         _uiState.update {
             it.copy(
                 droppedMapPin = null,
+                focusedMapUnit = null,
                 bestRouteActive = true,
                 routeWaypoints = waypoints,
                 activeRouteTitle = CadDictionary.localizeDroppedPinLabel(pin.label, lang),

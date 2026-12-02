@@ -80,6 +80,7 @@ actual fun PlatformMapView(
     is3dCameraEnabled: Boolean,
     chaseCameraActive: Boolean,
     isOverviewMode: Boolean,
+    routeOverviewTrigger: Int,
     rerouteTrigger: Int,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
     onSosBeaconSelected: (SosAlert) -> Unit,
@@ -135,6 +136,7 @@ actual fun PlatformMapView(
     var lastAppliedPitch by remember { mutableStateOf(-1.0) }
     var lastAppliedZoomScale by remember { mutableStateOf(-1.0) }
     var smoothedHeadingDegrees by remember { mutableStateOf<Double?>(null) }
+    var wasChaseCameraActive by remember { mutableStateOf(false) }
     var lastAppliedIdle3dState by remember { mutableStateOf<Boolean?>(null) }
     var wasRouteActive by remember { mutableStateOf(false) }
 
@@ -833,6 +835,44 @@ actual fun PlatformMapView(
         return forwardBest?.route ?: scored.minByOrNull { it.score }?.route ?: routes.first()
     }
 
+    fun fitRouteOverview(
+        mv: MKMapView,
+        polyline: MKPolyline?,
+        waypoints: List<Pair<Double, Double>>,
+        animated: Boolean = true
+    ) {
+        try {
+            val unitPt = MKMapPointForCoordinate(CLLocationCoordinate2DMake(currentUnitLat, currentUnitLng))
+            var rect = MKMapRectMake(unitPt.useContents { x }, unitPt.useContents { y }, 1.0, 1.0)
+            if (polyline != null) {
+                rect = MKMapRectUnion(rect, polyline.boundingMapRect)
+            }
+            waypoints.forEach { (lat, lng) ->
+                val pt = MKMapPointForCoordinate(CLLocationCoordinate2DMake(lat, lng))
+                val ptRect = MKMapRectMake(pt.useContents { x }, pt.useContents { y }, 1.0, 1.0)
+                rect = MKMapRectUnion(rect, ptRect)
+            }
+            val minSpan = 5500.0
+            val curW = rect.useContents { size.width }
+            val curH = rect.useContents { size.height }
+            val curX = rect.useContents { origin.x }
+            val curY = rect.useContents { origin.y }
+            val finalW = if (curW < minSpan) minSpan else curW
+            val finalH = if (curH < minSpan) minSpan else curH
+            val finalX = curX - (finalW - curW) / 2.0
+            val finalY = curY - (finalH - curH) / 2.0
+            val fittedRect = MKMapRectMake(finalX, finalY, finalW, finalH)
+
+            mv.setVisibleMapRect(
+                fittedRect,
+                edgePadding = UIEdgeInsetsMake(156.0, 44.0, 210.0, 84.0),
+                animated = animated
+            )
+            applyVehiclePerspective(mv, animated = animated)
+        } catch (_: Throwable) {
+        }
+    }
+
     // Calculate real Apple MapKit street route & turn-by-turn steps when bestRouteActive is true
     LaunchedEffect(bestRouteActive, routeWaypoints, rerouteTrigger, mapViewRef) {
         val mv = mapViewRef ?: return@LaunchedEffect
@@ -971,52 +1011,36 @@ actual fun PlatformMapView(
                                     mv.setCamera(cam, animated = true)
                                     applyVehiclePerspective(mv, animated = true)
                                 } else {
-                                    val midLat = (start.first + end.first) / 2.0
-                                    val midLng = (start.second + end.second) / 2.0
-                                    val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
-                                        centerCoordinate = CLLocationCoordinate2DMake(midLat, midLng),
-                                        fromDistance = 6500.0,
-                                        pitch = if (currentIs3dCameraEnabled) 30.0 else 0.0,
-                                        heading = 0.0
-                                    )
-                                    mv.setCamera(cam, animated = true)
-                                    applyVehiclePerspective(mv, animated = true)
+                                    smoothedHeadingDegrees = null
+                                    fitRouteOverview(mv, poly, routeWaypoints, animated = true)
                                 }
                             } catch (_: Throwable) {
                             }
 
                             currentOnRouteCalculated(finalSteps, route.distance, route.expectedTravelTime, fullPoints)
                         } else {
+                            if (currentIsOverviewMode || !currentChaseCameraActive) {
+                                fitRouteOverview(mv, null, routeWaypoints, animated = true)
+                            }
                             applyFallbackRoute(start, end)
                         }
                     }
                 }
             } catch (_: Throwable) {
+                if (currentIsOverviewMode || !currentChaseCameraActive) {
+                    fitRouteOverview(mv, null, routeWaypoints, animated = true)
+                }
                 applyFallbackRoute(start, end)
             }
         }
     }
 
-    // Route Overview framing (runs once on overview/route/2D-3D change, never spammed by 30fps unit movement)
-    LaunchedEffect(bestRouteActive, isOverviewMode, is3dCameraEnabled, routeWaypoints, mapViewRef) {
+    // Full-itinerary Route Overview framing (runs on route start, overview toggle, or toolbar button press)
+    LaunchedEffect(bestRouteActive, isOverviewMode, routeOverviewTrigger, routeWaypoints, activePolyline, mapViewRef) {
         val mv = mapViewRef ?: return@LaunchedEffect
         if (!bestRouteActive || !isOverviewMode || routeWaypoints.size < 2) return@LaunchedEffect
         smoothedHeadingDegrees = null
-        try {
-            val start = routeWaypoints.first()
-            val end = routeWaypoints.last()
-            val midLat = (start.first + end.first) / 2.0
-            val midLng = (start.second + end.second) / 2.0
-            val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
-                centerCoordinate = CLLocationCoordinate2DMake(midLat, midLng),
-                fromDistance = 6500.0,
-                pitch = if (is3dCameraEnabled) 30.0 else 0.0,
-                heading = 0.0
-            )
-            mv.setCamera(cam, animated = true)
-            applyVehiclePerspective(mv, animated = true)
-        } catch (_: Throwable) {
-        }
+        fitRouteOverview(mv, activePolyline, routeWaypoints, animated = true)
     }
 
     // Close-up 3D (45°) or 2D (0°) chase camera follow during Live Drive / Simulate Drive
@@ -1024,6 +1048,7 @@ actual fun PlatformMapView(
         val mv = mapViewRef ?: return@LaunchedEffect
         if (!bestRouteActive || isOverviewMode || !chaseCameraActive) {
             smoothedHeadingDegrees = null
+            wasChaseCameraActive = false
             return@LaunchedEffect
         }
         try {
@@ -1043,17 +1068,22 @@ actual fun PlatformMapView(
                 pitch = targetPitch,
                 heading = nextHeading
             )
-            UIView.animateWithDuration(
-                duration = 0.28,
-                delay = 0.0,
-                options = UIViewAnimationOptionCurveEaseOut or
-                    UIViewAnimationOptionAllowUserInteraction or
-                    UIViewAnimationOptionBeginFromCurrentState,
-                animations = {
-                    mv.setCamera(cam, animated = false)
-                },
-                completion = null
-            )
+            if (!wasChaseCameraActive) {
+                wasChaseCameraActive = true
+                mv.setCamera(cam, animated = true)
+            } else {
+                UIView.animateWithDuration(
+                    duration = 0.28,
+                    delay = 0.0,
+                    options = UIViewAnimationOptionCurveEaseOut or
+                        UIViewAnimationOptionAllowUserInteraction or
+                        UIViewAnimationOptionBeginFromCurrentState,
+                    animations = {
+                        mv.setCamera(cam, animated = false)
+                    },
+                    completion = null
+                )
+            }
             applyVehiclePerspective(mv, animated = true)
         } catch (_: Throwable) {
         }
@@ -1304,18 +1334,20 @@ actual fun PlatformMapView(
 
             if (focusSosTrigger != lastFocusSosTrigger) {
                 lastFocusSosTrigger = focusSosTrigger
-                val target = focusSosTarget ?: activeSosAlerts.firstOrNull()
-                if (target != null) {
-                    val p1 = MKMapPointForCoordinate(CLLocationCoordinate2DMake(unitLat, unitLng))
-                    val p2 = MKMapPointForCoordinate(CLLocationCoordinate2DMake(target.lat, target.lng))
-                    val r1 = MKMapRectMake(p1.useContents { x }, p1.useContents { y }, 1.0, 1.0)
-                    val r2 = MKMapRectMake(p2.useContents { x }, p2.useContents { y }, 1.0, 1.0)
-                    val combined = MKMapRectUnion(r1, r2)
-                    mapView.setVisibleMapRect(
-                        combined,
-                        edgePadding = UIEdgeInsetsMake(130.0, 56.0, 210.0, 56.0),
-                        animated = true
-                    )
+                if (!chaseCameraActive) {
+                    val target = focusSosTarget ?: activeSosAlerts.firstOrNull()
+                    if (target != null) {
+                        val p1 = MKMapPointForCoordinate(CLLocationCoordinate2DMake(unitLat, unitLng))
+                        val p2 = MKMapPointForCoordinate(CLLocationCoordinate2DMake(target.lat, target.lng))
+                        val r1 = MKMapRectMake(p1.useContents { x }, p1.useContents { y }, 1.0, 1.0)
+                        val r2 = MKMapRectMake(p2.useContents { x }, p2.useContents { y }, 1.0, 1.0)
+                        val combined = MKMapRectUnion(r1, r2)
+                        mapView.setVisibleMapRect(
+                            combined,
+                            edgePadding = UIEdgeInsetsMake(130.0, 56.0, 210.0, 56.0),
+                            animated = true
+                        )
+                    }
                 }
             }
 

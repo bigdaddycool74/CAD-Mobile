@@ -1,4 +1,4 @@
-package com.emeres.mobilecad.ui
+package com.emeres.mobilecad.ui.more
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background

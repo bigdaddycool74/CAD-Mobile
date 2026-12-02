@@ -34,6 +34,7 @@ expect fun PlatformMapView(
     is3dCameraEnabled: Boolean = false,
     chaseCameraActive: Boolean = false,
     isOverviewMode: Boolean = false,
+    routeOverviewTrigger: Int = 0,
     rerouteTrigger: Int = 0,
     onIncidentPinSelected: (ResponseIncident) -> Unit,
     onSosBeaconSelected: (SosAlert) -> Unit = {},

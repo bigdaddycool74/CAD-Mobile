@@ -431,5 +431,7 @@
   "SHIFT_LOG_INVOLVED_PERSON_SUB_FMT": "Personne : {0} ({1})",
   "SHIFT_LOG_INVOLVED_VEHICLE_SUB_FMT": "Véhicule : {0} ({1})",
   "SHIFT_LOG_INVOLVED_CALLER_SUB_FMT": "Appelant : {0}",
-  "INVOLVED_ADDED_TOAST_FMT": "Ajouté à #{0} : {1}"
+  "INVOLVED_ADDED_TOAST_FMT": "Ajouté à #{0} : {1}",
+  "BTN_LOCATE_ON_MAP": "Localiser sur la carte",
+  "LBL_OWN_UNIT": "Cette unité"
 }
