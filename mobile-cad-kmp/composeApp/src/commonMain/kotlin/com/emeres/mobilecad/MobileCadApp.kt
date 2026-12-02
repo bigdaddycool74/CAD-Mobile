@@ -102,6 +102,7 @@ import com.emeres.mobilecad.model.CadScreen
 import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.QueuedCadEvent
 import com.emeres.mobilecad.model.ResponseDetailTab
+import com.emeres.mobilecad.model.ResponseIncident
 import com.emeres.mobilecad.model.ShiftLogEntry
 import com.emeres.mobilecad.model.ThemePreference
 import com.emeres.mobilecad.state.CadViewModel
@@ -109,6 +110,7 @@ import com.emeres.mobilecad.theme.LocalCadPalette
 import com.emeres.mobilecad.theme.MobileCadTheme
 import com.emeres.mobilecad.ui.ChatScreen
 import com.emeres.mobilecad.ui.ConfirmSendSosDialog
+import com.emeres.mobilecad.ui.DispatchAlertBanner
 import com.emeres.mobilecad.ui.LoginScreen
 import com.emeres.mobilecad.ui.MapScreen
 import com.emeres.mobilecad.ui.MyDetailsAndProximityScreen
@@ -153,8 +155,13 @@ fun MobileCadApp() {
         )
     }
     val simulatorModeEnabled = state.locationSource == LocationSource.SIMULATED || state.serverConfig.avlDebugMode
-    val activeIncident = incidents.firstOrNull { it.isActive }
+    val activeIncident = incidents.firstOrNull { it.isActive && !it.isDisposed }
     val selectedIncident = incidents.firstOrNull { it.sequenceNumber == state.selectedIncidentSeq } ?: activeIncident
+    val unacknowledgedCalls = remember(incidents) {
+        incidents
+            .filter { it.isAssignedToMe && !it.isDisposed && !it.isAcknowledged }
+            .sortedWith(compareBy<ResponseIncident> { it.isStacked }.thenBy { it.priority })
+    }
     var showMoreSheet by remember { mutableStateOf(false) }
     var statusMenuExpanded by remember { mutableStateOf(false) }
     var showColdSplash by remember { mutableStateOf(true) }
@@ -211,41 +218,55 @@ fun MobileCadApp() {
                     onLogin = viewModel::login
                 )
             } else {
-                val assignedCount = incidents.count { it.isAssignedToMe }
+                val assignedCount = incidents.count { it.isAssignedToMe && !it.isDisposed }
                 val unreadChatCount = chatThreads.sumOf { it.unreadCount }
 
                 Scaffold(
                     containerColor = palette.background,
                     topBar = {
-                        TopResponderBar(
-                            strings = strings,
-                            language = state.language,
-                            resourceId = state.resourceId,
-                            username = state.username,
-                            activeIncidentSeq = activeIncident?.sequenceNumber,
-                            isConnected = isConnected && !state.simulateDeadZone,
-                            unitStatus = state.unitStatus,
-                            unreadSosCount = state.unreadSosCount,
-                            isSelfSosActive = state.activeSosAlerts.any { it.unitId.equals(state.resourceId, ignoreCase = true) },
-                            isDetailScreen = state.currentScreen == CadScreen.RESPONSE_DETAILS,
-                            statusMenuExpanded = statusMenuExpanded,
-                            onStatusMenuExpandedChange = { statusMenuExpanded = it },
-                            showInlineIncomingSos = true,
-                            onHomeClick = viewModel::navigateHome,
-                            onSendSosClick = { viewModel.openConfirmSendSos(true) },
-                            onIncomingSosBadgeClick = viewModel::openSosAlertsModal,
-                            onActiveIncidentClick = {
-                                activeIncident?.let {
-                                    viewModel.selectIncident(
-                                        it.sequenceNumber,
-                                        openDetails = true,
-                                        returnTo = state.currentScreen
-                                    )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            TopResponderBar(
+                                strings = strings,
+                                language = state.language,
+                                resourceId = state.resourceId,
+                                username = state.username,
+                                activeIncidentSeq = activeIncident?.sequenceNumber,
+                                isConnected = isConnected && !state.simulateDeadZone,
+                                unitStatus = state.unitStatus,
+                                unreadSosCount = state.unreadSosCount,
+                                isSelfSosActive = state.activeSosAlerts.any { it.unitId.equals(state.resourceId, ignoreCase = true) },
+                                isDetailScreen = state.currentScreen == CadScreen.RESPONSE_DETAILS,
+                                statusMenuExpanded = statusMenuExpanded,
+                                onStatusMenuExpandedChange = { statusMenuExpanded = it },
+                                showInlineIncomingSos = true,
+                                onHomeClick = viewModel::navigateHome,
+                                onSendSosClick = { viewModel.openConfirmSendSos(true) },
+                                onIncomingSosBadgeClick = viewModel::openSosAlertsModal,
+                                onActiveIncidentClick = {
+                                    activeIncident?.let {
+                                        viewModel.selectIncident(
+                                            it.sequenceNumber,
+                                            openDetails = true,
+                                            returnTo = state.currentScreen
+                                        )
+                                        viewModel.selectDetailTab(ResponseDetailTab.DETAILS)
+                                    }
+                                },
+                                onStatusSelected = viewModel::changeResourceStatus
+                            )
+                            DispatchAlertBanner(
+                                strings = strings,
+                                language = state.language,
+                                unacknowledgedCalls = unacknowledgedCalls,
+                                elapsedUnacknowledgedSeconds = state.unacknowledgedElapsedSeconds,
+                                isOverdue = state.isDispatchOverdue,
+                                onAcknowledge = viewModel::acknowledgeIncident,
+                                onOpenIncident = { seq ->
+                                    viewModel.selectIncident(seq, openDetails = true, returnTo = state.currentScreen)
                                     viewModel.selectDetailTab(ResponseDetailTab.DETAILS)
                                 }
-                            },
-                            onStatusSelected = viewModel::changeResourceStatus
-                        )
+                            )
+                        }
                     },
                     bottomBar = {
                         val isOpenChatConversation = state.currentScreen == CadScreen.CHAT && state.selectedChatThreadId != null
@@ -338,6 +359,7 @@ fun MobileCadApp() {
                                 onSelectFilter = viewModel::selectFilter,
                                 onSelectIncident = { seq -> viewModel.selectIncident(seq, openDetails = true, returnTo = CadScreen.RESPONSES) },
                                 onAssignIncident = viewModel::assignStackedIncident,
+                                onAcknowledgeIncident = viewModel::acknowledgeIncident,
                                 onNavigateMap = viewModel::startBestRouteFor,
                                 onCreateOnViewCall = viewModel::createOnViewCall
                             )
@@ -355,13 +377,16 @@ fun MobileCadApp() {
                                 onAddNote = viewModel::addNote,
                                 onToggleTask = viewModel::toggleTask,
                                 onFinalize = viewModel::finalizeIncident,
-                                onBestRoute = viewModel::startBestRouteFor
+                                onBestRoute = viewModel::startBestRouteFor,
+                                onAddInvolvedPerson = viewModel::addInvolvedPerson,
+                                onAddInvolvedVehicle = viewModel::addInvolvedVehicle,
+                                onAddInvolvedCaller = viewModel::addInvolvedCaller
                             )
 
                             CadScreen.MAP -> MapScreen(
                                 strings = strings,
                                 language = state.language,
-                                incidents = incidents,
+                                incidents = incidents.filter { !it.isDisposed },
                                 navigationPreference = state.navigationPreference,
                                 unitId = state.resourceId,
                                 unitAgency = state.vehicleAgency,
@@ -401,16 +426,28 @@ fun MobileCadApp() {
                                 onShowToast = viewModel::showToast,
                                 onAssignIncident = viewModel::assignStackedIncident,
                                 onOpenDetails = { inc ->
-                                    viewModel.selectIncident(inc.sequenceNumber, openDetails = true, returnTo = CadScreen.MAP)
-                                    viewModel.selectDetailTab(ResponseDetailTab.DETAILS)
+                                    viewModel.selectIncident(
+                                        inc.sequenceNumber,
+                                        openDetails = true,
+                                        returnTo = CadScreen.MAP,
+                                        initialTab = ResponseDetailTab.DETAILS
+                                    )
                                 },
                                 onOpenNotes = { inc ->
-                                    viewModel.selectIncident(inc.sequenceNumber, openDetails = true, returnTo = CadScreen.MAP)
-                                    viewModel.selectDetailTab(ResponseDetailTab.NOTES)
+                                    viewModel.selectIncident(
+                                        inc.sequenceNumber,
+                                        openDetails = true,
+                                        returnTo = CadScreen.MAP,
+                                        initialTab = ResponseDetailTab.NOTES
+                                    )
                                 },
                                 onOpenUnits = { inc ->
-                                    viewModel.selectIncident(inc.sequenceNumber, openDetails = true, returnTo = CadScreen.MAP)
-                                    viewModel.selectDetailTab(ResponseDetailTab.UNITS_TASKS)
+                                    viewModel.selectIncident(
+                                        inc.sequenceNumber,
+                                        openDetails = true,
+                                        returnTo = CadScreen.MAP,
+                                        initialTab = ResponseDetailTab.UNITS_TASKS
+                                    )
                                 }
                             )
 
@@ -479,7 +516,7 @@ fun MobileCadApp() {
                                 vehicleId = state.vehicleId,
                                 lat = unitLat,
                                 lng = unitLng,
-                                nearbyIncidents = incidents.filter { !it.isActive },
+                                nearbyIncidents = incidents.filter { !it.isActive && !it.isDisposed },
                                 isProximity = true,
                                 onSelfAssign = viewModel::assignStackedIncident
                             )
@@ -494,6 +531,7 @@ fun MobileCadApp() {
                                 locationSource = state.locationSource,
                                 simulatedAddress = state.simulatedAddress,
                                 showMapGpsTelemetry = state.showMapGpsTelemetry,
+                                autoDispatchOnAvailable = state.autoDispatchOnAvailable,
                                 voiceGuidanceMode = state.voiceGuidanceMode,
                                 serverConfig = state.serverConfig,
                                 onSelectTheme = viewModel::setThemePreference,
@@ -505,6 +543,8 @@ fun MobileCadApp() {
                                 onSimulatedAddressChange = viewModel::setSimulatedAddress,
                                 onApplySimulatedAddress = viewModel::applySimulatedAddress,
                                 onToggleMapGpsTelemetry = viewModel::setShowMapGpsTelemetry,
+                                onToggleAutoDispatchOnAvailable = viewModel::setAutoDispatchOnAvailable,
+                                onSimulateDispatchCall = viewModel::simulateIncomingDispatchCall,
                                 onSelectVoiceGuidance = viewModel::setVoiceGuidanceMode,
                                 onOpenServerConfig = { viewModel.openServerSettings(true) }
                             )

@@ -109,7 +109,8 @@ enum class ResponseDetailTab {
 enum class ResponseFilter {
     MY_RESPONSES,
     WAITING,
-    ALL
+    ALL,
+    CLOSED
 }
 
 @Serializable
@@ -154,9 +155,12 @@ data class AffectedPerson(
     val id: String,
     val fullName: String,
     val involvement: String,
-    val age: Int,
+    val age: Int = 0,
     val medicareNumber: String? = null,
-    val destinationHospital: String? = null
+    val destinationHospital: String? = null,
+    val ageOrDob: String? = null,
+    val phone: String? = null,
+    val notes: String? = null
 )
 
 @Serializable
@@ -165,14 +169,17 @@ data class AffectedVehicle(
     val plate: String,
     val makeModel: String,
     val color: String,
-    val involvement: String
+    val involvement: String,
+    val provinceState: String? = null,
+    val notes: String? = null
 )
 
 @Serializable
 data class CallerInfo(
     val name: String,
     val phone: String,
-    val notes: String
+    val notes: String,
+    val relationOrLocation: String? = null
 )
 
 @Serializable
@@ -192,6 +199,10 @@ data class ResponseIncident(
     val isAssignedToMe: Boolean,
     val isActive: Boolean,
     val isWaiting: Boolean = false,
+    val isStacked: Boolean = false,
+    val isAcknowledged: Boolean = true,
+    val acknowledgedAt: String? = null,
+    val isDisposed: Boolean = false,
     val lat: Double,
     val lng: Double,
     val dispatchedResources: List<String>,
@@ -434,7 +445,8 @@ data class ChatThread(
     val isBolo: Boolean = false,
     val isAcknowledged: Boolean = false,
     val acknowledgedAt: String? = null,
-    val boloCategory: String? = null
+    val boloCategory: String? = null,
+    val lastActivityOrder: Long = 0L
 ) {
     val hasUnreadUrgent: Boolean
         get() = unreadCount > 0 && messages.any { it.isUrgent }

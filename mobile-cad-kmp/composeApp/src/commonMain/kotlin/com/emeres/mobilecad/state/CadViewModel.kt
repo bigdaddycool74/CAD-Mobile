@@ -24,11 +24,18 @@ import com.emeres.mobilecad.model.MsiQueryResult
 import com.emeres.mobilecad.model.NavigationPreference
 import com.emeres.mobilecad.model.OfflineSyncActionType
 import com.emeres.mobilecad.model.PlatformLine
+import com.emeres.mobilecad.model.AffectedPerson
+import com.emeres.mobilecad.model.AffectedVehicle
+import com.emeres.mobilecad.model.CallerInfo
+import com.emeres.mobilecad.model.PremiseCaution
+import com.emeres.mobilecad.model.PremiseCautionSeverity
 import com.emeres.mobilecad.model.QueuedCadEvent
 import com.emeres.mobilecad.model.ResourceStatus
 import com.emeres.mobilecad.model.ResponseDetailTab
 import com.emeres.mobilecad.model.ResponseFilter
 import com.emeres.mobilecad.model.ResponseIncident
+import com.emeres.mobilecad.model.ResponseNote
+import com.emeres.mobilecad.model.ResponseTask
 import com.emeres.mobilecad.model.ServerConfig
 import com.emeres.mobilecad.model.ShiftLogEntry
 import com.emeres.mobilecad.model.ShiftLogKind
@@ -45,6 +52,7 @@ import com.emeres.mobilecad.platform.PlatformVoiceGuidance
 import com.emeres.mobilecad.ui.UnitAgency
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,6 +112,9 @@ data class CadUiState(
     val selectedChatThreadId: String? = null,
     val elapsedTickerSeconds: Int = 0,
     val simulateDeadZone: Boolean = false,
+    val autoDispatchOnAvailable: Boolean = false,
+    val unacknowledgedElapsedSeconds: Int = 0,
+    val isDispatchOverdue: Boolean = false,
     val syncedEventCount: Int = 14,
     val lastSyncedTime: String = "14:30",
     val offlineQueue: List<QueuedCadEvent> = emptyList(),
@@ -181,6 +192,7 @@ class CadViewModel(
             runCatching { VoiceGuidanceMode.valueOf(it) }.getOrNull()
         } ?: VoiceGuidanceMode.AUTO_DEVICE
         val savedShowGpsTelemetry = AppStorage.getString("pref_show_gps_telemetry")?.toBooleanStrictOrNull() ?: false
+        val savedAutoDispatch = AppStorage.getString("pref_auto_dispatch_available")?.toBooleanStrictOrNull() ?: false
         val savedServer = AppStorage.getString("pref_server_config")?.let {
             runCatching { json.decodeFromString<ServerConfig>(it) }.getOrNull()
         } ?: ServerConfig()
@@ -203,6 +215,7 @@ class CadViewModel(
             simulatedAddress = savedSimulatedAddress,
             voiceGuidanceMode = savedVoiceMode,
             showMapGpsTelemetry = savedShowGpsTelemetry,
+            autoDispatchOnAvailable = savedAutoDispatch,
             currentScreen = landing,
             serverConfig = savedServer,
             cachedBiometricSession = savedSession,
@@ -226,6 +239,15 @@ class CadViewModel(
     val fleetUnits: StateFlow<List<FleetUnitMarker>> = _fleetUnits.asStateFlow()
     private var fleetAnchorLat: Double = avl.currentLat.value
     private var fleetAnchorLng: Double = avl.currentLng.value
+
+    private var autoDispatchJob: Job? = null
+    private var repeatAlertJob: Job? = null
+    private val unackedElapsedBySeq = mutableMapOf<String, Int>()
+    private val overdueLoggedSeqs = mutableSetOf<String>()
+    private var simulatedIncidentCounter: Int = 20
+    private var lastSimulatedAddress: String? = null
+    private var lastSimulatedCallType: String? = null
+    private var simulatedScenarioCursor: Int = 0
 
     private fun seedFleetAround(baseLat: Double, baseLng: Double): List<FleetUnitMarker> = listOf(
         FleetUnitMarker(
@@ -636,6 +658,8 @@ class CadViewModel(
     }
 
     fun logout() {
+        cancelAutoDispatchTimer()
+        stopRepeatAlertLoop()
         cadBus.disconnect()
         _uiState.update {
             it.copy(
@@ -652,7 +676,11 @@ class CadViewModel(
     fun navigateHome() {
         _uiState.update {
             val home = if (it.homeMode == HomeMode.MAP_CENTRIC) CadScreen.MAP else CadScreen.RESPONSES
-            it.copy(currentScreen = home, selectedChatThreadId = null)
+            it.copy(
+                currentScreen = home,
+                selectedDetailTab = ResponseDetailTab.DETAILS,
+                selectedChatThreadId = null
+            )
         }
     }
 
@@ -660,16 +688,27 @@ class CadViewModel(
         _uiState.update {
             it.copy(
                 currentScreen = screen,
+                selectedDetailTab = if (screen != CadScreen.RESPONSE_DETAILS) ResponseDetailTab.DETAILS else it.selectedDetailTab,
                 selectedChatThreadId = if (screen != CadScreen.CHAT) null else it.selectedChatThreadId
             )
         }
     }
 
-    fun selectIncident(seq: String, openDetails: Boolean = true, returnTo: CadScreen = CadScreen.RESPONSES) {
+    fun selectIncident(
+        seq: String,
+        openDetails: Boolean = true,
+        returnTo: CadScreen = CadScreen.RESPONSES,
+        initialTab: ResponseDetailTab = ResponseDetailTab.DETAILS
+    ) {
         _uiState.update {
             it.copy(
                 selectedIncidentSeq = seq,
                 returnToTab = returnTo,
+                selectedDetailTab = when {
+                    openDetails -> initialTab
+                    it.selectedIncidentSeq != seq -> ResponseDetailTab.DETAILS
+                    else -> it.selectedDetailTab
+                },
                 currentScreen = if (openDetails) CadScreen.RESPONSE_DETAILS else it.currentScreen
             )
         }
@@ -677,7 +716,10 @@ class CadViewModel(
 
     fun navigateBackFromDetails() {
         _uiState.update {
-            it.copy(currentScreen = it.returnToTab)
+            it.copy(
+                currentScreen = it.returnToTab,
+                selectedDetailTab = ResponseDetailTab.DETAILS
+            )
         }
     }
 
@@ -876,11 +918,626 @@ class CadViewModel(
                 )
             }
         }
+        if (status == ResourceStatus.AVAILABLE) {
+            maybeScheduleAutoDispatch()
+        } else {
+            cancelAutoDispatchTimer()
+        }
+    }
+
+    fun setAutoDispatchOnAvailable(enabled: Boolean) {
+        AppStorage.putString("pref_auto_dispatch_available", enabled.toString())
+        _uiState.update { it.copy(autoDispatchOnAvailable = enabled) }
+        if (enabled) {
+            maybeScheduleAutoDispatch()
+        } else {
+            cancelAutoDispatchTimer()
+        }
+    }
+
+    private fun cancelAutoDispatchTimer() {
+        autoDispatchJob?.cancel()
+        autoDispatchJob = null
+    }
+
+    private fun stopRepeatAlertLoop() {
+        repeatAlertJob?.cancel()
+        repeatAlertJob = null
+        unackedElapsedBySeq.clear()
+        overdueLoggedSeqs.clear()
+        _uiState.update {
+            if (it.unacknowledgedElapsedSeconds == 0 && !it.isDispatchOverdue) it
+            else it.copy(unacknowledgedElapsedSeconds = 0, isDispatchOverdue = false)
+        }
+    }
+
+    private fun currentUnacknowledgedQueue(): List<ResponseIncident> =
+        incidents.value
+            .filter { it.isAssignedToMe && !it.isDisposed && !it.isAcknowledged }
+            .sortedWith(compareBy<ResponseIncident> { it.isStacked }.thenBy { it.priority })
+
+    private fun syncUnacknowledgedAlertLoop() {
+        val pending = currentUnacknowledgedQueue()
+        if (pending.isEmpty()) {
+            stopRepeatAlertLoop()
+            return
+        }
+        val activeSeqs = pending.map { it.sequenceNumber }.toSet()
+        unackedElapsedBySeq.keys.retainAll(activeSeqs)
+        overdueLoggedSeqs.retainAll(activeSeqs)
+        pending.forEach { inc ->
+            unackedElapsedBySeq.putIfAbsent(inc.sequenceNumber, 0)
+        }
+        val lead = pending.first()
+        val leadElapsed = unackedElapsedBySeq[lead.sequenceNumber] ?: 0
+        _uiState.update {
+            it.copy(
+                unacknowledgedElapsedSeconds = leadElapsed,
+                isDispatchOverdue = leadElapsed >= 30
+            )
+        }
+        if (repeatAlertJob?.isActive == true) return
+
+        repeatAlertJob = scope.launch {
+            while (true) {
+                delay(1000L)
+                val queue = currentUnacknowledgedQueue()
+                if (queue.isEmpty()) {
+                    stopRepeatAlertLoop()
+                    break
+                }
+                val newEscalationEntries = mutableListOf<ShiftLogEntry>()
+                val stateNow = _uiState.value
+                val lang = stateNow.language
+                val unitId = stateNow.resourceId
+                val ts = currentShiftTimeLabel()
+                val nowEpoch = currentEpochMillis()
+
+                queue.forEach { inc ->
+                    val nextSec = (unackedElapsedBySeq[inc.sequenceNumber] ?: 0) + 1
+                    unackedElapsedBySeq[inc.sequenceNumber] = nextSec
+                    if (nextSec >= 30 && overdueLoggedSeqs.add(inc.sequenceNumber)) {
+                        cadBus.addIncidentNote(
+                            sequenceNumber = inc.sequenceNumber,
+                            author = "$unitId Alert",
+                            text = CadDictionary.getForLanguage(lang, "TIMELINE_OVERDUE_NOTE_FMT", ts),
+                            attachmentName = null,
+                            entryKind = "STATUS"
+                        )
+                        newEscalationEntries += ShiftLogEntry(
+                            id = "SL-OVD-${inc.sequenceNumber}-${stateNow.elapsedTickerSeconds}",
+                            timestamp = ts,
+                            epochMillis = nowEpoch,
+                            title = CadDictionary.getForLanguage(lang, "SHIFT_LOG_OVERDUE_TITLE_FMT", inc.sequenceNumber),
+                            subtitle = CadDictionary.getForLanguage(lang, "SHIFT_LOG_OVERDUE_SUB_FMT", unitId, ts),
+                            kind = ShiftLogKind.DISPATCH
+                        )
+                    }
+                }
+
+                val currentLead = queue.first()
+                val currentLeadSec = unackedElapsedBySeq[currentLead.sequenceNumber] ?: 0
+                if (currentLeadSec > 0 && currentLeadSec % 12 == 0) {
+                    PlatformChatAudio.playDispatchAlert(priority = currentLead.priority)
+                }
+
+                _uiState.update { cur ->
+                    cur.copy(
+                        unacknowledgedElapsedSeconds = currentLeadSec,
+                        isDispatchOverdue = currentLeadSec >= 30,
+                        shiftLogEntries = if (newEscalationEntries.isEmpty()) cur.shiftLogEntries else cur.shiftLogEntries + newEscalationEntries
+                    )
+                }
+            }
+        }
+    }
+
+    private fun maybeScheduleAutoDispatch() {
+        cancelAutoDispatchTimer()
+        val st = _uiState.value
+        val hasActiveCall = incidents.value.any { it.isAssignedToMe && it.isActive && !it.isDisposed }
+        if (!st.isLoggedIn || !st.autoDispatchOnAvailable || st.unitStatus != ResourceStatus.AVAILABLE || hasActiveCall) {
+            return
+        }
+        autoDispatchJob = scope.launch {
+            delay(10_000L)
+            val current = _uiState.value
+            val stillNoActive = incidents.value.none { it.isAssignedToMe && it.isActive && !it.isDisposed }
+            if (current.isLoggedIn && current.autoDispatchOnAvailable && current.unitStatus == ResourceStatus.AVAILABLE && stillNoActive) {
+                simulateIncomingDispatchCall()
+            }
+        }
+    }
+
+    private data class SimulatedCallTemplate(
+        val typeCode: String,
+        val priority: Int,
+        val alarmLevel: Int,
+        val noteEn: String,
+        val noteFr: String,
+        val taskEn: String?,
+        val taskFr: String?,
+        val finalizationCodes: List<String>,
+        val cautions: List<PremiseCaution> = emptyList()
+    )
+
+    private data class SimulatedLocation(
+        val address: String,
+        val crossStreet: String,
+        val dispatchGroup: String,
+        val lat: Double,
+        val lng: Double
+    )
+
+    private val montrealLavalLocations = listOf(
+        SimulatedLocation("3030 BOUL SAINT-MARTIN O LAV", "Av du Cosmodôme / Autoroute 15", "LAVAL-CENTRE", 45.5579, -73.7495),
+        SimulatedLocation("AUTOROUTE 15 NORD KM 12 LAV", "Sortie 10 — Boul de la Concorde", "LAVAL-OUEST", 45.5652, -73.7364),
+        SimulatedLocation("1250 RUE SAINTE-CATHERINE O MTL", "Rue de la Montagne / Rue Drummond", "MTL-CENTRE", 45.4986, -73.5734),
+        SimulatedLocation("800 BOUL RENÉ-LÉVESQUE O MTL", "Rue University / Av Union", "MTL-CENTRE", 45.5008, -73.5682),
+        SimulatedLocation("1555 BOUL DES LAURENTIDES LAV", "Boul de la Concorde E / Rue Cartier", "LAVAL-EST", 45.5768, -73.6924),
+        SimulatedLocation("4100 AV DU PARC MTL", "Rue Rachel O / Av Duluth", "MTL-PLATEAU", 45.5159, -73.5825),
+        SimulatedLocation("5400 BOUL TASCHEREAU BROSSARD", "Boul Provencher / Rue Lapinière", "RIVE-SUD", 45.4718, -73.4675),
+        SimulatedLocation("2750 BOUL CÔTE-VERTU MTL", "Rue Alexis-Nihon / Boul Marcel-Laurin", "MTL-OUEST", 45.5074, -73.7026),
+        SimulatedLocation("1950 BOUL CURÉ-LABELLE LAV", "Boul Notre-Dame / Rue Saint-Elzéar", "LAVAL-OUEST", 45.5561, -73.7672),
+        SimulatedLocation("6800 RUE JEAN-TALON E MTL", "Boul Langelier / Rue de la Vienne", "MTL-EST", 45.5881, -73.5738),
+        SimulatedLocation("3450 RUE SAINT-DENIS MTL", "Rue Sherbrooke E / Rue Ontario E", "MTL-CENTRE", 45.5174, -73.5688),
+        SimulatedLocation("900 BOUL DE MAISONNEUVE E MTL", "Rue Saint-André / Rue Berri", "MTL-CENTRE", 45.5162, -73.5594)
+    )
+
+    private fun scenariosForAgency(agency: UnitAgency): List<SimulatedCallTemplate> = when (agency) {
+        UnitAgency.EMS -> listOf(
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_CARDIAC_ARREST",
+                priority = 1,
+                alarmLevel = 4,
+                noteEn = "68yo male collapsed in lobby, bystander CPR in progress, AED requested.",
+                noteFr = "Homme 68 ans effondré dans le hall, RCR en cours par témoin, DEA demandé.",
+                taskEn = "Initiate ACLS & confirm receiving trauma/cardiac center",
+                taskFr = "Initier protocole RCR/DEA et confirmer hôpital receveur",
+                finalizationCodes = listOf("Transported to Hospital", "Pronounced on Scene", "Care Transferred"),
+                cautions = listOf(PremiseCaution("SECURITY ACCESS CODE 2910", PremiseCautionSeverity.OPERATIONAL))
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_RESPIRATORY_DISTRESS",
+                priority = 1,
+                alarmLevel = 3,
+                noteEn = "52yo female with acute shortness of breath and wheezing, history of severe asthma.",
+                noteFr = "Femme 52 ans en détresse respiratoire aiguë, antécédents d'asthme sévère.",
+                taskEn = "Assess SpO2 & administer bronchodilator protocol",
+                taskFr = "Évaluer SpO2 et administrer protocole bronchodilatateur",
+                finalizationCodes = listOf("Transported to Hospital", "Patient Refused Transport")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_CHEST_PAIN",
+                priority = 2,
+                alarmLevel = 2,
+                noteEn = "59yo male reporting substernal pressure radiating to left arm, diaphoretic.",
+                noteFr = "Homme 59 ans avec douleur rétrosternale irradiant au bras gauche, diaphorétique.",
+                taskEn = "Obtain 12-lead ECG within 5 min",
+                taskFr = "Effectuer ECG 12 dérivations dans les 5 min",
+                finalizationCodes = listOf("Transported to Hospital", "Patient Refused Care")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_MVA_INJURY",
+                priority = 2,
+                alarmLevel = 3,
+                noteEn = "2-vehicle rear-end collision on ramp, driver conscious complaining of neck pain.",
+                noteFr = "Collision arrière 2 véhicules sur bretelle, conducteur conscient avec douleur cervicale.",
+                taskEn = "Assess C-spine & coordinate traffic safety with PD",
+                taskFr = "Évaluer colonne cervicale et coordonner sécurité avec police",
+                finalizationCodes = listOf("Transported to Hospital", "Patient Refused Transport", "No Injury Found")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_FALL_INJURY",
+                priority = 3,
+                alarmLevel = 1,
+                noteEn = "74yo female slipped on front steps, alert and oriented, suspected wrist sprain.",
+                noteFr = "Femme 74 ans tombée sur les marches, alerte et orientée, entorse poignet suspectée.",
+                taskEn = "Splint extremity & verify medication list",
+                taskFr = "Immobiliser le membre et vérifier liste de médicaments",
+                finalizationCodes = listOf("Transported to Hospital", "Patient Refused Transport", "Treated & Released")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_WELLNESS_CHECK",
+                priority = 3,
+                alarmLevel = 1,
+                noteEn = "Family unable to reach elderly resident since morning, building concierge on site.",
+                noteFr = "Famille sans nouvelles d'un résident âgé depuis ce matin, concierge sur place.",
+                taskEn = "Confirm patient status & vitals",
+                taskFr = "Vérifier l'état du résident et signes vitaux",
+                finalizationCodes = listOf("Patient OK — No Transport", "Transported to Hospital", "Unable to Locate")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_INTERFACILITY_TRANSFER",
+                priority = 4,
+                alarmLevel = 1,
+                noteEn = "Scheduled non-urgent transfer from clinic to Hôpital Cité-de-la-Santé, stable vitals.",
+                noteFr = "Transfert planifié non urgent de la clinique vers Hôpital Cité-de-la-Santé, stable.",
+                taskEn = "Confirm transfer paperwork & receiving bed",
+                taskFr = "Confirmer dossier de transfert et lit receveur",
+                finalizationCodes = listOf("Transfer Completed", "Cancelled by Facility")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_LIFT_ASSIST",
+                priority = 4,
+                alarmLevel = 1,
+                noteEn = "Mobility-impaired resident slid from wheelchair, uninjured, requires lift assistance.",
+                noteFr = "Résident à mobilité réduite glissé de son fauteuil, sans blessure, aide au relevage.",
+                taskEn = "Assist safely & confirm no secondary injury",
+                taskFr = "Relever sécuritairement et confirmer absence de blessure",
+                finalizationCodes = listOf("Assist Completed — No Transport", "Patient Refused Care")
+            )
+        )
+        UnitAgency.FIRE -> listOf(
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_STRUCTURE_FIRE",
+                priority = 1,
+                alarmLevel = 4,
+                noteEn = "Heavy dark smoke reported from 3rd-floor residential balcony, occupants evacuating.",
+                noteFr = "Fumée noire épaisse signalée au 3e étage résidentiel, évacuation en cours.",
+                taskEn = "Establish water supply & primary search",
+                taskFr = "Établir alimentation en eau et recherche primaire",
+                finalizationCodes = listOf("Fire Extinguished", "Under Control — Handed to Prevention"),
+                cautions = listOf(PremiseCaution("KNOX BOX #3104 • STANDPIPE WEST", PremiseCautionSeverity.OPERATIONAL))
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_GAS_LEAK",
+                priority = 1,
+                alarmLevel = 3,
+                noteEn = "Excavation crew struck exterior natural gas service line, strong odor in sector.",
+                noteFr = "Équipe d'excavation a heurté conduite de gaz naturel extérieure, forte odeur.",
+                taskEn = "Establish 50m exclusion zone & monitor LEL",
+                taskFr = "Établir périmètre 50 m et surveiller LIE",
+                finalizationCodes = listOf("Secured — Utility On Scene", "False Alarm — No Reading"),
+                cautions = listOf(PremiseCaution("FLAMMABLE VAPOR HAZARD", PremiseCautionSeverity.HIGH_RISK))
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_VEHICLE_FIRE",
+                priority = 2,
+                alarmLevel = 2,
+                noteEn = "Passenger vehicle engine compartment smoking heavily on right shoulder, driver clear.",
+                noteFr = "Compartiment moteur d'un véhicule en fumée sur l'accotement droit, conducteur sorti.",
+                taskEn = "Deploy attack line & confirm fuel containment",
+                taskFr = "Déployer lance d'attaque et vérifier fuite de carburant",
+                finalizationCodes = listOf("Extinguished & Overhauled", "Mechanical Overheat Only")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_FIRE_ALARM",
+                priority = 2,
+                alarmLevel = 2,
+                noteEn = "Automatic commercial pull-station activation, Zone 2 lobby, keyholder en route.",
+                noteFr = "Déclenchement automatique avertisseur manuel commercial, Zone 2, responsable en route.",
+                taskEn = "Inspect fire panel & verify Zone 2",
+                taskFr = "Vérifier panneau d'alarme et inspecter Zone 2",
+                finalizationCodes = listOf("False Alarm — Panel Reset", "System Malfunction")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_CO_ALARM",
+                priority = 3,
+                alarmLevel = 1,
+                noteEn = "Residential carbon monoxide detector sounding in basement, no symptoms reported.",
+                noteFr = "Détecteur de monoxyde de carbone en alarme au sous-sol, aucun symptôme signalé.",
+                taskEn = "Perform multi-gas sweep of all levels",
+                taskFr = "Effectuer relevé multigaz sur tous les étages",
+                finalizationCodes = listOf("Zero Reading — Faulty Detector", "Ventilated & Cleared")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_ELEVATOR_RESCUE",
+                priority = 3,
+                alarmLevel = 1,
+                noteEn = "2 occupants stuck in elevator between floors 4 and 5, calm, intercom active.",
+                noteFr = "2 personnes coincées dans l'ascenseur entre les 4e et 5e étages, calmes.",
+                taskEn = "Lock out power & coordinate elevator technician",
+                taskFr = "Couper alimentation et coordonner technicien",
+                finalizationCodes = listOf("Occupants Safely Extricated", "Cleared Prior to Arrival")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_SMOKE_INVESTIGATION",
+                priority = 4,
+                alarmLevel = 1,
+                noteEn = "Caller reports faint burning odor near commercial rooftop HVAC unit.",
+                noteFr = "Appelant signale légère odeur de brûlé près de l'unité CVAC commerciale.",
+                taskEn = "Thermal camera check of mechanical room",
+                taskFr = "Vérification caméra thermique salle mécanique",
+                finalizationCodes = listOf("No Hazard Found", "Referred to Building Maintenance")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_HYDRANT_INSPECTION",
+                priority = 4,
+                alarmLevel = 1,
+                noteEn = "Post-repair alarm panel verification & hydrant clearance check requested.",
+                noteFr = "Vérification post-réparation du panneau d'alarme et dégagement de borne demandé.",
+                taskEn = "Confirm panel normal & log inspection",
+                taskFr = "Confirmer panneau normal et consigner vérification",
+                finalizationCodes = listOf("Inspection Completed", "Referred to Prevention")
+            )
+        )
+        UnitAgency.POLICE -> listOf(
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_ASSAULT_IN_PROGRESS",
+                priority = 1,
+                alarmLevel = 4,
+                noteEn = "911 caller reports physical altercation outside metro entrance, suspect still on scene.",
+                noteFr = "Appelant 911 signale altercation physique devant l'entrée du métro, suspect sur place.",
+                taskEn = "Secure scene & separate involved parties",
+                taskFr = "Sécuriser les lieux et séparer les personnes impliquées",
+                finalizationCodes = listOf("Arrest Made — Report Written", "Gone on Arrival", "Parties Separated"),
+                cautions = listOf(PremiseCaution("POTENTIAL VIOLENCE / CROWD", PremiseCautionSeverity.HIGH_RISK))
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_DOMESTIC_DISTURBANCE",
+                priority = 1,
+                alarmLevel = 3,
+                noteEn = "Neighbor reports loud argument and banging in Apt 304, backup unit assigned.",
+                noteFr = "Voisin signale dispute violente et coups à l'app. 304, unité de renfort assignée.",
+                taskEn = "Coordinate two-unit approach & verify safety",
+                taskFr = "Coordonner approche à deux unités et vérifier sécurité",
+                finalizationCodes = listOf("Report Written", "Peace Restored", "Arrest Made")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_INTRUSION_ALARM",
+                priority = 2,
+                alarmLevel = 2,
+                noteEn = "Motion sensor triggered in rear stockroom after hours, monitoring company notified.",
+                noteFr = "Détecteur de mouvement déclenché dans l'arrière-boutique hors heures d'ouverture.",
+                taskEn = "Check perimeter doors & rear alley",
+                taskFr = "Vérifier portes périmétriques et ruelle arrière",
+                finalizationCodes = listOf("Premise Secure — False Alarm", "Forced Entry — Report Written")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_SUSPICIOUS_VEHICLE",
+                priority = 2,
+                alarmLevel = 2,
+                noteEn = "Unlit dark sedan idling behind commercial plaza for 40 min, plate partially obscured.",
+                noteFr = "Berline foncée feux éteints derrière centre commercial depuis 40 min.",
+                taskEn = "Run CRPQ/SAAQ plate check & identify occupants",
+                taskFr = "Vérifier plaque CRPQ/SAAQ et identifier occupants",
+                finalizationCodes = listOf("Checked — No Offense", "Vehicle Gone on Arrival", "Citation Issued")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_MINOR_COLLISION",
+                priority = 3,
+                alarmLevel = 1,
+                noteEn = "2-car fender-bender in right lane, no injuries, drivers exchanging info but blocking bus lane.",
+                noteFr = "Accrochage 2 véhicules voie de droite, sans blessé, voie d'autobus obstruée.",
+                taskEn = "Assist moving vehicles & complete joint report",
+                taskFr = "Dégager les véhicules et assister constat amiable",
+                finalizationCodes = listOf("Report Written", "Cleared — Drivers Exchanged Info")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_WELLNESS_CHECK",
+                priority = 3,
+                alarmLevel = 1,
+                noteEn = "Employer concerned after staff member missed shift and phone went straight to voicemail.",
+                noteFr = "Employeur inquiet suite à une absence inhabituelle, boîte vocale directe.",
+                taskEn = "Make contact & confirm wellbeing",
+                taskFr = "Établir contact et confirmer bien-être",
+                finalizationCodes = listOf("Subject Safe & Verified", "Referred to EMS", "No Answer — Follow-Up")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_NOISE_COMPLAINT",
+                priority = 4,
+                alarmLevel = 1,
+                noteEn = "Repeated noise complaint regarding amplified music from ground-floor patio.",
+                noteFr = "Plainte de bruit récurrente concernant musique amplifiée sur terrasse au rez-de-chaussée.",
+                taskEn = "Advise occupant & document bylaw warning",
+                taskFr = "Aviser l'occupant et consigner avertissement municipal",
+                finalizationCodes = listOf("Warning Issued", "Quiet on Arrival", "Bylaw Infraction Issued")
+            ),
+            SimulatedCallTemplate(
+                typeCode = "INC_TYPE_PARKING_OBSTRUCTION",
+                priority = 4,
+                alarmLevel = 1,
+                noteEn = "Delivery van parked across fire lane and driveway entrance, driver not located.",
+                noteFr = "Fourgonnette stationnée devant voie pompier et entrée charretière, conducteur absent.",
+                taskEn = "Issue ticket & arrange towing if driver absent",
+                taskFr = "Émettre constat et demander remorquage au besoin",
+                finalizationCodes = listOf("Vehicle Moved by Driver", "Ticket & Towed", "Gone on Arrival")
+            )
+        )
+    }
+
+    fun simulateIncomingDispatchCall() {
+        cancelAutoDispatchTimer()
+        val state = _uiState.value
+        val lang = state.language
+        val isFrench = lang == AppLanguage.FR
+        val unitId = state.resourceId
+        val ts = currentShiftTimeLabel()
+        val nowEpoch = currentEpochMillis()
+
+        val pool = scenariosForAgency(state.vehicleAgency)
+        // Pick a varied scenario avoiding repeating the exact same call nature back-to-back
+        val candidateScenarios = pool.filter { it.typeCode != lastSimulatedCallType }.ifEmpty { pool }
+        val scenario = candidateScenarios[(simulatedScenarioCursor * 3 + state.elapsedTickerSeconds) % candidateScenarios.size]
+        simulatedScenarioCursor += 1
+
+        // Pick a Greater Montreal / Laval address avoiding repeating the exact same address back-to-back
+        val candidateLocations = montrealLavalLocations.filter { it.address != lastSimulatedAddress }.ifEmpty { montrealLavalLocations }
+        val location = candidateLocations[(simulatedScenarioCursor * 5 + state.elapsedTickerSeconds) % candidateLocations.size]
+
+        lastSimulatedCallType = scenario.typeCode
+        lastSimulatedAddress = location.address
+
+        simulatedIncidentCounter += 1
+        val seq = "261201-${simulatedIncidentCounter.toString().padStart(4, '0')}"
+
+        val ongoingStatuses = setOf(
+            ResourceStatus.DISPATCHED,
+            ResourceStatus.EN_ROUTE,
+            ResourceStatus.ON_SCENE,
+            ResourceStatus.TRANSPORTING
+        )
+        val hasActiveOngoing = incidents.value.any { it.isAssignedToMe && it.isActive && !it.isDisposed } &&
+            state.unitStatus in ongoingStatuses
+
+        val agencyName = when (state.vehicleAgency) {
+            UnitAgency.EMS -> "Urgences-santé"
+            UnitAgency.FIRE -> "SIM / SSIL"
+            UnitAgency.POLICE -> "SPVM / SPL"
+        }
+        val dispatcherAuthor = when (state.vehicleAgency) {
+            UnitAgency.EMS -> "CTI1 Dispatch"
+            UnitAgency.FIRE -> "CAUC Fire Dispatch"
+            UnitAgency.POLICE -> "CRU Police Dispatch"
+        }
+        val noteBody = if (isFrench) scenario.noteFr else scenario.noteEn
+        val taskTitle = if (isFrench) scenario.taskFr else scenario.taskEn
+        val initialTasks = if (!taskTitle.isNullOrBlank()) {
+            listOf(ResponseTask("T-SIM-$simulatedIncidentCounter", taskTitle, false))
+        } else emptyList()
+
+        val newIncident = ResponseIncident(
+            sequenceNumber = seq,
+            responseType = scenario.typeCode,
+            priority = scenario.priority,
+            status = if (hasActiveOngoing) "Stacked" else "Dispatched",
+            address = location.address,
+            crossStreet = location.crossStreet,
+            alarmLevel = scenario.alarmLevel,
+            origin = "CAD",
+            dispatchGroup = location.dispatchGroup,
+            agency = agencyName,
+            createdTime = ts,
+            elapsedSeconds = 0,
+            isAssignedToMe = true,
+            isActive = !hasActiveOngoing,
+            isWaiting = false,
+            isStacked = hasActiveOngoing,
+            isAcknowledged = false,
+            acknowledgedAt = null,
+            isDisposed = false,
+            lat = location.lat,
+            lng = location.lng,
+            dispatchedResources = listOf(if (hasActiveOngoing) "(S)$unitId" else "(A)$unitId"),
+            notes = listOf(
+                ResponseNote(
+                    id = "N-SIM-$simulatedIncidentCounter",
+                    timestamp = ts,
+                    author = dispatcherAuthor,
+                    workstation = "CAD-SIM",
+                    text = noteBody,
+                    entryKind = "DISPATCH"
+                )
+            ),
+            tasks = initialTasks,
+            persons = emptyList(),
+            vehicles = emptyList(),
+            callers = listOf(CallerInfo("911 Caller", "514-555-01${(10..99).random()}", noteBody.take(48))),
+            availableFinalizationCodes = scenario.finalizationCodes,
+            premiseCautions = scenario.cautions
+        )
+
+        cadBus.addSimulatedIncident(newIncident)
+        if (!hasActiveOngoing) {
+            cadBus.updateUnitStatus(unitId, ResourceStatus.DISPATCHED)
+        }
+        unackedElapsedBySeq[seq] = 0
+        PlatformChatAudio.playDispatchAlert(priority = scenario.priority)
+        syncUnacknowledgedAlertLoop()
+
+        val localizedType = CadDictionary.localizeIncidentType(scenario.typeCode, lang)
+        val logTitle = if (hasActiveOngoing) {
+            CadDictionary.getForLanguage(lang, "SHIFT_LOG_STACKED_TITLE_FMT", seq)
+        } else {
+            CadDictionary.getForLanguage(lang, "SHIFT_LOG_DISPATCH_TITLE_FMT", seq)
+        }
+        val logEntry = ShiftLogEntry(
+            id = "SL-SIM-$simulatedIncidentCounter",
+            timestamp = ts,
+            epochMillis = nowEpoch,
+            title = logTitle,
+            subtitle = "P${scenario.priority} • $localizedType • ${location.address}",
+            kind = ShiftLogKind.DISPATCH
+        )
+        val syncedHm = currentHourMinute()
+        val toast = if (hasActiveOngoing) {
+            CadDictionary.getForLanguage(lang, "DISPATCH_STACKED_CALL_TOAST_FMT", seq, scenario.priority, localizedType)
+        } else {
+            CadDictionary.getForLanguage(lang, "DISPATCH_NEW_CALL_TOAST_FMT", seq, scenario.priority, localizedType)
+        }
+
+        _uiState.update { cur ->
+            cur.copy(
+                selectedIncidentSeq = if (hasActiveOngoing) cur.selectedIncidentSeq else seq,
+                unitStatus = if (hasActiveOngoing) cur.unitStatus else ResourceStatus.DISPATCHED,
+                syncedEventCount = cur.syncedEventCount + 1,
+                lastSyncedTime = syncedHm,
+                shiftLogEntries = cur.shiftLogEntries + logEntry,
+                toastMessage = toast
+            )
+        }
+    }
+
+    fun acknowledgeIncident(seq: String, setEnRoute: Boolean = false) {
+        val state = _uiState.value
+        val lang = state.language
+        val unitId = state.resourceId
+        val ts = currentShiftTimeLabel()
+        val nowEpoch = currentEpochMillis()
+        val syncedHm = currentHourMinute()
+        val inc = incidents.value.firstOrNull { it.sequenceNumber == seq } ?: return
+        val effectiveEnRoute = setEnRoute && !inc.isStacked && inc.isActive
+
+        cadBus.acknowledgeIncident(seq, ts, setEnRoute = effectiveEnRoute)
+        unackedElapsedBySeq.remove(seq)
+        overdueLoggedSeqs.remove(seq)
+        syncUnacknowledgedAlertLoop()
+        val timelineNote = if (effectiveEnRoute) {
+            CadDictionary.getForLanguage(lang, "TIMELINE_ACK_EN_ROUTE_NOTE_FMT", unitId, ts)
+        } else {
+            CadDictionary.getForLanguage(lang, "TIMELINE_ACK_NOTE_FMT", unitId, ts)
+        }
+        cadBus.addIncidentNote(
+            sequenceNumber = seq,
+            author = "$unitId Status",
+            text = timelineNote,
+            attachmentName = null,
+            entryKind = "STATUS"
+        )
+        if (effectiveEnRoute) {
+            cadBus.updateUnitStatus(unitId, ResourceStatus.EN_ROUTE)
+            cancelAutoDispatchTimer()
+        }
+
+        val logTitle = if (effectiveEnRoute) {
+            CadDictionary.getForLanguage(lang, "SHIFT_LOG_ACK_EN_ROUTE_TITLE_FMT", seq)
+        } else {
+            CadDictionary.getForLanguage(lang, "SHIFT_LOG_ACK_TITLE_FMT", seq)
+        }
+        val logSub = CadDictionary.getForLanguage(lang, "SHIFT_LOG_ACK_SUB_FMT", unitId, ts)
+        val logEntry = ShiftLogEntry(
+            id = "SL-ACK-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
+            timestamp = ts,
+            epochMillis = nowEpoch,
+            title = logTitle,
+            subtitle = logSub,
+            kind = ShiftLogKind.STATUS
+        )
+        val toast = if (effectiveEnRoute) {
+            CadDictionary.getForLanguage(lang, "DISPATCH_ACK_EN_ROUTE_TOAST_FMT", seq, ts)
+        } else {
+            CadDictionary.getForLanguage(lang, "DISPATCH_ACK_TOAST_FMT", seq, ts)
+        }
+
+        _uiState.update { cur ->
+            cur.copy(
+                unitStatus = if (effectiveEnRoute) ResourceStatus.EN_ROUTE else cur.unitStatus,
+                syncedEventCount = cur.syncedEventCount + 1,
+                lastSyncedTime = syncedHm,
+                shiftLogEntries = cur.shiftLogEntries + logEntry,
+                toastMessage = toast
+            )
+        }
     }
 
     fun assignStackedIncident(seq: String) {
+        cancelAutoDispatchTimer()
         val inc = incidents.value.firstOrNull { it.sequenceNumber == seq }
         cadBus.assignIncidentAsActive(seq)
+        unackedElapsedBySeq.remove(seq)
+        overdueLoggedSeqs.remove(seq)
+        syncUnacknowledgedAlertLoop()
         val ts = currentShiftTimeLabel()
         val nowEpoch = currentEpochMillis()
         val syncedHm = currentHourMinute()
@@ -959,6 +1616,7 @@ class CadViewModel(
         lat: Double?,
         lng: Double?
     ) {
+        cancelAutoDispatchTimer()
         val cleanAddr = address.trim().ifEmpty { "Current GPS Location" }
         val unitId = _uiState.value.resourceId
         val priority = when (callType) {
@@ -1006,15 +1664,302 @@ class CadViewModel(
         cadBus.toggleTask(seq, taskId)
     }
 
-    fun finalizeIncident(seq: String, codes: List<String>) {
-        cadBus.finalizeIncident(seq, codes)
-        _uiState.update {
-            it.copy(
-                unitStatus = ResourceStatus.AVAILABLE,
-                currentScreen = CadScreen.RESPONSES,
-                bestRouteActive = false,
-                toastMessage = "Finalized $seq"
+    fun addInvolvedPerson(
+        seq: String,
+        fullName: String,
+        role: String,
+        ageOrDob: String,
+        phone: String,
+        notes: String
+    ) {
+        val cleanName = fullName.trim()
+        if (cleanName.isEmpty()) return
+        val state = _uiState.value
+        val lang = state.language
+        val ts = currentShiftTimeLabel()
+        val nowEpoch = currentEpochMillis()
+        val syncedHm = currentHourMinute()
+        val cleanRole = role.trim()
+        val cleanAgeOrDob = ageOrDob.trim().takeIf { it.isNotEmpty() }
+        val parsedAge = cleanAgeOrDob?.toIntOrNull()?.takeIf { it in 1..120 } ?: 0
+        val cleanPhone = phone.trim().takeIf { it.isNotEmpty() }
+        val cleanNotes = notes.trim().takeIf { it.isNotEmpty() }
+
+        val person = AffectedPerson(
+            id = "P-${state.elapsedTickerSeconds}-${(100..999).random()}",
+            fullName = cleanName,
+            involvement = cleanRole,
+            age = parsedAge,
+            ageOrDob = cleanAgeOrDob,
+            phone = cleanPhone,
+            notes = cleanNotes
+        )
+        cadBus.addInvolvedPerson(seq, person)
+
+        val detailsSuffix = listOfNotNull(
+            cleanAgeOrDob,
+            cleanPhone,
+            cleanNotes
+        ).joinToString(" • ").let { if (it.isNotEmpty()) " — $it" else "" }
+
+        val timelineText = CadDictionary.getForLanguage(lang, "TIMELINE_INVOLVED_PERSON_FMT", cleanName, cleanRole, ts) + detailsSuffix
+        val author = "${state.resourceId} ${CadDictionary.getForLanguage(lang, "INVOLVED_AUTHOR_SUFFIX")}"
+        cadBus.addIncidentNote(
+            sequenceNumber = seq,
+            author = author,
+            text = timelineText,
+            attachmentName = null,
+            entryKind = "FIELD_NOTE",
+            timestamp = ts
+        )
+
+        val logEntry = ShiftLogEntry(
+            id = "SL-INV-P-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
+            timestamp = ts,
+            epochMillis = nowEpoch,
+            title = CadDictionary.getForLanguage(lang, "SHIFT_LOG_INVOLVED_TITLE_FMT", seq),
+            subtitle = CadDictionary.getForLanguage(lang, "SHIFT_LOG_INVOLVED_PERSON_SUB_FMT", cleanName, cleanRole) + detailsSuffix,
+            kind = ShiftLogKind.NOTE
+        )
+        _uiState.update { cur ->
+            cur.copy(
+                syncedEventCount = cur.syncedEventCount + 1,
+                lastSyncedTime = syncedHm,
+                shiftLogEntries = cur.shiftLogEntries + logEntry,
+                toastMessage = CadDictionary.getForLanguage(lang, "INVOLVED_ADDED_TOAST_FMT", seq, cleanName)
             )
+        }
+    }
+
+    fun addInvolvedVehicle(
+        seq: String,
+        plate: String,
+        provinceState: String,
+        makeModel: String,
+        color: String,
+        role: String,
+        notes: String
+    ) {
+        val state = _uiState.value
+        val lang = state.language
+        val cleanPlate = plate.trim().uppercase()
+        val cleanMakeModel = makeModel.trim()
+        if (cleanPlate.isEmpty() && cleanMakeModel.isEmpty()) return
+
+        val ts = currentShiftTimeLabel()
+        val nowEpoch = currentEpochMillis()
+        val syncedHm = currentHourMinute()
+        val cleanProv = provinceState.trim().uppercase().takeIf { it.isNotEmpty() }
+        val cleanColor = color.trim()
+        val cleanRole = role.trim()
+        val cleanNotes = notes.trim().takeIf { it.isNotEmpty() }
+        val displayPlate = cleanPlate.ifEmpty { CadDictionary.getForLanguage(lang, "INVOLVED_VEHICLE_NO_PLATE") }
+
+        val vehicle = AffectedVehicle(
+            id = "V-${state.elapsedTickerSeconds}-${(100..999).random()}",
+            plate = displayPlate,
+            makeModel = cleanMakeModel,
+            color = cleanColor,
+            involvement = cleanRole,
+            provinceState = cleanProv,
+            notes = cleanNotes
+        )
+        cadBus.addInvolvedVehicle(seq, vehicle)
+
+        val vehicleSummary = listOfNotNull(
+            if (cleanProv != null) "$displayPlate ($cleanProv)" else displayPlate,
+            cleanColor.takeIf { it.isNotEmpty() },
+            cleanMakeModel.takeIf { it.isNotEmpty() }
+        ).joinToString(" • ")
+        val notesSuffix = cleanNotes?.let { " — $it" }.orEmpty()
+
+        val timelineText = CadDictionary.getForLanguage(lang, "TIMELINE_INVOLVED_VEHICLE_FMT", vehicleSummary, cleanRole, ts) + notesSuffix
+        val author = "${state.resourceId} ${CadDictionary.getForLanguage(lang, "INVOLVED_AUTHOR_SUFFIX")}"
+        cadBus.addIncidentNote(
+            sequenceNumber = seq,
+            author = author,
+            text = timelineText,
+            attachmentName = null,
+            entryKind = "FIELD_NOTE",
+            timestamp = ts
+        )
+
+        val logEntry = ShiftLogEntry(
+            id = "SL-INV-V-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
+            timestamp = ts,
+            epochMillis = nowEpoch,
+            title = CadDictionary.getForLanguage(lang, "SHIFT_LOG_INVOLVED_TITLE_FMT", seq),
+            subtitle = CadDictionary.getForLanguage(lang, "SHIFT_LOG_INVOLVED_VEHICLE_SUB_FMT", vehicleSummary, cleanRole) + notesSuffix,
+            kind = ShiftLogKind.NOTE
+        )
+        _uiState.update { cur ->
+            cur.copy(
+                syncedEventCount = cur.syncedEventCount + 1,
+                lastSyncedTime = syncedHm,
+                shiftLogEntries = cur.shiftLogEntries + logEntry,
+                toastMessage = CadDictionary.getForLanguage(lang, "INVOLVED_ADDED_TOAST_FMT", seq, displayPlate)
+            )
+        }
+    }
+
+    fun addInvolvedCaller(
+        seq: String,
+        name: String,
+        isAnonymous: Boolean,
+        phone: String,
+        relationOrLocation: String,
+        notes: String
+    ) {
+        val state = _uiState.value
+        val lang = state.language
+        val resolvedName = if (isAnonymous || name.trim().isEmpty()) {
+            CadDictionary.getForLanguage(lang, "INVOLVED_CALLER_ANONYMOUS")
+        } else {
+            name.trim()
+        }
+        val cleanPhone = phone.trim()
+        val cleanRelation = relationOrLocation.trim().takeIf { it.isNotEmpty() }
+        val cleanNotes = notes.trim()
+        if (!isAnonymous && name.trim().isEmpty() && cleanPhone.isEmpty() && cleanNotes.isEmpty()) return
+
+        val ts = currentShiftTimeLabel()
+        val nowEpoch = currentEpochMillis()
+        val syncedHm = currentHourMinute()
+
+        val caller = CallerInfo(
+            name = resolvedName,
+            phone = cleanPhone,
+            notes = cleanNotes,
+            relationOrLocation = cleanRelation
+        )
+        cadBus.addInvolvedCaller(seq, caller)
+
+        val detailsSuffix = listOfNotNull(
+            cleanPhone.takeIf { it.isNotEmpty() },
+            cleanRelation,
+            cleanNotes.takeIf { it.isNotEmpty() }
+        ).joinToString(" • ").let { if (it.isNotEmpty()) " — $it" else "" }
+
+        val timelineText = CadDictionary.getForLanguage(lang, "TIMELINE_INVOLVED_CALLER_FMT", resolvedName, ts) + detailsSuffix
+        val author = "${state.resourceId} ${CadDictionary.getForLanguage(lang, "INVOLVED_AUTHOR_SUFFIX")}"
+        cadBus.addIncidentNote(
+            sequenceNumber = seq,
+            author = author,
+            text = timelineText,
+            attachmentName = null,
+            entryKind = "FIELD_NOTE",
+            timestamp = ts
+        )
+
+        val logEntry = ShiftLogEntry(
+            id = "SL-INV-C-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
+            timestamp = ts,
+            epochMillis = nowEpoch,
+            title = CadDictionary.getForLanguage(lang, "SHIFT_LOG_INVOLVED_TITLE_FMT", seq),
+            subtitle = CadDictionary.getForLanguage(lang, "SHIFT_LOG_INVOLVED_CALLER_SUB_FMT", resolvedName) + detailsSuffix,
+            kind = ShiftLogKind.NOTE
+        )
+        _uiState.update { cur ->
+            cur.copy(
+                syncedEventCount = cur.syncedEventCount + 1,
+                lastSyncedTime = syncedHm,
+                shiftLogEntries = cur.shiftLogEntries + logEntry,
+                toastMessage = CadDictionary.getForLanguage(lang, "INVOLVED_ADDED_TOAST_FMT", seq, resolvedName)
+            )
+        }
+    }
+
+    fun finalizeIncident(seq: String, codes: List<String>) {
+        val state = _uiState.value
+        val lang = state.language
+        val unitId = state.resourceId
+        val ts = currentShiftTimeLabel()
+        val nowEpoch = currentEpochMillis()
+        val syncedHm = currentHourMinute()
+        val codeSummary = if (codes.isEmpty()) CadDictionary.getForLanguage(lang, "STATUS_CLEARED") else codes.joinToString(", ")
+
+        cadBus.finalizeIncident(seq, codes)
+        unackedElapsedBySeq.remove(seq)
+        overdueLoggedSeqs.remove(seq)
+        syncUnacknowledgedAlertLoop()
+
+        val clearLogEntry = ShiftLogEntry(
+            id = "SL-CLR-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size}",
+            timestamp = ts,
+            epochMillis = nowEpoch,
+            title = CadDictionary.getForLanguage(lang, "SHIFT_LOG_CLEARED_TITLE_FMT", seq),
+            subtitle = CadDictionary.getForLanguage(lang, "SHIFT_LOG_CLEARED_SUB_FMT", codeSummary),
+            kind = ShiftLogKind.CLEAR
+        )
+
+        // Automatically promote highest-priority stacked call assigned to this unit
+        val nextStacked = incidents.value
+            .filter { it.isAssignedToMe && !it.isDisposed && !it.isActive && it.isStacked }
+            .sortedWith(compareBy<ResponseIncident> { it.priority }.thenByDescending { it.elapsedSeconds })
+            .firstOrNull()
+
+        if (nextStacked != null) {
+            cadBus.promoteStackedIncident(nextStacked.sequenceNumber, unitId)
+            cadBus.updateUnitStatus(unitId, ResourceStatus.DISPATCHED)
+            cadBus.addIncidentNote(
+                sequenceNumber = nextStacked.sequenceNumber,
+                author = "$unitId Status",
+                text = CadDictionary.getForLanguage(lang, "TIMELINE_PROMOTED_NOTE_FMT", ts),
+                attachmentName = null,
+                entryKind = "STATUS"
+            )
+            val promotedType = CadDictionary.localizeIncidentType(nextStacked.responseType, lang)
+            val promoteLogEntry = ShiftLogEntry(
+                id = "SL-PROM-${state.elapsedTickerSeconds}-${state.shiftLogEntries.size + 1}",
+                timestamp = ts,
+                epochMillis = nowEpoch + 1L,
+                title = CadDictionary.getForLanguage(lang, "SHIFT_LOG_PROMOTED_TITLE_FMT", nextStacked.sequenceNumber),
+                subtitle = CadDictionary.getForLanguage(
+                    lang,
+                    "SHIFT_LOG_PROMOTED_SUB_FMT",
+                    nextStacked.priority,
+                    promotedType,
+                    nextStacked.address
+                ),
+                kind = ShiftLogKind.DISPATCH
+            )
+            _uiState.update {
+                it.copy(
+                    unitStatus = ResourceStatus.DISPATCHED,
+                    selectedIncidentSeq = nextStacked.sequenceNumber,
+                    selectedDetailTab = ResponseDetailTab.DETAILS,
+                    currentScreen = CadScreen.RESPONSES,
+                    bestRouteActive = false,
+                    syncedEventCount = it.syncedEventCount + 2,
+                    lastSyncedTime = syncedHm,
+                    shiftCallsHandled = it.shiftCallsHandled + 1,
+                    shiftLogEntries = it.shiftLogEntries + clearLogEntry + promoteLogEntry,
+                    toastMessage = CadDictionary.getForLanguage(
+                        lang,
+                        "DISPATCH_PROMOTED_TOAST_FMT",
+                        seq,
+                        nextStacked.sequenceNumber
+                    )
+                )
+            }
+            cancelAutoDispatchTimer()
+        } else {
+            cadBus.updateUnitStatus(unitId, ResourceStatus.AVAILABLE)
+            _uiState.update {
+                it.copy(
+                    unitStatus = ResourceStatus.AVAILABLE,
+                    selectedIncidentSeq = null,
+                    selectedDetailTab = ResponseDetailTab.DETAILS,
+                    currentScreen = CadScreen.RESPONSES,
+                    bestRouteActive = false,
+                    syncedEventCount = it.syncedEventCount + 1,
+                    lastSyncedTime = syncedHm,
+                    shiftCallsHandled = it.shiftCallsHandled + 1,
+                    shiftLogEntries = it.shiftLogEntries + clearLogEntry,
+                    toastMessage = CadDictionary.getForLanguage(lang, "DISPATCH_CLEARED_AVAILABLE_TOAST_FMT", seq)
+                )
+            }
+            maybeScheduleAutoDispatch()
         }
     }
 
@@ -1254,6 +2199,7 @@ class CadViewModel(
     }
 
     fun createSia(address: String, type: String, priority: Int) {
+        cancelAutoDispatchTimer()
         val created = cadBus.createSiaIncident(address, type, priority, _uiState.value.resourceId)
         PlatformLocationService.geocodeAddress(address) { coords ->
             if (coords != null) {
@@ -1378,6 +2324,34 @@ class CadViewModel(
         )
         if (msgId != null) scheduleReceiptProgression(threadId, msgId)
         if (isUrgent) {
+            PlatformChatAudio.playUrgentChime()
+        }
+    }
+
+    fun receiveChatMessage(
+        threadId: String,
+        sender: String,
+        body: String,
+        isUrgent: Boolean = false,
+        audioFilePath: String? = null,
+        audioDurationSeconds: Int = 0,
+        photoFilePath: String? = null,
+        photoCaption: String? = null
+    ) {
+        val isViewingThread = _uiState.value.currentScreen == CadScreen.CHAT &&
+            _uiState.value.selectedChatThreadId == threadId
+        val msgId = cadBus.receiveChatMessage(
+            threadId = threadId,
+            sender = sender,
+            body = body,
+            isUrgent = isUrgent,
+            audioFilePath = audioFilePath,
+            audioDurationSeconds = audioDurationSeconds,
+            photoFilePath = photoFilePath,
+            photoCaption = photoCaption,
+            markAsRead = isViewingThread
+        )
+        if (msgId != null && isUrgent) {
             PlatformChatAudio.playUrgentChime()
         }
     }

@@ -5,6 +5,10 @@ actual object PlatformChatAudio {
 
     actual fun playUrgentChime() {}
 
+    actual fun playDispatchAlert(priority: Int) {
+        playUrgentChime()
+    }
+
     actual fun startDictation(
         onPartialResult: (String) -> Unit,
         onFinalResult: (String) -> Unit,

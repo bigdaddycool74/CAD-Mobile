@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.emeres.mobilecad.platform.getAppVersionName
 import com.emeres.mobilecad.i18n.AppLanguage
 import com.emeres.mobilecad.i18n.CadStrings
+import com.emeres.mobilecad.i18n.LocalCadDictionary
 import com.emeres.mobilecad.model.HomeMode
 import com.emeres.mobilecad.model.LocationSource
 import com.emeres.mobilecad.model.NavigationPreference
@@ -78,6 +80,7 @@ fun SettingsScreen(
     locationSource: LocationSource,
     simulatedAddress: String,
     showMapGpsTelemetry: Boolean = false,
+    autoDispatchOnAvailable: Boolean = false,
     voiceGuidanceMode: VoiceGuidanceMode,
     serverConfig: ServerConfig,
     onSelectTheme: (ThemePreference) -> Unit,
@@ -89,10 +92,13 @@ fun SettingsScreen(
     onSimulatedAddressChange: (String) -> Unit,
     onApplySimulatedAddress: (String) -> Unit,
     onToggleMapGpsTelemetry: (Boolean) -> Unit = {},
+    onToggleAutoDispatchOnAvailable: (Boolean) -> Unit = {},
+    onSimulateDispatchCall: () -> Unit = {},
     onSelectVoiceGuidance: (VoiceGuidanceMode) -> Unit,
     onOpenServerConfig: () -> Unit
 ) {
     val palette = LocalCadPalette.current
+    val dict = LocalCadDictionary.current
     val isFrench = language == AppLanguage.FR
     var expandedSection by remember { mutableStateOf<String?>(null) }
 
@@ -286,7 +292,84 @@ fun SettingsScreen(
             }
         }
 
-        // 2d. Voice Guidance (Turn-by-Turn Speech)
+        // 2d. Dispatch Simulation Controls (Manual Trigger & Auto-dispatch on Available)
+        ExpandableSettingsCard(
+            title = dict.get("SETTINGS_SIMULATION_TITLE"),
+            subtitle = if (autoDispatchOnAvailable) {
+                dict.get("SETTINGS_SIMULATION_SUB_ON")
+            } else {
+                dict.get("SETTINGS_SIMULATION_SUB_OFF")
+            },
+            icon = Icons.Rounded.NotificationsActive,
+            iconTint = unifiedIconTint,
+            expanded = expandedSection == "simulation",
+            onToggle = { expandedSection = if (expandedSection == "simulation") null else "simulation" }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onSimulateDispatchCall,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = dict.get("BTN_SIMULATE_DISPATCH_CALL"),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+                Text(
+                    text = dict.get("SETTINGS_SIMULATE_DISPATCH_HELPER"),
+                    color = palette.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            HorizontalDivider(color = palette.surfaceBorder)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleAutoDispatchOnAvailable(!autoDispatchOnAvailable) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = dict.get("SETTINGS_AUTO_DISPATCH_TITLE"),
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = dict.get("SETTINGS_AUTO_DISPATCH_SUB"),
+                        color = palette.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+                Switch(
+                    checked = autoDispatchOnAvailable,
+                    onCheckedChange = onToggleAutoDispatchOnAvailable,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = palette.primaryAccent,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = if (palette.isNightMode) Color(0xFF475569) else Color(0xFF94A3B8)
+                    )
+                )
+            }
+        }
+
+        // 2e. Voice Guidance (Turn-by-Turn Speech)
         ExpandableSettingsCard(
             title = if (isFrench) "Guidage vocal" else "Voice Guidance",
             subtitle = when (voiceGuidanceMode) {

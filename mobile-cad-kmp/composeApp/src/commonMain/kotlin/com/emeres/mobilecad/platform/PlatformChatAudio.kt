@@ -2,6 +2,7 @@ package com.emeres.mobilecad.platform
 
 expect object PlatformChatAudio {
     fun playUrgentChime()
+    fun playDispatchAlert(priority: Int = 1)
     fun startDictation(
         onPartialResult: (String) -> Unit,
         onFinalResult: (String) -> Unit,

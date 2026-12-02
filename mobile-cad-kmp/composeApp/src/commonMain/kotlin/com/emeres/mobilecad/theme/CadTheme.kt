@@ -146,7 +146,8 @@ fun CadPriorityBadge(
     val bg = when (priority) {
         1 -> palette.sosRed
         2 -> Color(0xFFF59E0B)
-        else -> palette.primaryAccent
+        3 -> palette.primaryAccent
+        else -> palette.statusGray
     }
     // P2 amber fill uses #1A1A1A dark charcoal text for >= 4.5:1 outdoor sunlight contrast
     val fg = if (priority == 2) Color(0xFF1A1A1A) else Color.White

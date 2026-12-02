@@ -14,6 +14,9 @@ import platform.AVFAudio.AVNumberOfChannelsKey
 import platform.AVFAudio.AVSampleRateKey
 import platform.AVFAudio.setActive
 import platform.AudioToolbox.AudioServicesPlaySystemSound
+import platform.AudioToolbox.kSystemSoundID_Vibrate
+import platform.UIKit.UINotificationFeedbackGenerator
+import platform.UIKit.UINotificationFeedbackType
 import platform.Foundation.NSDate
 import platform.Foundation.NSLocale
 import platform.Foundation.NSNumber
@@ -51,6 +54,24 @@ actual object PlatformChatAudio {
             // 1005 = iOS urgent alarm/priority alert chime
             AudioServicesPlaySystemSound(1005u)
         } catch (_: Throwable) {
+        }
+    }
+
+    actual fun playDispatchAlert(priority: Int) {
+        dispatch_async(dispatch_get_main_queue()) {
+            try {
+                // 1005 = urgent alarm chime (P1/P2), 1007 = tri-tone dispatch alert (P3/P4)
+                val soundId = if (priority <= 2) 1005u else 1007u
+                AudioServicesPlaySystemSound(soundId)
+                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+                val feedback = UINotificationFeedbackGenerator()
+                feedback.prepare()
+                feedback.notificationOccurred(
+                    if (priority <= 2) UINotificationFeedbackType.UINotificationFeedbackTypeWarning
+                    else UINotificationFeedbackType.UINotificationFeedbackTypeSuccess
+                )
+            } catch (_: Throwable) {
+            }
         }
     }
 

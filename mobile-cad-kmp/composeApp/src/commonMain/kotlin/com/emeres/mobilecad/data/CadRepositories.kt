@@ -35,13 +35,20 @@ interface CadBusRepository {
     fun disconnect()
     fun updateUnitStatus(unitId: String, status: ResourceStatus)
     fun assignIncidentAsActive(sequenceNumber: String)
+    fun addSimulatedIncident(incident: ResponseIncident)
+    fun acknowledgeIncident(sequenceNumber: String, acknowledgedAt: String, setEnRoute: Boolean = false)
+    fun promoteStackedIncident(sequenceNumber: String, unitId: String)
     fun addIncidentNote(
         sequenceNumber: String,
         author: String,
         text: String,
         attachmentName: String? = null,
-        entryKind: String = "FIELD_NOTE"
+        entryKind: String = "FIELD_NOTE",
+        timestamp: String = "Now"
     )
+    fun addInvolvedPerson(sequenceNumber: String, person: AffectedPerson)
+    fun addInvolvedVehicle(sequenceNumber: String, vehicle: AffectedVehicle)
+    fun addInvolvedCaller(sequenceNumber: String, caller: CallerInfo)
     fun toggleTask(sequenceNumber: String, taskId: String)
     fun finalizeIncident(sequenceNumber: String, codes: List<String>)
     fun createSiaIncident(address: String, type: String, priority: Int, unitId: String): ResponseIncident
@@ -55,6 +62,17 @@ interface CadBusRepository {
         audioDurationSeconds: Int = 0,
         photoFilePath: String? = null,
         photoCaption: String? = null
+    ): String?
+    fun receiveChatMessage(
+        threadId: String,
+        sender: String,
+        body: String,
+        isUrgent: Boolean = false,
+        audioFilePath: String? = null,
+        audioDurationSeconds: Int = 0,
+        photoFilePath: String? = null,
+        photoCaption: String? = null,
+        markAsRead: Boolean = false
     ): String?
     fun updateMessageDelivery(
         threadId: String,
@@ -99,6 +117,9 @@ class MockCadBusRepository : CadBusRepository {
 
     private val _chatThreads = MutableStateFlow(initialChats())
     override val chatThreads: StateFlow<List<ChatThread>> = _chatThreads.asStateFlow()
+
+    private var chatActivitySequence: Long = 100L
+    private fun nextChatActivityOrder(): Long = ++chatActivitySequence
 
     override val presets: List<ServerPreset> = listOf(
         ServerPreset(
@@ -168,12 +189,73 @@ class MockCadBusRepository : CadBusRepository {
                     inc.sequenceNumber == sequenceNumber -> inc.copy(
                         isActive = true,
                         isAssignedToMe = true,
+                        isStacked = false,
                         isWaiting = false,
+                        isAcknowledged = true,
                         status = "Dispatched"
                     )
-                    inc.isAssignedToMe && inc.isActive -> inc.copy(isActive = false)
+                    inc.isAssignedToMe && inc.isActive && !inc.isDisposed -> inc.copy(
+                        isActive = false,
+                        isStacked = true,
+                        status = "Stacked"
+                    )
                     else -> inc
                 }
+            }
+        }
+    }
+
+    override fun addSimulatedIncident(incident: ResponseIncident) {
+        _incidents.update { list ->
+            if (incident.isActive) {
+                listOf(incident) + list.map { existing ->
+                    if (existing.isAssignedToMe && existing.isActive && !existing.isDisposed) {
+                        existing.copy(isActive = false, isStacked = true, status = "Stacked")
+                    } else existing
+                }
+            } else {
+                listOf(incident) + list
+            }
+        }
+    }
+
+    override fun acknowledgeIncident(
+        sequenceNumber: String,
+        acknowledgedAt: String,
+        setEnRoute: Boolean
+    ) {
+        _incidents.update { list ->
+            list.map { inc ->
+                if (inc.sequenceNumber == sequenceNumber) {
+                    inc.copy(
+                        isAcknowledged = true,
+                        acknowledgedAt = acknowledgedAt,
+                        status = if (setEnRoute && inc.isActive) "En Route" else inc.status
+                    )
+                } else inc
+            }
+        }
+    }
+
+    override fun promoteStackedIncident(sequenceNumber: String, unitId: String) {
+        _incidents.update { list ->
+            list.map { inc ->
+                if (inc.sequenceNumber == sequenceNumber) {
+                    val updatedResources = inc.dispatchedResources.map { res ->
+                        if (res.equals("(S)$unitId", ignoreCase = true)) "(A)$unitId" else res
+                    }.let { resList ->
+                        if (resList.any { it.contains(unitId, ignoreCase = true) }) resList
+                        else listOf("(A)$unitId") + resList
+                    }
+                    inc.copy(
+                        isActive = true,
+                        isStacked = false,
+                        isWaiting = false,
+                        isAssignedToMe = true,
+                        status = "Dispatched",
+                        dispatchedResources = updatedResources
+                    )
+                } else inc
             }
         }
     }
@@ -183,12 +265,13 @@ class MockCadBusRepository : CadBusRepository {
         author: String,
         text: String,
         attachmentName: String?,
-        entryKind: String
+        entryKind: String,
+        timestamp: String
     ) {
         if (text.isBlank() && attachmentName == null) return
         val newNote = ResponseNote(
             id = "N-${(1000..9999).random()}",
-            timestamp = "Now",
+            timestamp = timestamp,
             author = author,
             workstation = "MOBILE-CAD",
             text = text.trim(),
@@ -199,6 +282,36 @@ class MockCadBusRepository : CadBusRepository {
             list.map { inc ->
                 if (inc.sequenceNumber == sequenceNumber) {
                     inc.copy(notes = inc.notes + newNote)
+                } else inc
+            }
+        }
+    }
+
+    override fun addInvolvedPerson(sequenceNumber: String, person: AffectedPerson) {
+        _incidents.update { list ->
+            list.map { inc ->
+                if (inc.sequenceNumber == sequenceNumber) {
+                    inc.copy(persons = inc.persons + person)
+                } else inc
+            }
+        }
+    }
+
+    override fun addInvolvedVehicle(sequenceNumber: String, vehicle: AffectedVehicle) {
+        _incidents.update { list ->
+            list.map { inc ->
+                if (inc.sequenceNumber == sequenceNumber) {
+                    inc.copy(vehicles = inc.vehicles + vehicle)
+                } else inc
+            }
+        }
+    }
+
+    override fun addInvolvedCaller(sequenceNumber: String, caller: CallerInfo) {
+        _incidents.update { list ->
+            list.map { inc ->
+                if (inc.sequenceNumber == sequenceNumber) {
+                    inc.copy(callers = inc.callers + caller)
                 } else inc
             }
         }
@@ -225,6 +338,9 @@ class MockCadBusRepository : CadBusRepository {
                 if (inc.sequenceNumber == sequenceNumber) {
                     inc.copy(
                         isActive = false,
+                        isStacked = false,
+                        isDisposed = true,
+                        isAcknowledged = true,
                         status = "Cleared ($codeSummary)",
                         notes = listOf(
                             ResponseNote(
@@ -232,7 +348,8 @@ class MockCadBusRepository : CadBusRepository {
                                 timestamp = "Now",
                                 author = "System",
                                 workstation = "MOBILE-CAD",
-                                text = "Finalized with codes: $codeSummary"
+                                text = "Finalized with codes: $codeSummary",
+                                entryKind = "STATUS"
                             )
                         ) + inc.notes
                     )
@@ -277,7 +394,11 @@ class MockCadBusRepository : CadBusRepository {
             availableFinalizationCodes = listOf("Report Written", "No Report", "Patient Refused Care", "Gone on Arrival")
         )
         _incidents.update { list ->
-            listOf(created) + list.map { if (it.isAssignedToMe) it.copy(isActive = false) else it }
+            listOf(created) + list.map {
+                if (it.isAssignedToMe && it.isActive && !it.isDisposed) {
+                    it.copy(isActive = false, isStacked = true, status = "Stacked")
+                } else it
+            }
         }
         return created
     }
@@ -327,9 +448,60 @@ class MockCadBusRepository : CadBusRepository {
             readAt = null,
             groupReceipts = initialGroupReceipts
         )
+        val activityOrder = nextChatActivityOrder()
         _chatThreads.update { threads ->
             threads.map { t ->
-                if (t.id == threadId) t.copy(messages = t.messages + msg, unreadCount = 0) else t
+                if (t.id == threadId) {
+                    t.copy(
+                        messages = t.messages + msg,
+                        unreadCount = 0,
+                        lastActivityOrder = activityOrder
+                    )
+                } else t
+            }
+        }
+        return msgId
+    }
+
+    override fun receiveChatMessage(
+        threadId: String,
+        sender: String,
+        body: String,
+        isUrgent: Boolean,
+        audioFilePath: String?,
+        audioDurationSeconds: Int,
+        photoFilePath: String?,
+        photoCaption: String?,
+        markAsRead: Boolean
+    ): String? {
+        if (body.isBlank() && audioFilePath == null && photoFilePath == null) return null
+        if (_chatThreads.value.none { it.id == threadId }) return null
+        val msgId = "M-IN-${(1000..9999).random()}"
+        val msg = ChatMessage(
+            id = msgId,
+            sender = sender,
+            timestamp = "Now",
+            body = body.trim(),
+            isFromMe = false,
+            readReceipt = markAsRead,
+            isUrgent = isUrgent,
+            audioFilePath = audioFilePath,
+            audioDurationSeconds = audioDurationSeconds,
+            photoFilePath = photoFilePath,
+            photoCaption = photoCaption,
+            deliveryStatus = if (markAsRead) DeliveryReceiptStatus.READ else DeliveryReceiptStatus.DELIVERED,
+            readAt = if (markAsRead) "Now" else null
+        )
+        val activityOrder = nextChatActivityOrder()
+        _chatThreads.update { threads ->
+            threads.map { t ->
+                if (t.id == threadId) {
+                    t.copy(
+                        messages = t.messages + msg,
+                        unreadCount = if (markAsRead) 0 else t.unreadCount + 1,
+                        lastActivityOrder = activityOrder
+                    )
+                } else t
             }
         }
         return msgId
@@ -413,7 +585,8 @@ class MockCadBusRepository : CadBusRepository {
             unreadCount = 0,
             messages = emptyList(),
             isPinned = false,
-            isMuted = false
+            isMuted = false,
+            lastActivityOrder = nextChatActivityOrder()
         )
         _chatThreads.update { listOf(created) + it }
         return newId
@@ -441,7 +614,8 @@ class MockCadBusRepository : CadBusRepository {
             isMuted = false,
             isBolo = true,
             isAcknowledged = false,
-            boloCategory = category.trim().ifEmpty { "DISPATCH BULLETIN" }
+            boloCategory = category.trim().ifEmpty { "DISPATCH BULLETIN" },
+            lastActivityOrder = nextChatActivityOrder()
         )
         _chatThreads.update { listOf(created) + it }
         return newId
@@ -576,6 +750,7 @@ class MockCadBusRepository : CadBusRepository {
             elapsedSeconds = 185,
             isAssignedToMe = true,
             isActive = false,
+            isStacked = true,
             lat = 45.4977,
             lng = -73.6593,
             dispatchedResources = listOf("(S)AMB1"),
@@ -651,6 +826,7 @@ class MockCadBusRepository : CadBusRepository {
             elapsedSeconds = 290,
             isAssignedToMe = true,
             isActive = false,
+            isStacked = true,
             lat = 45.5184,
             lng = -73.5831,
             dispatchedResources = listOf("(S)AMB1", "(A)POL08"),
@@ -680,6 +856,7 @@ class MockCadBusRepository : CadBusRepository {
             elapsedSeconds = 215,
             isAssignedToMe = true,
             isActive = false,
+            isStacked = true,
             lat = 45.4912,
             lng = -73.5849,
             dispatchedResources = listOf("(S)AMB1"),
@@ -708,6 +885,7 @@ class MockCadBusRepository : CadBusRepository {
             isGroup = false,
             online = true,
             unreadCount = 1,
+            lastActivityOrder = 5L,
             messages = listOf(
                 ChatMessage(
                     id = "C1",
@@ -736,6 +914,7 @@ class MockCadBusRepository : CadBusRepository {
             isGroup = true,
             online = true,
             unreadCount = 0,
+            lastActivityOrder = 4L,
             messages = listOf(
                 ChatMessage(
                     id = "C3",
@@ -769,6 +948,7 @@ class MockCadBusRepository : CadBusRepository {
             isGroup = false,
             online = true,
             unreadCount = 0,
+            lastActivityOrder = 3L,
             messages = emptyList()
         ),
         ChatThread(
@@ -780,6 +960,7 @@ class MockCadBusRepository : CadBusRepository {
             isBolo = true,
             isAcknowledged = false,
             boloCategory = "VEHICLE BOLO",
+            lastActivityOrder = 2L,
             messages = listOf(
                 ChatMessage(
                     id = "B1",
@@ -801,6 +982,7 @@ class MockCadBusRepository : CadBusRepository {
             isBolo = true,
             isAcknowledged = false,
             boloCategory = "ROAD CLOSURE",
+            lastActivityOrder = 1L,
             messages = listOf(
                 ChatMessage(
                     id = "B2",
