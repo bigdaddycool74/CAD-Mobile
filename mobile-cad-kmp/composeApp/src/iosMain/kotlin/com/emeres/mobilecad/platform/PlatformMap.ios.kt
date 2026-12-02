@@ -56,6 +56,8 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
@@ -137,6 +139,9 @@ actual fun PlatformMapView(
     var lastAppliedZoomScale by remember { mutableStateOf(-1.0) }
     var smoothedHeadingDegrees by remember { mutableStateOf<Double?>(null) }
     var wasChaseCameraActive by remember { mutableStateOf(false) }
+    var userPannedDuringChase by remember { mutableStateOf(false) }
+    var lastProgrammaticCameraMark by remember { mutableStateOf<TimeMark?>(null) }
+    var lastHandledChaseCenterTrigger by remember { mutableStateOf(centerTrigger) }
     var lastAppliedIdle3dState by remember { mutableStateOf<Boolean?>(null) }
     var wasRouteActive by remember { mutableStateOf(false) }
 
@@ -635,6 +640,24 @@ actual fun PlatformMapView(
             override fun mapView(mapView: MKMapView, regionDidChangeAnimated: Boolean) {
                 dispatch_async(dispatch_get_main_queue()) {
                     try {
+                        if (currentBestRouteActive && !currentIsOverviewMode && currentChaseCameraActive && !userPannedDuringChase) {
+                            val elapsedSinceProgrammaticMs =
+                                lastProgrammaticCameraMark?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE
+                            if (elapsedSinceProgrammaticMs >= 900L) {
+                                val centerLat = mapView.centerCoordinate.useContents { latitude }
+                                val centerLng = mapView.centerCoordinate.useContents { longitude }
+                                val dLat = (centerLat - currentUnitLat) * PI / 180.0
+                                val dLng = (centerLng - currentUnitLng) * PI / 180.0
+                                val r1 = currentUnitLat * PI / 180.0
+                                val r2 = centerLat * PI / 180.0
+                                val havA = sin(dLat / 2.0) * sin(dLat / 2.0) +
+                                    cos(r1) * cos(r2) * sin(dLng / 2.0) * sin(dLng / 2.0)
+                                val distFromUnitMeters = 6371000.0 * 2.0 * atan2(sqrt(havA), sqrt(1.0 - havA))
+                                if (distFromUnitMeters > 60.0) {
+                                    userPannedDuringChase = true
+                                }
+                            }
+                        }
                         reportOffscreenSos(mapView)
                         applyVehiclePerspective(mapView, animated = true)
                         if (mapView.window != null) {
@@ -863,6 +886,7 @@ actual fun PlatformMapView(
             val finalY = curY - (finalH - curH) / 2.0
             val fittedRect = MKMapRectMake(finalX, finalY, finalW, finalH)
 
+            lastProgrammaticCameraMark = TimeSource.Monotonic.markNow()
             mv.setVisibleMapRect(
                 fittedRect,
                 edgePadding = UIEdgeInsetsMake(156.0, 44.0, 210.0, 84.0),
@@ -1002,14 +1026,19 @@ actual fun PlatformMapView(
 
                             try {
                                 if (!currentIsOverviewMode && currentChaseCameraActive) {
-                                    val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
-                                        centerCoordinate = CLLocationCoordinate2DMake(currentUnitLat, currentUnitLng),
-                                        fromDistance = 400.0,
-                                        pitch = if (currentIs3dCameraEnabled) 45.0 else 0.0,
-                                        heading = currentBearing.toDouble()
-                                    )
-                                    mv.setCamera(cam, animated = true)
-                                    applyVehiclePerspective(mv, animated = true)
+                                    if (!userPannedDuringChase) {
+                                        val heading = smoothedHeadingDegrees ?: currentBearing.toDouble()
+                                        smoothedHeadingDegrees = heading
+                                        lastProgrammaticCameraMark = TimeSource.Monotonic.markNow()
+                                        val cam = MKMapCamera.cameraLookingAtCenterCoordinate(
+                                            centerCoordinate = CLLocationCoordinate2DMake(currentUnitLat, currentUnitLng),
+                                            fromDistance = 400.0,
+                                            pitch = if (currentIs3dCameraEnabled) 45.0 else 0.0,
+                                            heading = heading
+                                        )
+                                        mv.setCamera(cam, animated = true)
+                                        applyVehiclePerspective(mv, animated = true)
+                                    }
                                 } else {
                                     smoothedHeadingDegrees = null
                                     fitRouteOverview(mv, poly, routeWaypoints, animated = true)
@@ -1040,17 +1069,37 @@ actual fun PlatformMapView(
         val mv = mapViewRef ?: return@LaunchedEffect
         if (!bestRouteActive || !isOverviewMode || routeWaypoints.size < 2) return@LaunchedEffect
         smoothedHeadingDegrees = null
+        userPannedDuringChase = false
+        wasChaseCameraActive = false
         fitRouteOverview(mv, activePolyline, routeWaypoints, animated = true)
     }
 
     // Close-up 3D (45°) or 2D (0°) chase camera follow during Live Drive / Simulate Drive
-    LaunchedEffect(bestRouteActive, isOverviewMode, chaseCameraActive, is3dCameraEnabled, unitLat, unitLng, unitBearingDegrees, mapViewRef) {
+    LaunchedEffect(
+        bestRouteActive,
+        isOverviewMode,
+        chaseCameraActive,
+        is3dCameraEnabled,
+        centerTrigger,
+        unitLat,
+        unitLng,
+        unitBearingDegrees,
+        mapViewRef
+    ) {
         val mv = mapViewRef ?: return@LaunchedEffect
         if (!bestRouteActive || isOverviewMode || !chaseCameraActive) {
             smoothedHeadingDegrees = null
             wasChaseCameraActive = false
+            userPannedDuringChase = false
+            lastHandledChaseCenterTrigger = centerTrigger
             return@LaunchedEffect
         }
+        if (centerTrigger != lastHandledChaseCenterTrigger) {
+            lastHandledChaseCenterTrigger = centerTrigger
+            userPannedDuringChase = false
+            wasChaseCameraActive = false
+        }
+        if (userPannedDuringChase) return@LaunchedEffect
         try {
             val targetPitch = if (is3dCameraEnabled) 45.0 else 0.0
             val rawHeading = unitBearingDegrees.toDouble()
@@ -1068,6 +1117,7 @@ actual fun PlatformMapView(
                 pitch = targetPitch,
                 heading = nextHeading
             )
+            lastProgrammaticCameraMark = TimeSource.Monotonic.markNow()
             if (!wasChaseCameraActive) {
                 wasChaseCameraActive = true
                 mv.setCamera(cam, animated = true)
@@ -1342,6 +1392,7 @@ actual fun PlatformMapView(
                         val r1 = MKMapRectMake(p1.useContents { x }, p1.useContents { y }, 1.0, 1.0)
                         val r2 = MKMapRectMake(p2.useContents { x }, p2.useContents { y }, 1.0, 1.0)
                         val combined = MKMapRectUnion(r1, r2)
+                        lastProgrammaticCameraMark = TimeSource.Monotonic.markNow()
                         mapView.setVisibleMapRect(
                             combined,
                             edgePadding = UIEdgeInsetsMake(130.0, 56.0, 210.0, 56.0),
@@ -1368,28 +1419,33 @@ actual fun PlatformMapView(
                     pitch = targetPitch,
                     heading = currentCam.heading
                 )
+                lastProgrammaticCameraMark = TimeSource.Monotonic.markNow()
                 mapView.setCamera(updatedCam, animated = true)
                 applyVehiclePerspective(mapView, animated = true)
             }
 
             if (centerTrigger != lastCenterTrigger) {
                 lastCenterTrigger = centerTrigger
-                val currentCam = mapView.camera
-                val targetPitch = if (is3dCameraEnabled) {
-                    if (bestRouteActive && !isOverviewMode) 45.0 else 35.0
-                } else {
-                    0.0
+                userPannedDuringChase = false
+                if (!(bestRouteActive && !isOverviewMode && chaseCameraActive)) {
+                    val currentCam = mapView.camera
+                    val targetPitch = if (is3dCameraEnabled) {
+                        if (bestRouteActive && !isOverviewMode) 45.0 else 35.0
+                    } else {
+                        0.0
+                    }
+                    val targetDist = if (bestRouteActive && !isOverviewMode) 400.0 else 3500.0
+                    val targetHeading = if (bestRouteActive && !isOverviewMode) unitBearingDegrees.toDouble() else currentCam.heading
+                    val updatedCam = MKMapCamera.cameraLookingAtCenterCoordinate(
+                        centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
+                        fromDistance = targetDist,
+                        pitch = targetPitch,
+                        heading = targetHeading
+                    )
+                    lastProgrammaticCameraMark = TimeSource.Monotonic.markNow()
+                    mapView.setCamera(updatedCam, animated = true)
+                    applyVehiclePerspective(mapView, animated = true)
                 }
-                val targetDist = if (bestRouteActive && !isOverviewMode) 400.0 else 3500.0
-                val targetHeading = if (bestRouteActive && !isOverviewMode) unitBearingDegrees.toDouble() else currentCam.heading
-                val updatedCam = MKMapCamera.cameraLookingAtCenterCoordinate(
-                    centerCoordinate = CLLocationCoordinate2DMake(unitLat, unitLng),
-                    fromDistance = targetDist,
-                    pitch = targetPitch,
-                    heading = targetHeading
-                )
-                mapView.setCamera(updatedCam, animated = true)
-                applyVehiclePerspective(mapView, animated = true)
             }
         }
     )

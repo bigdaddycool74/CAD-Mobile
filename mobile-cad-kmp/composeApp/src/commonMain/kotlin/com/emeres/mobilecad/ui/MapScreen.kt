@@ -529,6 +529,7 @@ fun MapScreen(
     var simulateDriveActive by remember { mutableStateOf(false) }
     var simSpeedMultiplier by remember { mutableStateOf(1) }
     var isOverviewMode by remember { mutableStateOf(false) }
+    var pendingAutoChaseTransition by remember { mutableStateOf(false) }
     var routeOverviewTrigger by remember { mutableStateOf(0) }
     var rerouteTrigger by remember { mutableStateOf(0) }
     var simLat by remember { mutableStateOf<Double?>(null) }
@@ -625,6 +626,7 @@ fun MapScreen(
         currentStepIndex = 0
         simulateDriveActive = false
         isOverviewMode = bestRouteActive
+        pendingAutoChaseTransition = bestRouteActive && !simulatorModeEnabled
         if (bestRouteActive) {
             focusSosTarget = null
             inspectedFleetUnit = null
@@ -660,6 +662,29 @@ fun MapScreen(
                 routeWaypoints[1].first,
                 routeWaypoints[1].second
             )
+        }
+    }
+
+    // Live Device GPS mode: show full-route overview briefly (~2.2s) once polyline resolves, then engage close-up 3D chase follow
+    androidx.compose.runtime.LaunchedEffect(
+        bestRouteActive,
+        simulatorModeEnabled,
+        simulateDriveActive,
+        isOverviewMode,
+        pendingAutoChaseTransition,
+        actualRoutePolyline.size,
+        routeGeneration
+    ) {
+        if (!bestRouteActive || simulatorModeEnabled || simulateDriveActive || !isOverviewMode || !pendingAutoChaseTransition) {
+            return@LaunchedEffect
+        }
+        if (actualRoutePolyline.size < 2) return@LaunchedEffect
+        kotlinx.coroutines.delay(2200L)
+        if (bestRouteActive && !simulatorModeEnabled && !simulateDriveActive && isOverviewMode && pendingAutoChaseTransition) {
+            pendingAutoChaseTransition = false
+            focusSosTarget = null
+            is3dCameraEnabled = true
+            isOverviewMode = false
         }
     }
 
@@ -1154,6 +1179,20 @@ fun MapScreen(
                     simLng = null
                     simProgress = 0f
                     simStepRemainingMeters = null
+                    if (fullPolyline.size >= 2) {
+                        val origin = fullPolyline.first()
+                        val target = fullPolyline.drop(1).firstOrNull { pt ->
+                            haversineMeters(origin.first, origin.second, pt.first, pt.second) >= 15.0
+                        } ?: fullPolyline[1]
+                        if (haversineMeters(origin.first, origin.second, target.first, target.second) > 0.5) {
+                            unitBearingDegrees = computeBearingDegrees(
+                                origin.first,
+                                origin.second,
+                                target.first,
+                                target.second
+                            )
+                        }
+                    }
                 }
                 routeGeneration = nextGen
                 spokenKeys.clear()
@@ -1200,6 +1239,7 @@ fun MapScreen(
             onToggleVoiceMute = onToggleVoiceMute,
             onFocusOffscreenSos = { sosAlert ->
                 showLayersPopover = false
+                pendingAutoChaseTransition = false
                 isOverviewMode = true
                 focusSosTarget = sosAlert
                 focusSosTrigger++
@@ -1225,8 +1265,9 @@ fun MapScreen(
                 is3dCameraEnabled = is3dCameraEnabled,
                 onToggleLayersPopover = { showLayersPopover = !showLayersPopover },
                 onToggleRouteOverview = {
+                    pendingAutoChaseTransition = false
                     focusSosTarget = null
-                    if (isOverviewMode && simulateDriveActive) {
+                    if (isOverviewMode) {
                         isOverviewMode = false
                         centerTrigger++
                     } else {
@@ -1236,10 +1277,13 @@ fun MapScreen(
                 },
                 onToggle3dCamera = { is3dCameraEnabled = !is3dCameraEnabled },
                 onLocateSelfClick = {
+                    pendingAutoChaseTransition = false
                     focusSosTarget = null
                     isOverviewMode = false
                     onLocateSelf()
-                    zoomLevel = 13
+                    if (!bestRouteActive) {
+                        zoomLevel = 13
+                    }
                     centerTrigger++
                 },
                 onZoomIn = { zoomLevel = (zoomLevel + 1).coerceAtMost(17) },
@@ -1285,6 +1329,7 @@ fun MapScreen(
                             spokenKeys.clear()
                         }
                         if (startingSimulation) {
+                            pendingAutoChaseTransition = false
                             focusSosTarget = null
                             inspectedFleetUnit = null
                             inspectedHospital = null
@@ -1295,6 +1340,7 @@ fun MapScreen(
                         simulateDriveActive = startingSimulation
                     },
                     onStopRouteClick = {
+                        pendingAutoChaseTransition = false
                         simulateDriveActive = false
                         isOverviewMode = false
                         sheetExpanded = false
